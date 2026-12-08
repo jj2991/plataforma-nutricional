@@ -36,7 +36,7 @@
 @utility btn-primary { @apply btn border-transparent bg-brand-700 text-white shadow-[0_6px_18px_-6px_rgba(52,119,63,0.6)] hover:bg-brand-800; }
 @utility btn-ghost { @apply inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 active:scale-[0.97]; }
 @utility btn-danger { @apply btn text-red-600 hover:bg-red-50; }
-@utility input { @apply w-full rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-[15px] text-navy-900 shadow-inner shadow-slate-900/[0.02] placeholder:text-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15; }
+@utility input { @apply w-full rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-base text-navy-900 sm:text-[15px] shadow-inner shadow-slate-900/[0.02] placeholder:text-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15; }
 @utility label { @apply mb-1 ml-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500; }
 @utility card { @apply glass rounded-2xl; }
 @utility chip { @apply inline-flex items-center rounded-full bg-navy-900/[0.06] px-2.5 py-0.5 text-xs font-medium text-navy-800; }

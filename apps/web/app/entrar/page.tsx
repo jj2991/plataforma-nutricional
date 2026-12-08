@@ -18,7 +18,7 @@ export default function Entrar() {
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-navy-900 p-4">
+    <main className="fixed inset-0 flex items-center justify-center overflow-y-auto overflow-x-hidden overscroll-none bg-navy-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       {/* Manchas de cor desfocadas atrás do vidro */}
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-500/50 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -bottom-32 -left-20 h-[28rem] w-[28rem] rounded-full bg-indigo-500/30 blur-3xl" />
