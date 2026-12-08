@@ -6,6 +6,7 @@ import { api, upload } from "@/lib/api-client";
 import { Diario } from "./patient/Diario";
 import { Chat } from "./patient/Chat";
 import { MacroLine } from "./Nutrition";
+import { BRAND } from "@/lib/brand";
 
 interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[] }
 type Tab = "hoje" | "plano" | "diario" | "compras" | "chat";
@@ -22,8 +23,8 @@ export function PatientApp() {
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
   return (
     <div>
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-brand-700 px-4 py-3 text-white">
-        <div><div className="text-xs opacity-80">Porção</div><div className="font-semibold">Olá, {t.name.split(" ")[0]}</div></div>
+      <header className="sticky top-0 z-10 flex items-center justify-between bg-navy-900 px-4 py-3 text-white">
+        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div className="font-semibold">Olá, {t.name.split(" ")[0]}</div></div>
         <button className="text-xs underline" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>
       </header>
       <div className="p-4">

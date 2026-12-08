@@ -108,7 +108,7 @@ function Evolucao({ list }: { list: Assessment[] }) {
   return (
     <div className="card p-4">
       <h3 className="mb-2 text-sm font-semibold">Evolução</h3>
-      {chart && <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="mb-2 w-full" role="img" aria-label="Gráfico de peso"><path d={chart.d} fill="none" stroke="#0f766e" strokeWidth="2" />{chart.xy.map((p, i) => <g key={i}><circle cx={p[0]} cy={p[1]} r="3" fill="#0f766e" /><text x={p[0]} y={p[1] - 6} fontSize="10" textAnchor="middle">{fmt(pts[i].weightKg, 1)}</text></g>)}</svg>}
+      {chart && <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="mb-2 w-full" role="img" aria-label="Gráfico de peso"><path d={chart.d} fill="none" stroke="#469D53" strokeWidth="2" />{chart.xy.map((p, i) => <g key={i}><circle cx={p[0]} cy={p[1]} r="3" fill="#469D53" /><text x={p[0]} y={p[1] - 6} fontSize="10" textAnchor="middle">{fmt(pts[i].weightKg, 1)}</text></g>)}</svg>}
       <table className="num w-full text-sm">
         <thead><tr className="text-left text-xs text-slate-500"><th>Data</th><th>Peso</th><th>IMC</th><th>Cintura</th><th>% gordura</th><th>Método</th><th>Situação</th></tr></thead>
         <tbody>

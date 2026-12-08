@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api } from "@/lib/api-client";
+import { BRAND } from "@/lib/brand";
 
 export default function Entrar() {
   const [email, setEmail] = useState("");
@@ -17,11 +18,11 @@ export default function Entrar() {
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="flex min-h-screen items-center justify-center bg-navy-900 p-4">
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6 shadow-sm">
-        <div>
-          <div className="text-2xl font-bold text-brand-800">Porção</div>
-          <p className="text-sm text-slate-500">Atendimento nutricional</p>
+        <div className="-mx-6 -mt-6 mb-2 flex flex-col items-center gap-2 rounded-t-lg bg-navy-900 px-6 pb-5 pt-6">
+          <img src={BRAND.logo.green} alt="Logo" className="h-16 w-auto" />
+          <p className="text-sm text-navy-100">{BRAND.name}</p>
         </div>
         <div><label className="label" htmlFor="email">E-mail</label><input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
         <div><label className="label" htmlFor="senha">Senha</label><input id="senha" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>

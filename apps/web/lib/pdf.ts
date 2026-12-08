@@ -2,6 +2,9 @@
  * PDF do plano alimentar. Edite aqui o layout, cabeçalho e rodapé (modelos de documento).
  */
 import PDFDocument from "pdfkit";
+import path from "node:path";
+import { existsSync } from "node:fs";
+import { BRAND } from "./brand";
 import { computeSlot, describeQuantity, fmt, sortSlots, type PlanDocument, type Totals } from "@porcao/core";
 
 export async function renderPlanPdf(v: { patientName: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals>; brand?: string; footer?: string }): Promise<Buffer> {
@@ -9,11 +12,15 @@ export async function renderPlanPdf(v: { patientName: string; versionNumber: num
   const chunks: Buffer[] = [];
   doc.on("data", (c) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
-  const brand = "#0f766e";
-  doc.fillColor(brand).fontSize(18).text(v.brand ?? "Porção", { continued: false });
-  doc.fillColor("#111").fontSize(14).text(`Plano alimentar — ${v.patientName}`);
-  doc.fontSize(9).fillColor("#555").text(`Versão ${v.versionNumber} · vigente desde ${new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}`);
-  doc.moveDown();
+  const brand = BRAND.colors.greenDark;
+  // Cabeçalho: faixa azul-marinho com o logo verde
+  doc.rect(0, 0, doc.page.width, 92).fill(BRAND.colors.navy);
+  const logo = path.join(process.cwd(), "public", BRAND.logo.green);
+  if (existsSync(logo)) doc.image(logo, 42, 20, { height: 52 });
+  doc.fillColor("#ffffff").fontSize(16).text(`Plano alimentar — ${v.patientName}`, 150, 28, { width: doc.page.width - 192 });
+  doc.fillColor("#d9dcee").fontSize(9).text(`Versão ${v.versionNumber} · vigente desde ${new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}${v.brand ? ` · ${v.brand}` : ""}`, 150, 52);
+  doc.rect(0, 92, doc.page.width, 4).fill(BRAND.colors.green);
+  doc.x = 42; doc.y = 116;
   for (const d of v.document.days) {
     doc.fillColor(brand).fontSize(13).text(d.name);
     const t = v.totalsByDay[d.id];
@@ -21,7 +28,7 @@ export async function renderPlanPdf(v: { patientName: string; versionNumber: num
     doc.moveDown(0.3);
     for (const s of sortSlots(d.slots)) {
       if (doc.y > 740) doc.addPage();
-      doc.fillColor("#111").fontSize(11).text(`${s.time}  ${s.label}`, { underline: false });
+      doc.fillColor(BRAND.colors.navy).fontSize(11).text(`${s.time}  ${s.label}`, { underline: false });
       s.options.forEach((o, idx) => {
         if (s.options.length > 1) doc.fillColor(brand).fontSize(9).text(idx === 0 ? `Opção 1: ${o.name}` : `ou Opção ${idx + 1} (substituição): ${o.name}`);
         for (const i of o.items) doc.fillColor("#222").fontSize(10).text(`•  ${i.food.name}${i.food.brand ? ` (${i.food.brand})` : ""} — ${describeQuantity(i)}`, { indent: 10 });

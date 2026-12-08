@@ -12,7 +12,7 @@ export default async function PublicPage({ params }: { params: Promise<{ slug: s
   const svc = await db.select().from(services).where(eq(services.nutritionistId, s.userId));
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-6">
-      <header><div className="text-sm font-semibold text-brand-700">{s.brandName}</div><h1 className="text-2xl font-bold">{u?.name}</h1><p className="text-sm text-slate-500">{s.crn}</p></header>
+      <header className="-mx-6 -mt-6 mb-4 bg-navy-900 px-6 py-6 text-white"><img src="/marca/logo-verde.png" alt="Logo" className="mb-3 h-14 w-auto" /><h1 className="text-2xl font-bold">{u?.name}</h1><p className="text-sm text-navy-100">{s.crn}</p></header>
       {s.bio && <p>{s.bio}</p>}
       <div className="flex flex-wrap gap-1">{s.specialties.map((x) => <span key={x} className="chip">{x}</span>)}</div>
       {s.locations.length > 0 && <section><h2 className="font-semibold">Locais</h2>{s.locations.map((l) => <p key={l.name} className="text-sm">{l.name} — {l.address}</p>)}</section>}
