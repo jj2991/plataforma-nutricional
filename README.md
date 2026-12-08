@@ -39,6 +39,17 @@ cd apps/mobile
 pnpm start                      # abra no Expo Go (Android/iOS)
 ```
 
+## Demonstração online (Vercel + Neon)
+
+1. Na Vercel, importe este repositório e escolha **apps/web** como *Root Directory*.
+2. Em *Storage*, crie um banco **Neon** e ligue-o ao projeto (isso cria `DATABASE_URL`).
+3. Faça o *Redeploy*. O build aplica as migrações e o seed fictício sozinho (`pnpm db:setup`).
+
+Login de demonstração: `nutri@porcao.dev` / `porcao123`. Na demonstração, sem chaves cadastradas,
+as chaves de criptografia são derivadas da URL do banco e os anexos ficam em `/tmp` (somem a cada
+deploy). Para uso com pacientes reais, cadastre `DATA_ENCRYPTION_KEY`, `FILE_URL_SECRET` próprias e
+um armazenamento de arquivos persistente antes de qualquer dado real.
+
 ## Testes
 
 ```bash

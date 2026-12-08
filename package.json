@@ -8,6 +8,7 @@
     "db:migrate": "pnpm --filter @porcao/db migrate",
     "db:seed": "pnpm --filter @porcao/db seed",
     "dev": "pnpm --filter @porcao/web dev",
-    "demo": "pnpm --filter @porcao/web demo"
+    "demo": "pnpm --filter @porcao/web demo",
+    "db:setup": "pnpm db:migrate && pnpm db:seed"
   }
 }
