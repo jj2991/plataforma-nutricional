@@ -1,4 +1,4 @@
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { clonePlan, computeDay, emptyPlan, checkSlot, type PlanDocument, type Totals, type TargetInput } from "@porcao/core";
 import { db } from "../client";
 import { dietPlans, planVersions, targets, dayTemplates } from "../schema";
@@ -19,7 +19,7 @@ export async function createPlan(actor: Actor, patientId: string, name: string, 
     if (!t) throw new NotFound("Modelo não encontrado");
     draft = clonePlan(t.document);
   }
-  const target = await db.query.targets.findFirst({ where: eq(targets.patientId, patientId), orderBy: desc(targets.createdAt) });
+  const target = await db.query.targets.findFirst({ where: and(eq(targets.patientId, patientId), isNull(targets.deletedAt)), orderBy: desc(targets.createdAt) });
   const [p] = await db.insert(dietPlans).values({ patientId, name, draft, targetId: target?.id ?? null }).returning();
   await audit(actor, "create", "diet_plan", p.id, patientId);
   return p;
@@ -86,7 +86,7 @@ export async function publish(actor: Actor, planId: string, opts: { idempotencyK
   if (plan.draftRevision !== opts.expectedRevision) throw new Conflict("Há alterações mais recentes no rascunho; revise antes de publicar", { revision: plan.draftRevision });
   if (!plan.draft.days.length) throw new Invalid("O plano não tem nenhum cardápio");
   const target = plan.targetId ? await db.query.targets.findFirst({ where: eq(targets.id, plan.targetId) }) : null;
-  const latestT = await db.query.targets.findFirst({ where: eq(targets.patientId, plan.patientId), orderBy: desc(targets.createdAt) });
+  const latestT = await db.query.targets.findFirst({ where: and(eq(targets.patientId, plan.patientId), isNull(targets.deletedAt)), orderBy: desc(targets.createdAt) });
   const validFrom = opts.validFrom ?? new Date().toISOString().slice(0, 10);
   return db.transaction(async (tx) => {
     const last = await tx.query.planVersions.findFirst({ where: eq(planVersions.planId, planId), orderBy: desc(planVersions.versionNumber) });

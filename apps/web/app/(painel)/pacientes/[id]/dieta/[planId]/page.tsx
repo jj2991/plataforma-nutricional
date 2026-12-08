@@ -6,8 +6,9 @@ import { DietBuilder } from "@/components/DietBuilder";
 
 export const dynamic = "force-dynamic";
 
-export default async function Page({ params }: { params: Promise<{ id: string; planId: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string; planId: string }>; searchParams: Promise<{ vigencia?: string }> }) {
   const { id, planId } = await params;
+  const { vigencia } = await searchParams;
   const actor = await requireActor(["nutritionist"]);
   const plan = await plans.getPlan(actor, planId).catch(() => null);
   if (!plan || plan.patientId !== id) notFound();
@@ -28,6 +29,7 @@ export default async function Page({ params }: { params: Promise<{ id: string; p
       weightKg={weight?.weightKg ?? null}
       templates={JSON.parse(JSON.stringify(templates))}
       restrictions={restrictions}
+      validFrom={vigencia && /^\d{4}-\d{2}-\d{2}$/.test(vigencia) ? vigencia : undefined}
       versions={versions.filter((v) => v.planId === plan.id).map((v) => ({ id: v.id, versionNumber: v.versionNumber, publishedAt: v.publishedAt.toISOString(), validFrom: v.validFrom }))}
     />
   );

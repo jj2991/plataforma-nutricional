@@ -2,17 +2,16 @@
 /** Aplicativo do paciente (versão web). O app Expo em apps/mobile consome a mesma API. */
 import { useEffect, useMemo, useState } from "react";
 import { computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
-import { api, upload } from "@/lib/api-client";
-import { Diario } from "./patient/Diario";
+import { api } from "@/lib/api-client";
 import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
 import { MacroLine } from "./Nutrition";
 import { BRAND } from "@/lib/brand";
-import { BookOpenText, House, NotebookPen, ShoppingBasket } from "lucide-react";
+import { BookOpenText, House, ShoppingBasket } from "lucide-react";
 
-const TAB_ICONS = { hoje: House, plano: BookOpenText, diario: NotebookPen, compras: ShoppingBasket } as const;
+const TAB_ICONS = { hoje: House, plano: BookOpenText, compras: ShoppingBasket } as const;
 
 interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; beforeAfter?: BeforeAfterData | null; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[] }
-type Tab = "hoje" | "plano" | "diario" | "compras";
+type Tab = "hoje" | "plano" | "compras";
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
   return doc.days.find((d) => d.weekdays.includes(date.getDay())) ?? doc.days.find((d) => !d.weekdays.length) ?? doc.days[0];
@@ -34,11 +33,10 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
       <fieldset disabled={!!previewPatientId} className="m-0 min-w-0 border-0 p-4 pb-28">
         {tab === "hoje" && <Hoje t={t} reload={load} />}
         {tab === "plano" && <Plano t={t} />}
-        {tab === "diario" && <DiarioPaciente t={t} />}
         {tab === "compras" && <Compras t={t} />}
       </fieldset>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
-        {(["hoje", "plano", "diario", "compras"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{{ hoje: "Hoje", plano: "Plano", diario: "Diário", compras: "Compras"}[x]}</button>; })}
+        {(["hoje", "plano", "compras"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{{ hoje: "Hoje", plano: "Plano", compras: "Compras" }[x]}</button>; })}
       </nav>
     </div>
   );
@@ -101,32 +99,6 @@ function Plano({ t }: { t: Today }) {
   );
 }
 
-function DiarioPaciente({ t }: { t: Today }) {
-  const day = t.plan ? todaysDay(t.plan.document) : undefined;
-  const [f, setF] = useState({ slotId: "", time: new Date().toTimeString().slice(0, 5), text: "", hunger: "", satiety: "" });
-  const [file, setFile] = useState<File | null>(null);
-  const [k, setK] = useState(0);
-  return (
-    <div className="space-y-3">
-      <form className="space-y-2 card p-3" onSubmit={async (e) => {
-        e.preventDefault();
-        const photo = file ? await upload(file, t.patientId, true) : null;
-        const slot = day?.slots.find((s) => s.id === f.slotId);
-        await api(`/patients/${t.patientId}/diary`, { body: { date: new Date().toISOString().slice(0, 10), time: f.time, slotId: slot?.id ?? null, slotLabel: slot?.label ?? null, text: f.text, photoFileId: photo?.id ?? null, hunger: f.hunger ? Number(f.hunger) : null, satiety: f.satiety ? Number(f.satiety) : null } });
-        setF({ ...f, text: "" }); setFile(null); setK((x) => x + 1);
-      }}>
-        <div className="font-semibold">Registrar refeição</div>
-        <select className="input" value={f.slotId} onChange={(e) => setF({ ...f, slotId: e.target.value })} aria-label="Refeição do plano"><option value="">Fora do plano</option>{day?.slots.map((s) => <option key={s.id} value={s.id}>{s.time} {s.label}</option>)}</select>
-        <input className="input" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label="Horário" />
-        <textarea className="input" rows={2} placeholder="O que comeu? Como se sentiu?" aria-label="Descrição" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
-        <div className="flex gap-2"><input className="input" placeholder="Fome 1–5" aria-label="Fome" value={f.hunger} onChange={(e) => setF({ ...f, hunger: e.target.value })} /><input className="input" placeholder="Saciedade 1–5" aria-label="Saciedade" value={f.satiety} onChange={(e) => setF({ ...f, satiety: e.target.value })} /></div>
-        <input type="file" accept="image/*" capture="environment" aria-label="Foto da refeição" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <button className="btn-primary w-full">Enviar</button>
-      </form>
-      <Diario key={k} patientId={t.patientId} canComment={false} />
-    </div>
-  );
-}
 
 function Compras({ t }: { t: Today }) {
   const [counts, setCounts] = useState<Record<string, number>>({});

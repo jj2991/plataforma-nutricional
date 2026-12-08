@@ -53,7 +53,7 @@ export async function actorFromUser(userId: string, d: DB = db): Promise<Actor |
 /** Dados clínicos: só o nutricionista dono, ou o próprio paciente (quando permitido). */
 export async function assertPatientAccess(actor: Actor, patientId: string, opts: { clinical?: boolean; patientMay?: boolean } = {}) {
   const p = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
-  if (!p) throw new NotFound("Paciente não encontrado");
+  if (!p || p.deletedAt) throw new NotFound("Paciente não encontrado");
   if (actor.role === "nutritionist" && p.nutritionistId === actor.id) return p;
   if (actor.role === "secretary" && p.nutritionistId === actor.nutritionistId && !opts.clinical) return p;
   if (actor.role === "patient" && opts.patientMay && actor.patientId === p.id) return p;

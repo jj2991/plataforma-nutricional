@@ -36,10 +36,11 @@ export const ROUTES: Record<string, Handler> = {
   "POST /patients": async ({ actor, body }) => patientsSvc.createPatient(actor, body),
   "GET /patients/:id": async ({ actor, params }) => patientsSvc.getPatient(actor, params.id),
   "POST /patients/:id/archive": async ({ actor, params, body }) => patientsSvc.setArchived(actor, params.id, body.archived !== false),
+  "DELETE /patients/:id": async ({ actor, params }) => { await patientsSvc.deletePatient(actor, params.id); return { ok: true }; },
   "POST /patients/:id/invite": async ({ actor, params }) => patientsSvc.invitePatient(actor, params.id),
   "POST /patients/:id/reveal-cpf": async ({ actor, params }) => ({ cpf: await patientsSvc.revealCpf(actor, params.id) }),
   "GET /patients/:id/anamnesis": async ({ actor, params }) => patientsSvc.anamnesisHistory(actor, params.id),
-  "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote),
+  "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote, body.date || undefined),
   "GET /patients/:id/assessments": async ({ actor, params }) => patientsSvc.listAssessments(actor, params.id),
   "POST /patients/:id/assessments": async ({ actor, params, body }) => patientsSvc.saveAssessment(actor, params.id, body),
   "GET /patients/:id/photos": async ({ actor, params }) => patientsSvc.listPhotos(actor, params.id),
@@ -55,13 +56,18 @@ export const ROUTES: Record<string, Handler> = {
           adjustmentKcal: Number(body.adjustmentKcal ?? 0),
         })
       : manualEnergy(Number(body.energyKcal));
-    return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal });
+    return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal }, body.date || undefined);
   },
+  "GET /patients/:id/targets": async ({ actor, params }) => patientsSvc.listTargets(actor, params.id),
+  "DELETE /clinical/:kind/:id": async ({ actor, params }) => { await patientsSvc.deleteClinical(actor, params.kind as patientsSvc.ClinicalKind, params.id); return { ok: true }; },
   "GET /formulas": async () => FORMULAS.filter((f) => !f.hidden).map(({ compute, ...f }) => f),
   "GET /energy-catalog": async () => ({ activityLevels: ACTIVITY_LEVELS, activities: PHYSICAL_ACTIVITIES, injuryFactors: INJURY_FACTORS }),
   "GET /skinfold-protocols": async () => SKINFOLD_PROTOCOLS.map(({ compute, ...p }) => p),
   "GET /patients/:id/before-after": async ({ actor, params }) => photosSvc.beforeAfter(actor, params.id),
   "GET /patients/:id/consultations": async ({ actor, params }) => consultationsSvc.consultations(actor, params.id),
+  "POST /patients/:id/consultations": async ({ actor, params, body }) => consultationsSvc.createConsultation(actor, params.id, body),
+  "PUT /consultations/:id": async ({ actor, params, body }) => consultationsSvc.updateConsultation(actor, params.id, body),
+  "DELETE /consultations/:id": async ({ actor, params }) => consultationsSvc.deleteConsultation(actor, params.id),
   "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
   "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, { ...body, occurredAt: body.occurredAt ? new Date(body.occurredAt) : undefined }),
   "GET /patients/:id/plans": async ({ actor, params }) => plans.listPlans(actor, params.id),

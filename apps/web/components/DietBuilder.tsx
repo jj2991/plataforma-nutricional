@@ -22,6 +22,8 @@ interface Props {
   templates: Template[];
   restrictions: PatientRestrictions;
   versions: { id: string; versionNumber: number; publishedAt: string; validFrom: string }[];
+  /** Data de vigência sugerida (vem da consulta, quando a dieta é criada a partir dela). */
+  validFrom?: string;
 }
 
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -54,6 +56,7 @@ export function DietBuilder(p: Props) {
   const [mobileTab, setMobileTab] = useState<"biblioteca" | "dia" | "resumo">("dia");
   const [templates, setTemplates] = useState(p.templates);
   const [publishing, setPublishing] = useState<null | { issues: string[]; key: string }>(null);
+  const [validFrom, setValidFrom] = useState(p.validFrom ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
   const [versions, setVersions] = useState(p.versions);
   const dirty = useRef(false);
   const loadedAt = useRef(Date.now());
@@ -167,7 +170,7 @@ export function DietBuilder(p: Props) {
   async function confirmPublish() {
     if (!publishing) return;
     try {
-      const r = await api(`/plans/${p.plan.id}/publish`, { body: { idempotencyKey: publishing.key, expectedRevision: revision } });
+      const r = await api(`/plans/${p.plan.id}/publish`, { body: { idempotencyKey: publishing.key, expectedRevision: revision, validFrom } });
       setVersions((v) => (v.some((x) => x.id === r.version.id) ? v : [{ id: r.version.id, versionNumber: r.version.versionNumber, publishedAt: r.version.publishedAt, validFrom: r.version.validFrom }, ...v]));
       setPublishing(null);
       flash(`Versão ${r.version.versionNumber} publicada para o paciente`);
@@ -305,6 +308,7 @@ export function DietBuilder(p: Props) {
         <div className="border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm" role="dialog" aria-label="Publicar">
           <div className="font-semibold">Publicar a dieta para {p.patient.fullName}?</div>
           {publishing.issues.length ? <ul className="my-1 list-disc pl-5 text-amber-800">{publishing.issues.map((i) => <li key={i}>{i}</li>)}</ul> : <p className="text-slate-600">Nenhuma pendência encontrada.</p>}
+          <label className="my-1 flex items-center gap-2 text-xs font-semibold text-slate-600">Vale a partir de <input type="date" className="input w-auto py-1" aria-label="Vale a partir de" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /> <span className="font-normal">(entra na consulta deste dia)</span></label>
           <p className="text-xs text-slate-600">O paciente verá exatamente as quantidades aprovadas. Alterações futuras na biblioteca não mudam esta versão.</p>
           <div className="mt-1 flex gap-2"><button className="btn-primary" onClick={confirmPublish}>Confirmar publicação</button><button className="btn" onClick={() => setPublishing(null)}>Cancelar</button></div>
         </div>

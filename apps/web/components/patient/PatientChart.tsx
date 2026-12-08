@@ -1,45 +1,73 @@
 "use client";
-import { Smartphone } from "lucide-react";
+import { Archive, ArchiveRestore, Smartphone, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { api } from "@/lib/api-client";
+import { useConfirm } from "../ConfirmDialog";
 import { Anamnese } from "./Anamnese";
 import { Avaliacao } from "./Avaliacao";
 import { Metas } from "./Metas";
 import { Planos } from "./Planos";
-import { Diario } from "./Diario";
-import { Prontuario } from "./Prontuario";
+import { Consultas } from "./Consultas";
 import { Acesso } from "./Acesso";
 import { BeforeAfterLoader } from "../BeforeAfter";
 
 export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean }
 
 const TABS = [
-  ["resumo", "Prontuário"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Metas"],
-  ["planos", "Planos alimentares"], ["diario", "Diário"], ["acesso", "Cadastro e acesso"],
+  ["consultas", "Consultas"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Metas"],
+  ["planos", "Plano alimentar"], ["acesso", "Cadastro e acesso"],
 ] as const;
+/** Links antigos (?aba=resumo, ?aba=diario) caem em Consultas. */
+const normalize = (t: string) => (TABS.some(([k]) => k === t) ? t : "consultas");
 
-export function PatientChart({ patient, role, initialTab }: { patient: PatientInfo; role: string; initialTab: string }) {
-  const [tab, setTab] = useState(initialTab);
+export function PatientChart({ patient, role, initialTab, initialNewOn }: { patient: PatientInfo; role: string; initialTab: string; initialNewOn?: string }) {
+  const [tab, setTab] = useState(role === "nutritionist" ? normalize(initialTab) : "acesso");
+  /** Data da consulta para a qual o formulário "Nova …" deve abrir já preenchido. */
+  const [newOn, setNewOn] = useState<string | undefined>(initialNewOn);
   const tabs = role === "nutritionist" ? TABS : TABS.filter(([k]) => k === "acesso");
-  const go = (t: string) => { setTab(t); history.replaceState(null, "", `?aba=${t}`); };
+  const { confirm, dialog } = useConfirm();
+  const go = (t: string, date?: string) => {
+    setTab(t); setNewOn(date);
+    history.replaceState(null, "", `?aba=${t}${date ? `&nova=${date}` : ""}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const first = patient.fullName.split(" ")[0];
   return (
     <div className="mx-auto max-w-6xl p-4 lg:p-6">
+      {dialog}
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="large-title" data-testid="patient-name">{patient.fullName}{patient.archived && <span className="chip ml-2">arquivado</span>}</h1>
           <p className="text-sm text-slate-500">{patient.age} anos · {patient.sex === "F" ? "feminino" : "masculino"} · {patient.mobile} · {patient.email} · CPF {patient.cpfMasked}</p>
         </div>
-        {role === "nutritionist" && <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>}
+        {role === "nutritionist" && (
+          <div className="flex flex-wrap gap-2">
+            <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>
+            <button className="btn" data-testid="arquivar-paciente" onClick={() => confirm(patient.archived ? {
+              title: `Reativar ${first}?`, confirmLabel: "Reativar", message: "O paciente volta para a lista de ativos.",
+              onConfirm: async () => { await api(`/patients/${patient.id}/archive`, { body: { archived: false } }); location.reload(); },
+            } : {
+              title: `Arquivar ${first}?`, confirmLabel: "Arquivar",
+              message: "O paciente sai da lista de ativos e fica em “Arquivados”. Nada é apagado e dá para reativar quando quiser.",
+              onConfirm: async () => { await api(`/patients/${patient.id}/archive`, { body: { archived: true } }); location.href = "/pacientes"; },
+            })}>{patient.archived ? <><ArchiveRestore size={16} /> Reativar</> : <><Archive size={16} /> Arquivar</>}</button>
+            <button className="btn-danger" data-testid="apagar-paciente" onClick={() => confirm({
+              title: `Apagar ${patient.fullName}?`, danger: true, confirmLabel: "Apagar paciente",
+              message: <>O paciente some da clínica e perde o acesso ao aplicativo. As consultas, avaliações e dietas ficam guardadas no histórico de alterações, mas não aparecem mais. <b>Se a ideia é só tirar da lista, use “Arquivar”.</b></>,
+              onConfirm: async () => { await api(`/patients/${patient.id}`, { method: "DELETE" }); location.href = "/pacientes"; },
+            })}><Trash2 size={16} /> Apagar</button>
+          </div>
+        )}
       </div>
       {role === "nutritionist" && <div className="mb-4"><BeforeAfterLoader patientId={patient.id} /></div>}
       <nav className="segmented mb-4 flex">
         {tabs.map(([k, l]) => <button key={k} className={tab === k ? "tab-active whitespace-nowrap" : "tab whitespace-nowrap"} onClick={() => go(k)}>{l}</button>)}
       </nav>
-      {tab === "resumo" && <Prontuario patient={patient} />}
-      {tab === "anamnese" && <Anamnese patient={patient} />}
-      {tab === "avaliacao" && <Avaliacao patient={patient} />}
-      {tab === "metas" && <Metas patient={patient} />}
-      {tab === "planos" && <Planos patient={patient} />}
-      {tab === "diario" && <Diario patientId={patient.id} canComment />}
+      {tab === "consultas" && <Consultas patient={patient} go={go} />}
+      {tab === "anamnese" && <Anamnese key={`an-${newOn}`} patient={patient} newOn={newOn} />}
+      {tab === "avaliacao" && <Avaliacao key={`av-${newOn}`} patient={patient} newOn={newOn} />}
+      {tab === "metas" && <Metas key={`mt-${newOn}`} patient={patient} newOn={newOn} />}
+      {tab === "planos" && <Planos key={`pl-${newOn}`} patient={patient} newOn={newOn} />}
       {tab === "acesso" && <Acesso patient={patient} role={role} />}
     </div>
   );

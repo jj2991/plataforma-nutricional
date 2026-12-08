@@ -16,6 +16,8 @@ import type { MealItem, PlanDocument, NutrientProfile, HouseholdMeasure, Anamnes
 
 const id = () => text("id").primaryKey().default(sql`gen_random_uuid()::text`);
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+/** Exclusão lógica: some da interface, mas fica no banco e na auditoria. */
+const deletedAt = () => timestamp("deleted_at", { withTimezone: true });
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
 // ───────────── Acesso ─────────────
@@ -86,6 +88,7 @@ export const patients = pgTable("patients", {
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),
   consentPhotosAt: timestamp("consent_photos_at", { withTimezone: true }),
   createdAt: createdAt(),
+  deletedAt: deletedAt(),
 }, (t) => [index("patients_nutri_idx").on(t.nutritionistId), uniqueIndex("patients_cpf_uq").on(t.nutritionistId, t.cpfHash)]);
 
 /** Anamnese: cada revisão é uma linha nova (histórico preservado). */
@@ -96,7 +99,22 @@ export const anamneses = pgTable("anamneses", {
   changeNote: text("change_note"),
   authorId: text("author_id").notNull(),
   createdAt: createdAt(),
+  deletedAt: deletedAt(),
 });
+
+/** Consulta: o cartão da linha do tempo. Avaliação, anamnese, meta e dieta do mesmo dia entram nela. */
+export const consultations = pgTable("consultations", {
+  id: id(),
+  patientId: text("patient_id").notNull().references(() => patients.id),
+  date: date("date").notNull(),
+  title: text("title").notNull(),
+  summary: text("summary").notNull().default(""),
+  private: boolean("private").notNull().default(true),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  deletedAt: deletedAt(),
+}, (t) => [index("consultations_patient_idx").on(t.patientId, t.date)]);
 
 /** Prontuário: linha do tempo (consulta, retorno, nota, recordatório 24h, exame, orientação…). */
 export const records = pgTable("records", {
@@ -110,6 +128,7 @@ export const records = pgTable("records", {
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
   authorId: text("author_id").notNull(),
   createdAt: createdAt(),
+  deletedAt: deletedAt(),
 }, (t) => [index("records_patient_idx").on(t.patientId, t.occurredAt)]);
 
 /** Arquivos privados (fotos, anexos, exames). Servidos só por link temporário assinado. */
@@ -142,6 +161,7 @@ export const assessments = pgTable("assessments", {
   sharedWithPatient: boolean("shared_with_patient").notNull().default(false),
   notes: text("notes"),
   createdAt: createdAt(),
+  deletedAt: deletedAt(),
 });
 
 export const photos = pgTable("photos", {
@@ -163,6 +183,7 @@ export const targets = pgTable("targets", {
   input: jsonb("input").$type<TargetInput>().notNull(),
   createdBy: text("created_by").notNull(),
   createdAt: createdAt(),
+  deletedAt: deletedAt(),
 });
 
 // ───────────── Alimentos ─────────────

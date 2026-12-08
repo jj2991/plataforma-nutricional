@@ -11,12 +11,12 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, loadToken, setToken } from "./src/api";
-import { Btn, ComprasScreen, DiarioScreen, HojeScreen, PlanoScreen, s, type Today } from "./src/screens";
+import { Btn, ComprasScreen, HojeScreen, PlanoScreen, s, type Today } from "./src/screens";
 import { colors, logo, shadow } from "./src/theme";
 
-type Tab = "hoje" | "plano" | "diario" | "compras";
+type Tab = "hoje" | "plano" | "compras";
 type Icon = keyof typeof Ionicons.glyphMap;
-const TABS: [Tab, string, Icon][] = [["hoje", "Hoje", "home"], ["plano", "Plano", "book"], ["diario", "Diário", "create"], ["compras", "Compras", "basket"]];
+const TABS: [Tab, string, Icon][] = [["hoje", "Hoje", "home"], ["plano", "Plano", "book"], ["compras", "Compras", "basket"]];
 
 export default function App() {
   return <SafeAreaProvider><Root /></SafeAreaProvider>;
@@ -40,7 +40,6 @@ function Root() {
       <View style={{ flex: 1, paddingTop: insets.top + 64 }}>
         {tab === "hoje" && <HojeScreen t={today} reload={load} />}
         {tab === "plano" && <PlanoScreen t={today} />}
-        {tab === "diario" && <DiarioScreen t={today} />}
         {tab === "compras" && <ComprasScreen t={today} />}
       </View>
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, targets, users } from "../schema";
@@ -7,6 +7,12 @@ import { decrypt, encrypt, hmac } from "./security";
 import { createUser, issueToken } from "./auth";
 
 export type PatientRow = typeof patients.$inferSelect;
+
+/** Data escolhida (AAAA-MM-DD) ao meio-dia de Brasília; hoje mantém o horário atual. */
+function atNoon(date: string) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  return date === today ? new Date() : new Date(`${date}T12:00:00-03:00`);
+}
 
 export function publicPatient(p: PatientRow) {
   return {
@@ -42,7 +48,7 @@ export async function createPatient(actor: Actor, input: PatientInput) {
 
 export async function listPatients(actor: Actor, q = "", archived = false) {
   requireStaff(actor);
-  const cond = [eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, archived)];
+  const cond = [eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, archived), isNull(patients.deletedAt)];
   if (q.trim()) cond.push(or(ilike(patients.fullName, `%${q}%`), ilike(patients.email, `%${q}%`))!);
   const rows = await db.select().from(patients).where(and(...cond)).orderBy(patients.fullName);
   return rows.map(publicPatient);
@@ -68,6 +74,18 @@ export async function setArchived(actor: Actor, id: string, archived: boolean) {
   await audit(actor, archived ? "archive" : "reactivate", "patient", id, id);
 }
 
+/**
+ * Apaga o paciente da clínica (exclusão lógica): some das listas, o acesso ao app é desativado
+ * e o CPF fica livre para um novo cadastro. Os dados clínicos ficam guardados e auditados.
+ */
+export async function deletePatient(actor: Actor, id: string) {
+  requireNutritionist(actor);
+  const p = await assertPatientAccess(actor, id, { clinical: true });
+  await db.update(patients).set({ deletedAt: new Date(), archived: true, cpfHash: `apagado-${id}` }).where(eq(patients.id, id));
+  if (p.userId) await db.update(users).set({ active: false }).where(eq(users.id, p.userId));
+  await audit(actor, "delete", "patient", id, id);
+}
+
 /** Convite individual: cria conta do paciente sem senha e devolve link de primeiro acesso. */
 export async function invitePatient(actor: Actor, id: string) {
   requireStaff(actor);
@@ -86,21 +104,22 @@ export async function invitePatient(actor: Actor, id: string) {
 }
 
 // ───── Anamnese (histórico preservado) ─────
-export async function saveAnamnesis(actor: Actor, patientId: string, data: Partial<Anamnesis>, changeNote?: string) {
+export async function saveAnamnesis(actor: Actor, patientId: string, data: Partial<Anamnesis>, changeNote?: string, date?: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   const parsed = anamnesisSchema.parse(data);
-  const [a] = await db.insert(anamneses).values({ patientId, data: parsed, changeNote: changeNote ?? null, authorId: actor.id }).returning();
-  await db.insert(records).values({ patientId, kind: "anamnese", title: changeNote ? `Anamnese revisada: ${changeNote}` : "Anamnese registrada", authorId: actor.id, data: { anamnesisId: a.id } });
+  const at = date ? atNoon(date) : new Date();
+  const [a] = await db.insert(anamneses).values({ patientId, data: parsed, changeNote: changeNote ?? null, authorId: actor.id, createdAt: at }).returning();
+  await db.insert(records).values({ patientId, kind: "anamnese", title: changeNote ? `Anamnese revisada: ${changeNote}` : "Anamnese registrada", authorId: actor.id, data: { anamnesisId: a.id }, occurredAt: at });
   return a;
 }
 export async function anamnesisHistory(actor: Actor, patientId: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
-  return db.select().from(anamneses).where(eq(anamneses.patientId, patientId)).orderBy(desc(anamneses.createdAt));
+  return db.select().from(anamneses).where(and(eq(anamneses.patientId, patientId), isNull(anamneses.deletedAt))).orderBy(desc(anamneses.createdAt));
 }
 export async function latestRestrictions(patientId: string) {
-  const a = await db.query.anamneses.findFirst({ where: eq(anamneses.patientId, patientId), orderBy: desc(anamneses.createdAt) });
+  const a = await db.query.anamneses.findFirst({ where: and(eq(anamneses.patientId, patientId), isNull(anamneses.deletedAt)), orderBy: desc(anamneses.createdAt) });
   return { allergies: a?.data.allergies ?? [], intolerances: a?.data.intolerances ?? [], aversions: a?.data.aversions ?? [] };
 }
 
@@ -113,7 +132,7 @@ export async function addRecord(actor: Actor, patientId: string, r: { kind: stri
 }
 export async function timeline(actor: Actor, patientId: string) {
   await assertPatientAccess(actor, patientId, { clinical: actor.role !== "patient", patientMay: true });
-  const rows = await db.select().from(records).where(eq(records.patientId, patientId)).orderBy(desc(records.occurredAt));
+  const rows = await db.select().from(records).where(and(eq(records.patientId, patientId), isNull(records.deletedAt))).orderBy(desc(records.occurredAt));
   return actor.role === "patient" ? rows.filter((r) => !r.private) : rows;
 }
 
@@ -156,27 +175,47 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
 }
 export async function listAssessments(actor: Actor, patientId: string) {
   await assertPatientAccess(actor, patientId, { clinical: actor.role !== "patient", patientMay: true });
-  const rows = await db.select().from(assessments).where(eq(assessments.patientId, patientId)).orderBy(assessments.date);
+  const rows = await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(assessments.date, assessments.createdAt);
   return actor.role === "patient" ? rows.filter((r) => r.sharedWithPatient) : rows;
 }
 export async function latestWeight(patientId: string) {
-  return db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId)), orderBy: desc(assessments.date) });
+  return db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt)), orderBy: desc(assessments.date) });
 }
 
 // ───── Metas ─────
-export async function saveTarget(actor: Actor, patientId: string, energy: EnergyCalculation, input: TargetInput) {
+export async function saveTarget(actor: Actor, patientId: string, energy: EnergyCalculation, input: TargetInput, date?: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   const parsed = targetInputSchema.safeParse(input);
   if (!parsed.success) throw new Invalid("Meta inválida", parsed.error.flatten());
   if (Math.abs(energy.targetKcal - input.energyKcal) > 1e-6) throw new Invalid("A meta energética difere do cálculo registrado");
-  const [t] = await db.insert(targets).values({ patientId, energy, input, createdBy: actor.id }).returning();
-  await db.insert(records).values({ patientId, kind: "meta", title: `Meta: ${Math.round(input.energyKcal)} kcal (${energy.method === "manual" ? "manual" : energy.formulaId})`, authorId: actor.id, data: { targetId: t.id } });
+  const at = date ? atNoon(date) : new Date();
+  const [t] = await db.insert(targets).values({ patientId, energy, input, createdBy: actor.id, createdAt: at }).returning();
+  await db.insert(records).values({ patientId, kind: "meta", title: `Meta: ${Math.round(input.energyKcal)} kcal (${energy.method === "manual" ? "manual" : energy.formulaId})`, authorId: actor.id, data: { targetId: t.id }, occurredAt: at });
   return t;
 }
 export async function latestTarget(actor: Actor, patientId: string) {
   await assertPatientAccess(actor, patientId, { clinical: true });
-  return (await db.query.targets.findFirst({ where: eq(targets.patientId, patientId), orderBy: desc(targets.createdAt) })) ?? null;
+  return (await db.query.targets.findFirst({ where: and(eq(targets.patientId, patientId), isNull(targets.deletedAt)), orderBy: desc(targets.createdAt) })) ?? null;
+}
+export async function listTargets(actor: Actor, patientId: string) {
+  requireNutritionist(actor);
+  await assertPatientAccess(actor, patientId, { clinical: true });
+  return db.select().from(targets).where(and(eq(targets.patientId, patientId), isNull(targets.deletedAt))).orderBy(desc(targets.createdAt));
+}
+
+// ───── Exclusão lógica de registros clínicos (somem da tela, ficam na auditoria) ─────
+const TABLES = { anamnese: anamneses, avaliacao: assessments, meta: targets, anotacao: records } as const;
+export type ClinicalKind = keyof typeof TABLES;
+export async function deleteClinical(actor: Actor, kind: ClinicalKind, id: string) {
+  requireNutritionist(actor);
+  const t = TABLES[kind];
+  if (!t) throw new Invalid("Tipo de registro desconhecido");
+  const [row] = await db.select({ patientId: t.patientId }).from(t).where(and(eq(t.id, id), isNull(t.deletedAt)));
+  if (!row) throw new Invalid("Registro não encontrado");
+  await assertPatientAccess(actor, row.patientId, { clinical: true });
+  await db.update(t).set({ deletedAt: new Date() }).where(eq(t.id, id));
+  await audit(actor, "delete", kind, id, row.patientId);
 }
 
 // ───── Fotos de evolução (vinculadas à data, posição e autorização) ─────

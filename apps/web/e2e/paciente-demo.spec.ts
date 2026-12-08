@@ -19,6 +19,7 @@ async function abrirLucas(page: Page, aba: string) {
 test("evolução, protocolos e gasto energético do paciente de demonstração", async ({ page }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
   await abrirLucas(page, "avaliacao");
+  await page.getByRole("button", { name: "Nova avaliação" }).click();
   const graficos = page.getByTestId("graficos-evolucao");
   await expect(graficos.getByText("Peso")).toBeVisible();
   await expect(graficos.getByText("-6,0 kg")).toBeVisible(); // 92,0 → 86,0
@@ -33,6 +34,7 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(page.getByText(/Prévia: .*% de gordura/)).toBeVisible();
 
   await page.getByRole("button", { name: "Metas", exact: true }).click();
+  await page.getByRole("button", { name: "Nova meta" }).click();
   await page.getByLabel("Calcular por fórmula").check();
   await page.getByLabel("Fórmula", { exact: true }).selectOption("mifflin_st_jeor");
   await page.getByText("Pouca", { exact: true }).click();
@@ -43,29 +45,40 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(page.getByTestId("resultado-energia")).toContainText("—");
 });
 
-test("prontuário organizado por consulta", async ({ page }) => {
+test("consultas com anamnese, avaliação, meta e plano juntos", async ({ page }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
-  await abrirLucas(page, "resumo");
+  await abrirLucas(page, "consultas");
+  await expect(page.getByRole("button", { name: "Consultas", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Diário" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nova consulta" })).toBeVisible();
   const consultas = page.getByTestId("consulta");
   await expect(consultas).toHaveCount(3);
-  // A mais recente vem aberta, com avaliação, meta e dieta
+  // A mais recente vem aberta, com tudo junto
   const ultima = consultas.first();
   await expect(ultima.getByText("Retorno 2").first()).toBeVisible();
-  await expect(ultima.getByText("Avaliação física")).toBeVisible();
-  await expect(ultima.getByText("Dieta — versão 3")).toBeVisible();
-  await expect(ultima.getByText("2.292").first()).toBeVisible();
+  await expect(ultima.getByTestId("secao-resumo")).toContainText("−6 kg desde o início");
+  await expect(ultima.getByTestId("secao-anamnese")).toContainText("whey no pós-treino");
+  await expect(ultima.getByTestId("secao-avaliacao")).toContainText("86");
+  await expect(ultima.getByTestId("secao-meta")).toContainText("2.292");
+  await expect(ultima.getByTestId("secao-dieta")).toContainText("versão 3");
   // A primeira consulta abre ao clicar
   const primeira = consultas.last();
-  await expect(primeira.getByText("Dieta — versão 1")).toHaveCount(0);
+  await expect(primeira.getByTestId("secao-dieta")).toHaveCount(0);
   await primeira.getByRole("button", { name: /Consulta inicial/ }).click();
-  await expect(primeira.getByText("Dieta — versão 1")).toBeVisible();
-  await expect(primeira.getByText("Anamnese").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Chat" })).toHaveCount(0);
+  await expect(primeira.getByTestId("secao-dieta")).toContainText("versão 1");
+  await expect(primeira.getByTestId("secao-anamnese")).toContainText("Reduzir gordura corporal");
+  // Cada aba tem a sua linha do tempo
+  await page.getByRole("button", { name: "Anamnese", exact: true }).click();
+  await expect(page.getByTestId("linha-anamnese").getByTestId("item-linha-do-tempo")).toHaveCount(2);
+  await page.getByRole("button", { name: "Metas", exact: true }).click();
+  await expect(page.getByTestId("linha-metas").getByTestId("item-linha-do-tempo")).toHaveCount(3);
+  await page.getByRole("button", { name: "Plano alimentar", exact: true }).click();
+  await expect(page.getByTestId("linha-planos").getByTestId("item-linha-do-tempo")).toHaveCount(3);
 });
 
 test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
-  const href = await abrirLucas(page, "resumo");
+  const href = await abrirLucas(page, "consultas");
   await page.getByTestId("ver-como-paciente").click();
   await page.waitForURL(`**${href}/como-paciente`);
   const moldura = page.getByTestId("moldura-paciente");
@@ -85,7 +98,7 @@ test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) =
 
 test("antes e depois no topo: primeira e última foto", async ({ page, browser }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
-  await abrirLucas(page, "resumo");
+  await abrirLucas(page, "consultas");
   const card = page.getByTestId("antes-depois");
   await expect(card).toBeVisible();
   await expect(card.getByText("6 meses de acompanhamento")).toBeVisible();

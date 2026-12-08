@@ -6,7 +6,8 @@
 import { and, eq } from "drizzle-orm";
 import { addSlot, addDay, calculateEnergy, emptyPlan, newAdHocOption, offerAlternative, setReferenceOption, type MealItem, type PlanDocument } from "@porcao/core";
 import { db } from "./client";
-import { appointments, assessments, files, foods, patients, photos, records, targets, users } from "./schema";
+import { anamneses, appointments, assessments, files, foods, patients, photos, records, targets, users } from "./schema";
+import { backfillConsultations } from "./services/consultations";
 import { createUser } from "./services/auth";
 import type { Actor } from "./services/context";
 import * as patientsSvc from "./services/patients";
@@ -25,6 +26,7 @@ export async function seedDemoPatient(n: Actor) {
     // Ajuste de bancos antigos: a anamnese pertence à primeira consulta
     await db.update(records).set({ occurredAt: new Date("2026-06-08T14:00:00-03:00") }).where(and(eq(records.patientId, exists.id), eq(records.kind, "anamnese")));
     await seedDemoPhotos(n, exists.id);
+    await fixDemoAnamnesis(n, exists.id);
     return console.log("Paciente de demonstração já existe.");
   }
 
@@ -111,6 +113,8 @@ export async function seedDemoPatient(n: Actor) {
   await diary.sendMessage(n, p.id, "Lucas, seu novo plano já está no app. Qualquer dúvida sobre as trocas, me chama por aqui!");
   await diary.sendMessage(patientActor, p.id, "Show, Roni! Já vi as opções do pré-treino. Obrigado!");
   await seedDemoPhotos(n, p.id);
+  await fixDemoAnamnesis(n, p.id);
+  await backfillConsultations(p.id);
   console.log("Paciente de demonstração criado: paciente@porcao.dev / porcao123");
   void users; void foods;
 }
@@ -198,4 +202,18 @@ async function buildPlan(v: number, b: Builders): Promise<PlanDocument> {
     { name: "Omelete com batata-doce", items: [await un("ovo", 4, "unidade", 50), await g("batataDoce", Math.round(jCarb * 1.6)), await g("tomate", 50)] },
   ], v === 1 ? "Jantar mais leve: se sentir fome, aumente as folhas e legumes." : undefined);
   return doc;
+}
+
+/** Anamnese do paciente fictício: a inicial em 08/06 e uma revisão no Retorno 2 (07/12). Idempotente. */
+async function fixDemoAnamnesis(n: Actor, patientId: string) {
+  const list = await db.select().from(anamneses).where(eq(anamneses.patientId, patientId));
+  if (list.length !== 1) return;
+  const first = list[0];
+  await db.update(anamneses).set({ createdAt: new Date("2026-06-08T14:00:00-03:00") }).where(eq(anamneses.id, first.id));
+  await patientsSvc.saveAnamnesis(n, patientId, {
+    ...first.data,
+    exercise: [{ modality: "Musculação", frequencyPerWeek: 6, durationMin: 70, notes: "Treino à tarde" }, { modality: "Corrida", frequencyPerWeek: 2, durationMin: 35, notes: "Fim de semana" }],
+    supplements: "Creatina 5 g/dia; whey protein no pós-treino",
+    freeNotes: "Dorme ~7 h por noite. Parou de beliscar à noite. Fim de semana ainda mais livre.",
+  }, "Treina 6x/semana; whey no pós-treino; sono melhorou", "2026-12-07");
 }

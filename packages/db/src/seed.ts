@@ -14,6 +14,7 @@ import * as library from "./services/library";
 import * as clinic from "./services/clinic";
 import * as foodsSvc from "./services/foods";
 import { seedDemoPatient } from "./seed-demo";
+import { backfillConsultations } from "./services/consultations";
 
 await importTaco();
 const existing = await db.query.users.findFirst({ where: eq(users.email, "nutri@porcao.dev") });
@@ -56,5 +57,7 @@ if (nutri.name !== "Roni Cardoso") {
   await db.update(nutritionistSettings).set({ crn: "CRN a informar", publicSlug: "roni-cardoso", specialties: ["Nutrição esportiva", "Emagrecimento e hipertrofia"], bio: "Nutricionista esportivo no Rio de Janeiro." }).where(eq(nutritionistSettings.userId, nutri.id));
 }
 await seedDemoPatient((await actorFromUser(nutri.id))!);
+const novas = await backfillConsultations();
+if (novas) console.log(`Consultas criadas a partir do histórico: ${novas}`);
 await pool.end();
 void foods;

@@ -78,56 +78,6 @@ export function PlanoScreen({ t }: { t: Today }) {
 
 interface Entry { id: string; date: string; time: string; slotLabel: string | null; text: string; photoFileId: string | null; comments: { id: string; text: string }[] }
 
-export function DiarioScreen({ t }: { t: Today }) {
-  const day = t.plan ? todaysDay(t.plan.document) : undefined;
-  const [slotId, setSlotId] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  const load = async () => {
-    const e: Entry[] = await api(`/patients/${t.patientId}/diary`);
-    setEntries(e);
-    const u: Record<string, string> = {};
-    for (const x of e) if (x.photoFileId) u[x.photoFileId] = await fileUrl(x.photoFileId);
-    setUrls(u);
-  };
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  async function pick(camera: boolean) {
-    const fn = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-    if (camera) await ImagePicker.requestCameraPermissionsAsync();
-    const r = await fn({ mediaTypes: ["images"], quality: 0.6 });
-    if (!r.canceled) setPhoto(r.assets[0].uri);
-  }
-  async function send() {
-    const f = photo ? await uploadPhoto(photo, t.patientId) : null;
-    const sl = day?.slots.find((x) => x.id === slotId);
-    await api(`/patients/${t.patientId}/diary`, { body: { date: todayISO(), time: new Date().toTimeString().slice(0, 5), slotId: sl?.id ?? null, slotLabel: sl?.label ?? null, text, photoFileId: f?.id ?? null } });
-    setText(""); setPhoto(null); load();
-  }
-  return (
-    <ScrollView contentContainerStyle={s.pad}>
-      <View style={s.card}>
-        <Text style={s.h3}>Registrar refeição</Text>
-        <View style={s.rowWrap}>
-          <Pressable onPress={() => setSlotId(null)} style={[s.chip, !slotId && s.chipOn]}><Text>Fora do plano</Text></Pressable>
-          {day?.slots.map((x) => <Pressable key={x.id} onPress={() => setSlotId(x.id)} style={[s.chip, slotId === x.id && s.chipOn]}><Text>{x.time} {x.label}</Text></Pressable>)}
-        </View>
-        <TextInput style={s.input} placeholder="O que comeu? Como se sentiu?" value={text} onChangeText={setText} multiline />
-        {photo && <Image source={{ uri: photo }} style={s.photo} />}
-        <View style={s.rowWrap}><Btn title="Câmera" onPress={() => pick(true)} /><Btn title="Galeria" onPress={() => pick(false)} /><Btn primary title="Enviar" onPress={send} /></View>
-      </View>
-      {entries.map((e) => (
-        <View key={e.id} style={s.card}>
-          <Text style={s.b}>{new Date(e.date + "T12:00").toLocaleDateString("pt-BR")} {e.time} · {e.slotLabel ?? "Fora do plano"}</Text>
-          {e.photoFileId && urls[e.photoFileId] && <Image source={{ uri: urls[e.photoFileId] }} style={s.photo} />}
-          {!!e.text && <Text>{e.text}</Text>}
-          {e.comments.map((c) => <Text key={c.id} style={s.comment}>Nutricionista: {c.text}</Text>)}
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
 
 export function ComprasScreen({ t }: { t: Today }) {
   const doc = t.plan?.document;

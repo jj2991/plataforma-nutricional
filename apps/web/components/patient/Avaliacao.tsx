@@ -1,20 +1,28 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { CIRCUMFERENCES, JP7_REFERENCES, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, findSkinfoldProtocol, isSkinfoldProtocol, skinfoldBodyFat, fmt, bmiClass, type JP7Result, type SkinfoldResult } from "@porcao/core";
+import { Trash2 } from "lucide-react";
 import { EvolutionCharts } from "./EvolutionCharts";
+import { useConfirm } from "../ConfirmDialog";
+import { Timeline } from "./Timeline";
+import { AssessmentView } from "./views";
 import { api, upload } from "@/lib/api-client";
 import type { PatientInfo } from "./PatientChart";
 
 interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult } | null }
+const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
 const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 
-export function Avaliacao({ patient }: { patient: PatientInfo }) {
-  const [list, setList] = useState<Assessment[]>([]);
-  const [f, setF] = useState<Record<string, string>>({ date: new Date().toISOString().slice(0, 10), weightKg: "", heightCm: "", method: "JP7", bfPct: "", device: "" });
+export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
+  const [list, setList] = useState<Assessment[] | null>(null);
+  const [adding, setAdding] = useState(!!newOn);
+  const { confirm, dialog } = useConfirm();
+  const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightCm: "", method: "JP7", bfPct: "", device: "" });
   const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string; point?: string }>>({});
   const [skin, setSkin] = useState<Record<string, string>>({});
   const [last, setLast] = useState<Assessment | null>(null);
-  const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then(setList);
+  const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then((l) => { setList(l); if (!l.length) setAdding(true); });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const protocol = isSkinfoldProtocol(f.method) ? findSkinfoldProtocol(f.method)! : null;
@@ -35,11 +43,10 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
       date: f.date, weightKg: n(f.weightKg), heightCm: n(f.heightCm), method: f.method || null, circumferences,
       skinfolds: protocol ? skinfolds : {}, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
     } });
-    setLast(r); load();
+    setLast(r); setAdding(false); setSkin({}); setCirc({}); setF((x) => ({ ...x, weightKg: "", bfPct: "" })); load();
   }
 
-  return (
-    <div className="space-y-4">
+  const form = (
       <div className="card space-y-3 p-4" data-testid="avaliacao-form">
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
           <div><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
@@ -81,9 +88,32 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
           <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
         )}
         <button className="btn-primary" onClick={save}>Salvar avaliação</button>
-        {last && <ResultBox a={last} />}
       </div>
-      <Evolucao list={list} />
+  );
+  const items = list ? [...list].reverse() : null;
+  return (
+    <div className="space-y-4">
+      {dialog}
+      <Timeline title="Avaliação física" newLabel="Nova avaliação" adding={adding} setAdding={setAdding} form={form} testId="linha-avaliacao"
+        empty="Nenhuma avaliação física registrada."
+        items={items?.map((a) => {
+          const prev = list!.filter((x) => x.date < a.date).pop();
+          const fa = fatOf(a), fp = prev ? fatOf(prev) : null;
+          const lean = a.weightKg && fa !== null ? a.weightKg * (1 - fa / 100) : null;
+          const leanP = prev?.weightKg && fp !== null ? prev.weightKg * (1 - fp / 100) : null;
+          const d = (x: number | null | undefined, y: number | null | undefined) => (x != null && y != null ? x - y : null);
+          return {
+            key: a.id, date: a.date, title: last?.id === a.id ? "Avaliação física (nova)" : "Avaliação física",
+            chips: <>{a.weightKg != null && <span className="chip">{fmt(a.weightKg, 1)} kg</span>}{fa != null && <span className="chip">{fmt(fa, 1)}% gordura</span>}<span className="chip">{findSkinfoldProtocol(a.method ?? "")?.label ?? a.method ?? "sem composição"}</span>{a.status === "parcial" && <span className="chip">parcial</span>}</>,
+            body: <div className="space-y-3">
+              <AssessmentView a={{ status: a.status, method: findSkinfoldProtocol(a.method ?? "")?.label ?? a.method, weightKg: a.weightKg, bmi: a.result?.bmi ?? null, fatPct: fa, leanKg: lean, waistCm: a.circumferences.waist?.value ?? null, delta: prev ? { weightKg: d(a.weightKg, prev.weightKg), fatPct: d(fa, fp), leanKg: d(lean, leanP), waistCm: d(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null }} />
+              <ResultBox a={a} />
+            </div>,
+            actions: <button className="btn-danger" onClick={() => confirm({ title: "Apagar esta avaliação?", danger: true, confirmLabel: "Apagar", message: `A avaliação de ${new Date(a.date + "T12:00").toLocaleDateString("pt-BR")} sai da linha do tempo, dos gráficos e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/avaliacao/${a.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button>,
+          };
+        }) ?? null}
+      />
+      <Evolucao list={list ?? []} />
       <Fotos patient={patient} />
     </div>
   );

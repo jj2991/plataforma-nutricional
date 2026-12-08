@@ -128,7 +128,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await an.getByLabel("8. Intolerância alimentar").fill("lactose");
     await an.getByLabel("9. Alimentos de que não gosta").fill("jiló");
     await an.getByRole("button", { name: "Salvar anamnese" }).click();
-    await expect(page.getByText("Anamnese salva")).toBeVisible();
+    await expect(page.getByTestId("linha-anamnese").getByText("Anamnese inicial")).toBeVisible();
     await page.getByRole("button", { name: "Avaliação física", exact: true }).click();
     await page.getByLabel("Peso (kg)").fill("80");
     await page.getByLabel("Altura (cm)").fill("180");
@@ -333,24 +333,9 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     log("Publicado v1; paciente vê nomes, porções (120 g de arroz), horários e substituição no app e no PDF");
   });
 
-  await test.step("9. Foto no diário, resposta do profissional, revisão publicada; registro antigo ligado à v1", async () => {
-    await page.getByRole("button", { name: "Diário" }).click();
-    await page.getByLabel("Refeição do plano").selectOption({ label: "12:30 Almoço" });
-    await page.getByLabel("Descrição").fill("Almoço completo, comi tudo.");
-    // PNG 1×1 gerado no teste
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-    await page.getByLabel("Foto da refeição").setInputFiles({ name: "almoco.png", mimeType: "image/png", buffer: png });
-    await page.getByRole("button", { name: "Enviar" }).click();
-    await expect(page.getByTestId("diary-entry").first()).toContainText("Almoço completo");
-    await expect(page.getByTestId("diary-entry").first().locator("img")).toBeVisible();
+  await test.step("9. Revisão publicada (v2) a partir do painel", async () => {
     await logout(page);
     await login(page, NUTRI_USER, NUTRI_PASSWORD);
-    await page.goto(`/pacientes/${patientId}?aba=diario`);
-    const entry = page.getByTestId("diary-entry").first();
-    await expect(entry.getByTestId("diary-version")).toHaveText("dieta v1");
-    await entry.getByLabel("Responder ao registro").fill("Ótimo! Mantenha o feijão.");
-    await entry.getByRole("button", { name: "Responder" }).click();
-    await expect(entry.getByTestId("diary-comment")).toContainText("Mantenha o feijão");
     // revisão: aumenta a batata-doce do jantar e publica v2
     await page.goto(planUrl);
     await slot(page, "Jantar").getByLabel(`Quantidade de Batata, doce, cozida em ${NOMES.jantar}`).fill("180");
@@ -359,10 +344,11 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await page.getByRole("button", { name: "Publicar" }).click();
     await page.getByRole("button", { name: "Confirmar publicação" }).click();
     await expect(page.getByText("Versão 2 publicada para o paciente")).toBeVisible();
-    await page.goto(`/pacientes/${patientId}?aba=diario`);
-    await expect(page.getByTestId("diary-entry").first().getByTestId("diary-version")).toHaveText("dieta v1");
-    await shot(page, "09-diario");
-    log("Foto enviada pelo paciente, respondida pelo painel; após publicar v2 o registro continua ligado à v1");
+    await page.goto(`/pacientes/${patientId}?aba=planos`);
+    await expect(page.getByTestId("linha-planos").getByText(/versão 2/)).toBeVisible();
+    await expect(page.getByTestId("linha-planos").getByText(/versão 1/)).toBeVisible();
+    await shot(page, "09-versoes");
+    log("Revisão publicada como v2; v1 continua na linha do tempo do plano alimentar");
   });
 
   await test.step("10. Editar o almoço na biblioteca não altera a dieta publicada", async () => {

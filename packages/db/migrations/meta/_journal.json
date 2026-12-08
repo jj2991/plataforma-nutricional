@@ -15,6 +15,13 @@
       "when": 1796765040192,
       "tag": "0001_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796772531094,
+      "tag": "0002_consultas",
+      "breakpoints": true
     }
   ]
 }

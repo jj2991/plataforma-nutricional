@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../client";
 import { assessments, files, photos } from "../schema";
 import { assertPatientAccess, type Actor } from "./context";
@@ -34,7 +34,7 @@ export async function beforeAfter(actor: Actor, patientId: string, opts: { asPat
   const last = pool[pool.length - 1];
   if (first.photo.takenOn === last.photo.takenOn) return null;
 
-  const evals = await db.select().from(assessments).where(eq(assessments.patientId, patientId)).orderBy(asc(assessments.date));
+  const evals = await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(asc(assessments.date));
   const near = (day: string) => {
     let best: Eval | null = null;
     let bestDiff = Infinity;

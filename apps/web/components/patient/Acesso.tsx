@@ -13,7 +13,6 @@ export function Acesso({ patient, role }: { patient: PatientInfo; role: string }
       {role === "nutritionist" && <>
         <div className="flex items-center gap-2"><b>CPF:</b> {cpf || patient.cpfMasked} {!cpf && <button className="btn-ghost" onClick={async () => setCpf((await api(`/patients/${patient.id}/reveal-cpf`, { method: "POST" })).cpf)}>Mostrar (fica registrado)</button>}</div>
         <div className="flex flex-wrap gap-2">
-          <button className="btn" onClick={async () => { await api(`/patients/${patient.id}/archive`, { body: { archived: !patient.archived } }); location.reload(); }}>{patient.archived ? "Reativar paciente" : "Arquivar paciente"}</button>
           <a className="btn" href={`/api/v1/patients/${patient.id}/export`} download={`paciente-${patient.id}.json`}>Exportar dados (LGPD)</a>
         </div>
       </>}

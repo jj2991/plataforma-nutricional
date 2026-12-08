@@ -1,35 +1,43 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Anamnesis } from "@porcao/core";
+import { Trash2 } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { useConfirm } from "../ConfirmDialog";
+import { Timeline } from "./Timeline";
+import { AnamneseView } from "./views";
 import type { PatientInfo } from "./PatientChart";
 
 const EMPTY: Anamnesis = { objective: "", exercise: [], conditions: "", medications: "", bowel: { timesPerWeek: null, notes: "" }, supplements: "", allergies: [], intolerances: [], aversions: [], freeNotes: "" };
+const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const list = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 
-/** Roteiro do nutricionista, na ordem dele. Cada salvamento cria uma revisão (histórico preservado). */
-export function Anamnese({ patient }: { patient: PatientInfo }) {
-  const [hist, setHist] = useState<{ id: string; data: Anamnesis; createdAt: string; changeNote: string | null }[]>([]);
+/** Roteiro do nutricionista, na ordem dele. Cada anamnese é um item na linha do tempo; uma nova parte da anterior. */
+export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
+  const [hist, setHist] = useState<{ id: string; data: Anamnesis; createdAt: string; changeNote: string | null }[] | null>(null);
   const [a, setA] = useState<Anamnesis>(EMPTY);
   const [lists, setLists] = useState({ allergies: "", intolerances: "", aversions: "" });
   const [note, setNote] = useState("");
-  const [msg, setMsg] = useState("");
-  const load = () => api(`/patients/${patient.id}/anamnesis`).then((h) => {
-    setHist(h);
-    if (h[0]) { setA(h[0].data); setLists({ allergies: h[0].data.allergies.join(", "), intolerances: h[0].data.intolerances.join(", "), aversions: h[0].data.aversions.join(", ") }); }
-  });
+  const [date, setDate] = useState(newOn ?? hoje());
+  const [adding, setAdding] = useState(!!newOn);
+  const { confirm, dialog } = useConfirm();
+  const fill = (d: Anamnesis) => { setA(d); setLists({ allergies: d.allergies.join(", "), intolerances: d.intolerances.join(", "), aversions: d.aversions.join(", ") }); };
+  const load = () => api(`/patients/${patient.id}/anamnesis`).then((h) => { setHist(h); if (h[0]) fill(h[0].data); else setAdding(true); });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   async function save() {
-    await api(`/patients/${patient.id}/anamnesis`, { body: { data: { ...a, allergies: list(lists.allergies), intolerances: list(lists.intolerances), aversions: list(lists.aversions) }, changeNote: hist.length ? note || "Revisão no retorno" : undefined } });
-    setMsg("Anamnese salva"); setNote(""); load();
+    await api(`/patients/${patient.id}/anamnesis`, { body: { date, data: { ...a, allergies: list(lists.allergies), intolerances: list(lists.intolerances), aversions: list(lists.aversions) }, changeNote: hist?.length ? note || "Revisão no retorno" : undefined } });
+    setNote(""); setAdding(false); load();
   }
   const T = (label: string, k: "objective" | "conditions" | "medications" | "supplements" | "freeNotes", rows = 2) => (
     <div><label className="label" htmlFor={`an-${k}`}>{label}</label><textarea id={`an-${k}`} rows={rows} className="input" value={a[k]} onChange={(e) => setA({ ...a, [k]: e.target.value })} /></div>
   );
-  const prev = hist[1]?.data;
-  return (
-    <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+  const form = (
       <div className="card space-y-3 p-4" data-testid="anamnese">
+        <div className="grid gap-2 md:grid-cols-[170px_1fr]">
+          <div><label className="label" htmlFor="an-date">Data</label><input id="an-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          {!!hist?.length && <div><label className="label" htmlFor="an-note">O que mudou desde a anterior</label><input id="an-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: iniciou creatina; treina 5x/semana" /></div>}
+        </div>
+        {!!hist?.length && <p className="text-[11px] text-slate-500">Os campos já vêm com a anamnese anterior. Altere só o que mudou.</p>}
         {T("1. Objetivo do paciente", "objective")}
         <div>
           <span className="label">2. Exercício físico</span>
@@ -54,14 +62,21 @@ export function Anamnese({ patient }: { patient: PatientInfo }) {
         <div><label className="label" htmlFor="an-int">8. Intolerância alimentar</label><input id="an-int" className="input" value={lists.intolerances} onChange={(e) => setLists({ ...lists, intolerances: e.target.value })} /></div>
         <div><label className="label" htmlFor="an-av">9. Alimentos de que não gosta</label><input id="an-av" className="input" value={lists.aversions} onChange={(e) => setLists({ ...lists, aversions: e.target.value })} /></div>
         {T("Anamnese livre / observações", "freeNotes", 3)}
-        {hist.length > 0 && <div><label className="label" htmlFor="an-note">O que mudou desde a última revisão</label><input id="an-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: iniciou creatina; treina 5x/semana" /></div>}
-        <div className="flex items-center gap-2"><button className="btn-primary" onClick={save}>Salvar anamnese</button>{msg && <span className="text-sm text-ok">{msg}</span>}</div>
+        <div className="flex items-center gap-2"><button className="btn-primary" onClick={save}>Salvar anamnese</button></div>
       </div>
-      <aside className="space-y-2">
-        <h3 className="text-sm font-semibold">Histórico</h3>
-        {hist.map((h) => <div key={h.id} className="card p-2 text-xs"><b>{new Date(h.createdAt).toLocaleString("pt-BR")}</b><div className="text-slate-500">{h.changeNote ?? "Anamnese inicial"}</div></div>)}
-        {prev && <div className="card p-2 text-xs text-slate-600"><b>Revisão anterior:</b> objetivo “{prev.objective}”; suplementos: {prev.supplements || "—"}; alergias: {prev.allergies.join(", ") || "—"}</div>}
-      </aside>
-    </div>
+  );
+  return (
+    <>
+      {dialog}
+      <Timeline title="Anamnese" newLabel="Nova anamnese" adding={adding} setAdding={setAdding} form={form} testId="linha-anamnese"
+        empty="Nenhuma anamnese registrada."
+        items={hist?.map((h, i) => ({
+          key: h.id, date: h.createdAt, title: i === hist.length - 1 ? "Anamnese inicial" : "Anamnese revisada",
+          chips: h.changeNote ? <span className="chip">{h.changeNote}</span> : undefined,
+          body: <AnamneseView data={h.data} />,
+          actions: <button className="btn-danger" onClick={() => confirm({ title: "Apagar esta anamnese?", danger: true, confirmLabel: "Apagar", message: `A anamnese de ${new Date(h.createdAt).toLocaleDateString("pt-BR")} sai da linha do tempo e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/anamnese/${h.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button>,
+        })) ?? null}
+      />
+    </>
   );
 }
