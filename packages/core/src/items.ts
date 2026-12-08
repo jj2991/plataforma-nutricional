@@ -94,7 +94,10 @@ export function describeQuantity(item: MealItem): string {
   if (item.unit === "g" || item.unit === "ml") return `${q} ${item.unit}`;
   const g = safeGrams(item);
   const label = item.measure?.label ?? UNIT_LABEL[item.unit];
-  return `${q} ${label}${g !== null ? ` (${Math.round(g)} g)` : ""}`;
+  const grams = g !== null ? ` (${Math.round(g)} g)` : "";
+  // rótulos que já trazem número ("1 scoop", "2 fatias"): 1 → só o rótulo; outros → "2 × 1 scoop"
+  if (/^\d/.test(label)) return `${item.quantity === 1 ? label : `${q} × ${label}`}${grams}`;
+  return `${q} ${label}${grams}`;
 }
 
 export function safeGrams(item: MealItem): number | null {

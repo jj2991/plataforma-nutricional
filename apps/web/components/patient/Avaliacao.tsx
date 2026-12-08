@@ -1,0 +1,169 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { CIRCUMFERENCES, JP7_SITES, JP7_SITE_KEYS, JP7_REFERENCES, fmt, bmiClass, type JP7Result } from "@porcao/core";
+import { api, upload } from "@/lib/api-client";
+import type { PatientInfo } from "./PatientChart";
+
+interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result } | null }
+const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
+
+export function Avaliacao({ patient }: { patient: PatientInfo }) {
+  const [list, setList] = useState<Assessment[]>([]);
+  const [f, setF] = useState<Record<string, string>>({ date: new Date().toISOString().slice(0, 10), weightKg: "", heightCm: "", method: "JP7", bfPct: "", device: "" });
+  const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string; point?: string }>>({});
+  const [skin, setSkin] = useState<Record<string, string>>({});
+  const [last, setLast] = useState<Assessment | null>(null);
+  const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then(setList);
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function save() {
+    const circumferences: Assessment["circumferences"] = {};
+    for (const [k, v] of Object.entries(circ)) circumferences[k] = { right: n(v.right ?? ""), left: n(v.left ?? ""), value: n(v.value ?? ""), point: v.point || null };
+    const skinfolds: Record<string, number | null> = {};
+    for (const k of JP7_SITE_KEYS) skinfolds[k] = n(skin[k] ?? "");
+    const r = await api<Assessment>(`/patients/${patient.id}/assessments`, { body: {
+      date: f.date, weightKg: n(f.weightKg), heightCm: n(f.heightCm), method: f.method || null, circumferences,
+      skinfolds: f.method === "JP7" ? skinfolds : {}, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
+    } });
+    setLast(r); load();
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3 p-4" data-testid="avaliacao-form">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+          <div><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+          <div><label className="label" htmlFor="av-w">Peso (kg)</label><input id="av-w" className="input" inputMode="decimal" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value })} /></div>
+          <div><label className="label" htmlFor="av-h">Altura (cm)</label><input id="av-h" className="input" inputMode="decimal" value={f.heightCm} onChange={(e) => setF({ ...f, heightCm: e.target.value })} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="av-m">Composição corporal</label>
+            <select id="av-m" className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
+              <option value="JP7">Dobras — Jackson–Pollock 7 dobras</option><option value="bioimpedancia">Bioimpedância</option><option value="">Não avaliada</option>
+            </select></div>
+        </div>
+        <details open>
+          <summary className="cursor-pointer text-sm font-semibold">Circunferências (cm)</summary>
+          <div className="mt-2 grid gap-1 md:grid-cols-2">
+            {Object.entries(CIRCUMFERENCES).map(([k, c]) => (
+              <div key={k} className="flex items-center gap-1 text-sm">
+                <span className="w-36 shrink-0">{c.label}</span>
+                {c.sided ? <>
+                  <input className="input w-20" placeholder="dir." aria-label={`${c.label} direito`} value={circ[k]?.right ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], right: e.target.value } })} />
+                  <input className="input w-20" placeholder="esq." aria-label={`${c.label} esquerdo`} value={circ[k]?.left ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], left: e.target.value } })} />
+                </> : <input className="input w-20" aria-label={c.label} value={circ[k]?.value ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], value: e.target.value } })} />}
+                <input className="input" placeholder={c.point} aria-label={`Ponto anatômico de ${c.label}`} title="Ponto anatômico medido" value={circ[k]?.point ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], point: e.target.value } })} />
+              </div>
+            ))}
+          </div>
+        </details>
+        {f.method === "JP7" && (
+          <div>
+            <div className="text-sm font-semibold">Dobras cutâneas (mm) — Jackson–Pollock 7</div>
+            <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-7">
+              {JP7_SITE_KEYS.map((k) => <div key={k}><label className="label" htmlFor={`sk-${k}`}>{JP7_SITES[k]}</label><input id={`sk-${k}`} className="input" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} /></div>)}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">{JP7_REFERENCES[patient.sex].equation} · {JP7_REFERENCES[patient.sex].population}. Conversão {JP7_REFERENCES.siri.equation}.</p>
+          </div>
+        )}
+        {f.method === "bioimpedancia" && (
+          <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
+        )}
+        <button className="btn-primary" onClick={save}>Salvar avaliação</button>
+        {last && <ResultBox a={last} />}
+      </div>
+      <Evolucao list={list} />
+      <Fotos patient={patient} />
+    </div>
+  );
+}
+
+function ResultBox({ a }: { a: Assessment }) {
+  const jp = a.result?.jp7;
+  return (
+    <div className="rounded-md bg-slate-50 p-3 text-sm" data-testid="resultado-avaliacao">
+      <div>Avaliação <b>{a.status}</b>{a.result?.bmi ? ` · IMC ${fmt(a.result.bmi, 1)} kg/m² (${bmiClass(a.result.bmi)})` : ""}</div>
+      {jp?.status === "parcial" && <div className="text-warn">Faltam para calcular o % de gordura: {jp.missing.join(", ")}</div>}
+      {jp?.status === "completa" && (
+        <div className="mt-1 space-y-0.5 text-xs">
+          <div>Soma das 7 dobras: <b>{fmt(jp.sumMm, 1)} mm</b></div>
+          <div>Equação: {jp.equation} → densidade corporal <b>{fmt(jp.bodyDensity, 5)} g/cm³</b></div>
+          <div>Conversão: {jp.conversionEquation} → <b data-testid="pct-gordura">{fmt(jp.bodyFatPct, 1)}% de gordura</b>{jp.fatMassKg !== null ? ` · massa gorda ${fmt(jp.fatMassKg, 1)} kg · massa magra ${fmt(jp.leanMassKg, 1)} kg` : ""}</div>
+          <div className="text-slate-500">Fonte: {jp.source} População: {jp.population}{jp.outsideValidatedAge ? " — ATENÇÃO: idade fora da faixa validada" : ""}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Evolucao({ list }: { list: Assessment[] }) {
+  const pts = list.filter((a) => a.weightKg);
+  const fat = (a: Assessment) => (a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
+  const chart = useMemo(() => {
+    if (pts.length < 2) return null;
+    const ws = pts.map((a) => a.weightKg!);
+    const min = Math.min(...ws) - 1, max = Math.max(...ws) + 1;
+    const W = 600, H = 120;
+    const xy = pts.map((a, i) => [20 + (i * (W - 40)) / (pts.length - 1), H - 15 - ((a.weightKg! - min) / (max - min)) * (H - 30)]);
+    return { W, H, d: xy.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" "), xy };
+  }, [pts]);
+  return (
+    <div className="card p-4">
+      <h3 className="mb-2 text-sm font-semibold">Evolução</h3>
+      {chart && <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="mb-2 w-full" role="img" aria-label="Gráfico de peso"><path d={chart.d} fill="none" stroke="#0f766e" strokeWidth="2" />{chart.xy.map((p, i) => <g key={i}><circle cx={p[0]} cy={p[1]} r="3" fill="#0f766e" /><text x={p[0]} y={p[1] - 6} fontSize="10" textAnchor="middle">{fmt(pts[i].weightKg, 1)}</text></g>)}</svg>}
+      <table className="num w-full text-sm">
+        <thead><tr className="text-left text-xs text-slate-500"><th>Data</th><th>Peso</th><th>IMC</th><th>Cintura</th><th>% gordura</th><th>Método</th><th>Situação</th></tr></thead>
+        <tbody>
+          {list.map((a, i) => {
+            const changed = i > 0 && (list[i - 1].method ?? "") !== (a.method ?? "") && a.method && list[i - 1].method;
+            return (
+              <tr key={a.id} className="border-t border-slate-100">
+                <td>{new Date(a.date + "T12:00").toLocaleDateString("pt-BR")}</td><td>{fmt(a.weightKg, 1)} kg</td><td>{fmt(a.result?.bmi, 1)}</td><td>{fmt(a.circumferences.waist?.value, 1)}</td>
+                <td>{fmt(fat(a), 1)}%</td><td>{a.method ?? "—"}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Fotos({ patient }: { patient: PatientInfo }) {
+  const [photos, setPhotos] = useState<{ id: string; fileId: string; position: string; takenOn: string }[]>([]);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [pos, setPos] = useState("frente"); const [date, setDate] = useState(new Date().toISOString().slice(0, 10)); const [consent, setConsent] = useState(false);
+  const [cmp, setCmp] = useState<{ a?: string; b?: string }>({});
+  const load = async () => {
+    const ps = await api(`/patients/${patient.id}/photos`); setPhotos(ps);
+    const u: Record<string, string> = {};
+    for (const p of ps) u[p.fileId] = (await api(`/files/${p.fileId}/url`)).url;
+    setUrls(u);
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const positions = [...new Set(photos.map((p) => p.position))];
+  const byPos = (p: string) => photos.filter((x) => x.position === p);
+  return (
+    <div className="card space-y-2 p-4">
+      <h3 className="text-sm font-semibold">Fotos de evolução</h3>
+      <div className="flex flex-wrap items-end gap-2 text-sm">
+        <div><label className="label" htmlFor="ph-pos">Posição</label><input id="ph-pos" list="posicoes" className="input w-36" value={pos} onChange={(e) => setPos(e.target.value)} /><datalist id="posicoes"><option>frente</option><option>perfil</option><option>costas</option></datalist></div>
+        <div><label className="label" htmlFor="ph-date">Data</label><input id="ph-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Paciente autorizou o registro</label>
+        <label className="btn">Enviar foto<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const up = await upload(file, patient.id); await api(`/patients/${patient.id}/photos`, { body: { fileId: up.id, position: pos, takenOn: date, consent } }); load(); }} /></label>
+      </div>
+      {positions.map((p) => (
+        <div key={p}>
+          <div className="text-xs font-semibold uppercase text-slate-500">{p}</div>
+          <div className="flex gap-2 overflow-x-auto">{byPos(p).map((x) => (
+            <button key={x.id} className={`shrink-0 rounded border-2 ${cmp.a === x.id || cmp.b === x.id ? "border-brand-600" : "border-transparent"}`} onClick={() => setCmp((c) => (!c.a || c.b ? { a: x.id } : { ...c, b: x.id }))}>
+              {urls[x.fileId] && <img src={urls[x.fileId]} alt={`${p} ${x.takenOn}`} className="h-28 w-auto rounded" />}<div className="text-[11px]">{new Date(x.takenOn + "T12:00").toLocaleDateString("pt-BR")}</div>
+            </button>
+          ))}</div>
+        </div>
+      ))}
+      {cmp.a && cmp.b && (() => { const A = photos.find((x) => x.id === cmp.a)!, B = photos.find((x) => x.id === cmp.b)!; return A.position !== B.position ? <p className="text-sm text-warn">Compare fotos da mesma posição.</p> : (
+        <div className="grid grid-cols-2 gap-2">{[A, B].map((x) => <figure key={x.id}><img src={urls[x.fileId]} alt="" className="w-full rounded" /><figcaption className="text-center text-xs">{new Date(x.takenOn + "T12:00").toLocaleDateString("pt-BR")}</figcaption></figure>)}</div>
+      ); })()}
+      <p className="text-[11px] text-slate-500">Fotos ficam em armazenamento privado e são exibidas por links temporários. Avaliação automatizada por imagem: nenhum fornecedor validado integrado.</p>
+    </div>
+  );
+}

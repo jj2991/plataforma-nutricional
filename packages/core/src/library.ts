@@ -87,13 +87,12 @@ export function diffItems(a: MealItem[], b: MealItem[]): QuantityDiff[] {
 /** Nomes "parecidos": mesmo grupo, ou mesmo nome após remover o sufixo de opção (A, B, 1, 2, P/M/G). */
 export function similarityKey(t: Pick<MealTemplateSummary, "name" | "groupName">): string {
   if (t.groupName) return "g:" + normalize(t.groupName);
-  return (
-    "n:" +
-    normalize(t.name)
-      .replace(/\b(opcao|opc|versao|v)\s*\w+$/, "")
-      .replace(/[\s-]*\(?\b([a-e]|[1-9]|p|m|g|gg)\)?$/, "")
-      .trim()
-  );
+  // remove marcadores de opção/versão (A, B, 1, 2, P/M/G, "opção", "versão") e conectivos de uma letra
+  const tokens = normalize(t.name)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && w.length > 1 && !/^\d+$/.test(w) && !["opcao", "opc", "versao", "gg", "pp"].includes(w) && !/^v\d+$/.test(w));
+  return "n:" + tokens.join(" ");
 }
 
 export function siblings<T extends MealTemplateSummary>(t: T, all: T[]): T[] {

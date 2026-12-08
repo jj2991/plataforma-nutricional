@@ -1,0 +1,157 @@
+/**
+ * API JSON única usada pelo painel web e pelo app Expo do paciente.
+ * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
+ */
+import { auth, clinic, diary, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
+import { calculateEnergy, manualEnergy, FORMULAS } from "@porcao/core";
+
+export interface Ctx {
+  actor: Actor | null;
+  params: Record<string, string>;
+  body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  query: URLSearchParams;
+  req: Request;
+}
+type Handler = (c: Ctx & { actor: Actor }) => Promise<unknown>;
+type PublicHandler = (c: Ctx) => Promise<unknown>;
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+export const PUBLIC_ROUTES: Record<string, PublicHandler> = {
+  "POST /auth/first-access": async ({ body }) => ({ userId: await auth.redeemToken(body.token, body.password) }),
+  "POST /auth/reset-request": async ({ body }) => {
+    const token = await auth.requestPasswordReset(body.email ?? "");
+    // Sem SMTP configurado, o link aparece só no log do servidor (desenvolvimento).
+    if (token) console.info(`[recuperação de conta] /primeiro-acesso?token=${token}`);
+    return { ok: true };
+  },
+  "POST /auth/reset": async ({ body }) => ({ userId: await auth.redeemToken(body.token, body.password) }),
+};
+
+export const ROUTES: Record<string, Handler> = {
+  "GET /me": async ({ actor }) => actor,
+
+  // Pacientes
+  "GET /patients": async ({ actor, query }) => patientsSvc.listPatients(actor, query.get("q") ?? "", query.get("archived") === "1"),
+  "POST /patients": async ({ actor, body }) => patientsSvc.createPatient(actor, body),
+  "GET /patients/:id": async ({ actor, params }) => patientsSvc.getPatient(actor, params.id),
+  "POST /patients/:id/archive": async ({ actor, params, body }) => patientsSvc.setArchived(actor, params.id, body.archived !== false),
+  "POST /patients/:id/invite": async ({ actor, params }) => patientsSvc.invitePatient(actor, params.id),
+  "POST /patients/:id/reveal-cpf": async ({ actor, params }) => ({ cpf: await patientsSvc.revealCpf(actor, params.id) }),
+  "GET /patients/:id/anamnesis": async ({ actor, params }) => patientsSvc.anamnesisHistory(actor, params.id),
+  "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote),
+  "GET /patients/:id/assessments": async ({ actor, params }) => patientsSvc.listAssessments(actor, params.id),
+  "POST /patients/:id/assessments": async ({ actor, params, body }) => patientsSvc.saveAssessment(actor, params.id, body),
+  "GET /patients/:id/photos": async ({ actor, params }) => patientsSvc.listPhotos(actor, params.id),
+  "POST /patients/:id/photos": async ({ actor, params, body }) => patientsSvc.addPhoto(actor, params.id, body),
+  "GET /patients/:id/target": async ({ actor, params }) => patientsSvc.latestTarget(actor, params.id),
+  "POST /patients/:id/target": async ({ actor, params, body }) => {
+    const energy = body.method === "formula"
+      ? calculateEnergy(body.formulaId, body.params, Number(body.activityFactor), Number(body.adjustmentKcal ?? 0))
+      : manualEnergy(Number(body.energyKcal));
+    return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal });
+  },
+  "GET /formulas": async () => FORMULAS.map(({ compute, ...f }) => f),
+  "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
+  "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, body),
+  "GET /patients/:id/plans": async ({ actor, params }) => plans.listPlans(actor, params.id),
+  "POST /patients/:id/plans": async ({ actor, params, body }) => plans.createPlan(actor, params.id, body.name ?? "Plano alimentar", body.from),
+  "GET /patients/:id/versions": async ({ actor, params }) => plans.listVersions(actor, params.id),
+  "GET /patients/:id/diary": async ({ actor, params, query }) => diary.listEntries(actor, params.id, query.get("since") ?? undefined),
+  "POST /patients/:id/diary": async ({ actor, params, body }) => diary.createEntry(actor, params.id, body),
+  "GET /patients/:id/messages": async ({ actor, params }) => diary.listMessages(actor, params.id),
+  "POST /patients/:id/messages": async ({ actor, params, body }) => diary.sendMessage(actor, params.id, body.text ?? "", body.fileId),
+  "POST /patients/:id/water": async ({ actor, params, body }) => ({ totalMl: await diary.logWater(actor, params.id, body.date ?? today(), Number(body.ml)) }),
+  "GET /patients/:id/reminders": async ({ actor, params }) => diary.listReminders(actor, params.id),
+  "POST /patients/:id/reminders": async ({ actor, params, body }) => diary.saveReminder(actor, params.id, body),
+  "GET /patients/:id/export": async ({ actor, params }) => privacy.exportPatient(actor, params.id),
+  "GET /patients/:id/questionnaires": async ({ actor, params }) => clinic.listQuestionnaires(actor, params.id),
+  "POST /patients/:id/questionnaires": async ({ actor, params, body }) => clinic.sendQuestionnaire(actor, body.templateId, params.id),
+  "POST /questionnaires/:id/answer": async ({ actor, params, body }) => clinic.answerQuestionnaire(actor, params.id, body.answers),
+  "GET /patients/:id/audit": async ({ actor, params }) => clinic.auditTrail(actor, params.id),
+
+  // Diário
+  "POST /diary/:id/comments": async ({ actor, params, body }) => diary.commentEntry(actor, params.id, body.text ?? ""),
+
+  // Alimentos
+  "GET /foods": async ({ actor, query }) => foodsSvc.searchFoods(actor, {
+    q: query.get("q") ?? undefined, source: query.get("source") ?? undefined, group: query.get("group") ?? undefined,
+    nutrient: (query.get("nutrient") as never) ?? undefined, min: query.get("min") ? Number(query.get("min")) : undefined,
+  }),
+  "GET /foods/sources": async () => foodsSvc.listSources(),
+  "GET /foods/:id/equivalents": async ({ actor, params }) => foodsSvc.equivalentFoods(actor, params.id),
+  "POST /foods/label": async ({ actor, body }) => foodsSvc.createLabelFood(actor, body),
+
+  // Biblioteca
+  "GET /library": async ({ actor, query }) => library.listTemplates(actor, { includeArchived: query.get("archived") === "1" }),
+  "POST /library": async ({ actor, body }) => library.createTemplate(actor, body.template, body.items),
+  "PATCH /library/:id": async ({ actor, params, body }) => library.updateTemplateMeta(actor, params.id, body),
+  "POST /library/:id/versions": async ({ actor, params, body }) => library.updateTemplateItems(actor, params.id, body.items),
+  "GET /library/:id/versions": async ({ actor, params }) => library.templateHistory(actor, params.id),
+  "POST /library/:id/duplicate": async ({ actor, params, body }) => library.duplicateTemplate(actor, params.id, body.name, body.multiplier ?? 1, body.overrides ?? {}),
+  "POST /library/items": async ({ actor, body }) => library.buildItems(actor, body.items),
+  "GET /recipes": async ({ actor }) => library.listRecipes(actor),
+  "POST /recipes": async ({ actor, body }) => library.createRecipe(actor, body),
+  "GET /day-templates": async ({ actor }) => library.listDayTemplates(actor),
+  "POST /day-templates": async ({ actor, body }) => library.saveDayTemplate(actor, body.name, body.document),
+
+  // Planos
+  "GET /plans/:id": async ({ actor, params }) => plans.getPlan(actor, params.id),
+  "PUT /plans/:id/draft": async ({ actor, params, body }) => plans.saveDraft(actor, params.id, body.draft, Number(body.revision)),
+  "POST /plans/:id/check": async ({ params, body, actor }) => { await plans.getPlan(actor, params.id); return plans.prePublishCheck(params.id, body.draft); },
+  "POST /plans/:id/publish": async ({ actor, params, body }) => plans.publish(actor, params.id, body),
+  "GET /versions/:id": async ({ actor, params }) => {
+    const v = await plans.getVersion(actor, params.id);
+    return actor.role === "patient" ? plans.patientView(v) : v;
+  },
+
+  // App do paciente
+  "GET /app/today": async ({ actor }) => {
+    if (actor.role !== "patient" || !actor.patientId) throw new Invalid("Somente pacientes");
+    const pid = actor.patientId;
+    const v = await plans.currentPublished(actor, pid, today());
+    return {
+      patientId: pid,
+      name: actor.name,
+      plan: v ? plans.patientView(v) : null,
+      waterMl: await diary.waterToday(pid, today()),
+      nextAppointment: await clinic.nextAppointment(pid),
+      messages: (await diary.listMessages(actor, pid)).slice(-5),
+    };
+  },
+
+  // Arquivos
+  "GET /files/:id/url": async ({ actor, params }) => ({ url: await storage.fileUrl(actor, params.id) }),
+
+  // Agenda e consultório
+  "GET /appointments": async ({ actor, query }) => clinic.listAppointments(actor, new Date(query.get("from") ?? today()), new Date(query.get("to") ?? new Date(Date.now() + 7 * 864e5).toISOString())),
+  "POST /appointments": async ({ actor, body }) => clinic.schedule(actor, { ...body, startsAt: new Date(body.startsAt) }),
+  "PUT /appointments/:id": async ({ actor, params, body }) => clinic.schedule(actor, { ...body, startsAt: new Date(body.startsAt) }, params.id),
+  "POST /appointments/:id/status": async ({ actor, params, body }) => clinic.setAppointmentStatus(actor, params.id, body.status),
+  "GET /services": async ({ actor }) => clinic.listServices(actor),
+  "POST /services": async ({ actor, body }) => clinic.createService(actor, body),
+  "GET /finance": async ({ actor, query }) => clinic.financeReport(actor, query.get("from") ?? "2000-01-01", query.get("to") ?? today()),
+  "POST /finance/charges": async ({ actor, body }) => clinic.createCharge(actor, body),
+  "POST /finance/payments": async ({ actor, body }) => clinic.registerPayment(actor, body),
+  "POST /finance/expenses": async ({ actor, body }) => clinic.addExpense(actor, body),
+  "POST /questionnaires": async ({ actor, body }) => clinic.createQuestionnaire(actor, body.name, body.questions),
+  "GET /dashboard": async ({ actor }) => clinic.dashboard(actor),
+};
+
+export function match(table: Record<string, unknown>, method: string, path: string) {
+  const parts = path.split("/").filter(Boolean);
+  for (const key of Object.keys(table)) {
+    const [m, pattern] = key.split(" ");
+    if (m !== method) continue;
+    const pp = pattern.split("/").filter(Boolean);
+    if (pp.length !== parts.length) continue;
+    const params: Record<string, string> = {};
+    let ok = true;
+    for (let i = 0; i < pp.length; i++) {
+      if (pp[i].startsWith(":")) params[pp[i].slice(1)] = decodeURIComponent(parts[i]);
+      else if (pp[i] !== parts[i]) { ok = false; break; }
+    }
+    if (ok) return { key, params };
+  }
+  return null;
+}

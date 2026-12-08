@@ -174,5 +174,22 @@ export async function saveTarget(actor: Actor, patientId: string, energy: Energy
 }
 export async function latestTarget(actor: Actor, patientId: string) {
   await assertPatientAccess(actor, patientId, { clinical: true });
-  return db.query.targets.findFirst({ where: eq(targets.patientId, patientId), orderBy: desc(targets.createdAt) }) ?? null;
+  return (await db.query.targets.findFirst({ where: eq(targets.patientId, patientId), orderBy: desc(targets.createdAt) })) ?? null;
+}
+
+// ───── Fotos de evolução (vinculadas à data, posição e autorização) ─────
+import { photos } from "../schema";
+export async function addPhoto(actor: Actor, patientId: string, v: { fileId: string; position: string; takenOn: string; consent: boolean; assessmentId?: string | null }) {
+  requireNutritionist(actor);
+  const p = await assertPatientAccess(actor, patientId, { clinical: true });
+  if (!v.consent && !p.consentPhotosAt) throw new Invalid("Registre a autorização do paciente para fotos");
+  if (v.consent && !p.consentPhotosAt) await db.update(patients).set({ consentPhotosAt: new Date() }).where(eq(patients.id, patientId));
+  const [row] = await db.insert(photos).values({ patientId, fileId: v.fileId, position: v.position, takenOn: v.takenOn, consent: true, assessmentId: v.assessmentId ?? null }).returning();
+  await audit(actor, "add_photo", "photo", row.id, patientId);
+  return row;
+}
+export async function listPhotos(actor: Actor, patientId: string) {
+  requireNutritionist(actor);
+  await assertPatientAccess(actor, patientId, { clinical: true });
+  return db.select().from(photos).where(eq(photos.patientId, patientId)).orderBy(photos.takenOn);
 }
