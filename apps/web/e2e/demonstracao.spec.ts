@@ -5,6 +5,7 @@
  * Os valores esperados são calculados AQUI, a partir dos valores TACO por 100 g,
  * independentemente do motor do aplicativo.
  */
+import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -100,7 +101,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   let planUrl = "";
 
   await test.step("1. Nutricionista entra, cadastra paciente, anamnese, peso e avaliação física", async () => {
-    await login(page, "nutri@porcao.dev", "porcao123");
+    await login(page, NUTRI_USER, NUTRI_PASSWORD);
     await page.goto("/pacientes/novo");
     await page.getByLabel("1. Nome completo").fill(PACIENTE);
     await page.getByLabel("2. Data de nascimento").fill("15/03/1996");
@@ -343,7 +344,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await expect(page.getByTestId("diary-entry").first()).toContainText("Almoço completo");
     await expect(page.getByTestId("diary-entry").first().locator("img")).toBeVisible();
     await logout(page);
-    await login(page, "nutri@porcao.dev", "porcao123");
+    await login(page, NUTRI_USER, NUTRI_PASSWORD);
     await page.goto(`/pacientes/${patientId}?aba=diario`);
     const entry = page.getByTestId("diary-entry").first();
     await expect(entry.getByTestId("diary-version")).toHaveText("dieta v1");

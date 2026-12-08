@@ -3,7 +3,7 @@
 Automático: `pnpm demo` (gera telas, PDF e relatório em `apps/web/test-results/demonstracao/`).
 Manual, com `pnpm dev` rodando e o seed aplicado:
 
-1. Entre com `nutri@porcao.dev` / `porcao123`. Pacientes › Novo paciente: preencha os 5 campos (cole CPF e celular com ou sem máscara).
+1. Entre com o usuário `ronicardoso`. Pacientes › Novo paciente: preencha os 5 campos (cole CPF e celular com ou sem máscara).
    Na Anamnese, preencha os 9 itens (ex.: intolerância "lactose"). Em Avaliação física: 80 kg, 180 cm, 7 dobras → % de gordura com a equação mostrada.
 2. Metas: meta manual 2.000 kcal; Proteínas em g/kg = 2 → 160 g/dia · 640 kcal · 32 %. Salvar meta.
 3. Biblioteca: crie café (pão francês 1 unidade + produto "Cadastrar pelo rótulo" + banana), almoço A (arroz 100, feijão 80, frango 120),

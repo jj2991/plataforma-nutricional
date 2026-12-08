@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "../client";
 import { accessTokens, sessions, users } from "../schema";
 import { actorFromUser, Invalid, type Actor } from "./context";
@@ -6,8 +6,10 @@ import { hashPassword, newToken, sha256, verifyPassword } from "./security";
 
 const SESSION_DAYS = 30;
 
-export async function login(email: string, password: string): Promise<{ token: string; actor: Actor } | null> {
-  const u = await db.query.users.findFirst({ where: eq(users.email, email.trim().toLowerCase()) });
+/** Entra com e-mail ou nome de usuário. */
+export async function login(identifier: string, password: string): Promise<{ token: string; actor: Actor } | null> {
+  const id = identifier.trim().toLowerCase();
+  const u = await db.query.users.findFirst({ where: or(eq(users.email, id), eq(users.username, id)) });
   if (!u || !u.active || !verifyPassword(password, u.passwordHash)) return null;
   const actor = await actorFromUser(u.id);
   if (!actor) return null;

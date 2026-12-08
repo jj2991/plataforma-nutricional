@@ -28,7 +28,7 @@ pnpm db:seed                    # importa a TACO (597 alimentos) e cria dados FI
 pnpm dev                        # http://localhost:3000
 ```
 
-Logins fictícios: `nutri@porcao.dev` / `porcao123` (nutricionista) e `secretaria@porcao.dev` / `porcao123`.
+Logins: nutricionista entra com o usuário `ronicardoso` (a senha não fica no repositório; para testes, defina `E2E_NUTRI_PASSWORD` no `.env`). Fictícios: `secretaria@porcao.dev` / `porcao123` e o paciente de demonstração `paciente@porcao.dev` / `porcao123` (Lucas Martins, 3 consultas com evolução).
 O paciente recebe um link de primeiro acesso em *Paciente › Cadastro e acesso › Convidar paciente*.
 
 ### App do paciente (Expo)
@@ -45,7 +45,7 @@ pnpm start                      # abra no Expo Go (Android/iOS)
 2. Em *Storage*, crie um banco **Neon** e ligue-o ao projeto (isso cria `DATABASE_URL`).
 3. Faça o *Redeploy*. O build aplica as migrações e o seed fictício sozinho (`pnpm db:setup`).
 
-Login de demonstração: `nutri@porcao.dev` / `porcao123`. Na demonstração, sem chaves cadastradas,
+Login do nutricionista: usuário `ronicardoso`. Paciente de demonstração: `paciente@porcao.dev` / `porcao123`. Na demonstração, sem chaves cadastradas,
 as chaves de criptografia são derivadas da URL do banco e os anexos ficam em `/tmp` (somem a cada
 deploy). Para uso com pacientes reais, cadastre `DATA_ENCRYPTION_KEY`, `FILE_URL_SECRET` próprias e
 um armazenamento de arquivos persistente antes de qualquer dado real.

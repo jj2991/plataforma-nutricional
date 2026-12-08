@@ -1,0 +1,64 @@
+/** Paciente de demonstração: evolução em 3 consultas, protocolos de dobras, gasto energético e "ver como paciente". */
+import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
+import { expect, test, type Page } from "@playwright/test";
+
+async function login(page: Page, email: string, pw: string) {
+  await page.goto("/entrar");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha").fill(pw);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
+}
+async function abrirLucas(page: Page, aba: string) {
+  await page.goto("/pacientes");
+  const href = await page.getByRole("link", { name: /Lucas Martins/ }).first().getAttribute("href");
+  await page.goto(`${href}?aba=${aba}`);
+  return href!;
+}
+
+test("evolução, protocolos e gasto energético do paciente de demonstração", async ({ page }) => {
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
+  await abrirLucas(page, "avaliacao");
+  const graficos = page.getByTestId("graficos-evolucao");
+  await expect(graficos.getByText("Peso")).toBeVisible();
+  await expect(graficos.getByText("-6,0 kg")).toBeVisible(); // 92,0 → 86,0
+  await expect(graficos.getByText("% de gordura")).toBeVisible();
+  await expect(graficos.getByText("-7,3 %")).toBeVisible(); // 22,6 → 15,3 (JP7)
+
+  // Petroski masculino pede só subescapular, tríceps, suprailíaca e panturrilha
+  await page.getByLabel("Composição corporal").selectOption("PETROSKI4");
+  for (const k of ["Subescapular", "Tríceps", "Suprailíaca", "Panturrilha medial"]) await expect(page.getByLabel(k, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Peitoral", { exact: true })).toHaveCount(0);
+  for (const [k, v] of [["Subescapular", "15"], ["Tríceps", "10"], ["Suprailíaca", "20"], ["Panturrilha medial", "8"]]) await page.getByLabel(k, { exact: true }).fill(v);
+  await expect(page.getByText(/Prévia: .*% de gordura/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Metas", exact: true }).click();
+  await page.getByLabel("Calcular por fórmula").check();
+  await page.getByLabel("Fórmula", { exact: true }).selectOption("mifflin_st_jeor");
+  await page.getByText("Pouca", { exact: true }).click();
+  // Mifflin, homem 33 anos, 86 kg, 178 cm: 10·86 + 6,25·178 − 5·33 + 5 = 1812,5 → × 1,375 = 2492,2
+  await expect(page.getByTestId("resultado-energia")).toContainText("1.813 kcal");
+  await expect(page.getByTestId("get")).toHaveText("2.492 kcal");
+  await page.getByLabel("Fórmula", { exact: true }).selectOption("eer_iom_2023");
+  await expect(page.getByTestId("resultado-energia")).toContainText("—");
+});
+
+test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) => {
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
+  const href = await abrirLucas(page, "resumo");
+  await page.getByTestId("ver-como-paciente").click();
+  await page.waitForURL(`**${href}/como-paciente`);
+  const moldura = page.getByTestId("moldura-paciente");
+  await expect(moldura.getByText("Olá, Lucas")).toBeVisible();
+  await moldura.getByRole("button", { name: "Plano" }).click();
+  await expect(moldura.getByText("Pré-treino").first()).toBeVisible();
+  await expect(moldura.getByRole("button", { name: "+200 ml" })).toHaveCount(0); // aba Hoje fechada
+  // O próprio paciente vê o mesmo plano vigente (v3)
+  const ctx = await browser.newContext();
+  const p2 = await ctx.newPage();
+  await login(p2, "paciente@porcao.dev", "porcao123");
+  await p2.getByRole("button", { name: "Plano" }).click();
+  await expect(p2.getByText("Versão 3")).toBeVisible();
+  await expect(p2.getByText("Pré-treino").first()).toBeVisible();
+  await ctx.close();
+});

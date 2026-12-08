@@ -22,6 +22,8 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 export const users = pgTable("users", {
   id: id(),
   email: text("email").notNull(),
+  /** nome de usuário opcional para entrar sem e-mail (ex.: "ronicardoso") */
+  username: text("username"),
   name: text("name").notNull(),
   role: text("role", { enum: ["nutritionist", "patient", "secretary"] }).notNull(),
   passwordHash: text("password_hash"),
@@ -30,7 +32,7 @@ export const users = pgTable("users", {
   canSeeFinance: boolean("can_see_finance").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("users_email_uq").on(t.email)]);
+}, (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_username_uq").on(t.username)]);
 
 export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(), // hash do token

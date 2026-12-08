@@ -1,4 +1,5 @@
 "use client";
+import { Smartphone } from "lucide-react";
 import { useState } from "react";
 import { Anamnese } from "./Anamnese";
 import { Avaliacao } from "./Avaliacao";
@@ -27,6 +28,7 @@ export function PatientChart({ patient, role, initialTab }: { patient: PatientIn
           <h1 className="large-title" data-testid="patient-name">{patient.fullName}{patient.archived && <span className="chip ml-2">arquivado</span>}</h1>
           <p className="text-sm text-slate-500">{patient.age} anos · {patient.sex === "F" ? "feminino" : "masculino"} · {patient.mobile} · {patient.email} · CPF {patient.cpfMasked}</p>
         </div>
+        {role === "nutritionist" && <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>}
       </div>
       <nav className="segmented mb-4 flex">
         {tabs.map(([k, l]) => <button key={k} className={tab === k ? "tab-active whitespace-nowrap" : "tab whitespace-nowrap"} onClick={() => go(k)}>{l}</button>)}

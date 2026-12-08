@@ -1,4 +1,5 @@
 /** Smoke test: todas as telas abrem sem erro; receita entra na refeição; agenda bloqueia dupla reserva; secretária não vê dados clínicos. */
+import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string, pw: string) {
@@ -12,8 +13,8 @@ async function login(page: Page, email: string, pw: string) {
 test("telas do painel abrem sem erros", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await login(page, "nutri@porcao.dev", "porcao123");
-  for (const p of ["/", "/pacientes", "/pacientes/novo", "/biblioteca", "/alimentos", "/agenda", "/financeiro", "/configuracoes", "/n/helena-prado"]) {
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
+  for (const p of ["/", "/pacientes", "/pacientes/novo", "/biblioteca", "/alimentos", "/agenda", "/financeiro", "/configuracoes", "/n/roni-cardoso"]) {
     await page.goto(p);
     await expect(page.locator("body")).not.toContainText("Application error");
   }
@@ -24,7 +25,7 @@ test("telas do painel abrem sem erros", async ({ page }) => {
 });
 
 test("receita com rendimento vira item de refeição", async ({ page }) => {
-  await login(page, "nutri@porcao.dev", "porcao123");
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
   await page.goto("/biblioteca");
   const n = `Panqueca ${Date.now().toString().slice(-5)}`;
   await page.getByRole("button", { name: "Nova receita" }).click();

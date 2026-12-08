@@ -1,5 +1,5 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
-import { ageOn, anamnesisSchema, formatMobile, jacksonPollock7, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
+import { ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, targets, users } from "../schema";
 import { assertPatientAccess, audit, Conflict, Invalid, requireNutritionist, requireStaff, type Actor } from "./context";
@@ -123,8 +123,9 @@ export interface AssessmentInput {
   weightKg?: number | null;
   heightCm?: number | null;
   circumferences?: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>;
-  method?: "JP7" | "bioimpedancia" | "manual" | null;
-  skinfolds?: SkinfoldsMm;
+  /** Protocolo de dobras (JP7, GUEDES3, DURNIN4, FAULKNER4, PETROSKI4), "bioimpedancia" ou "manual". */
+  method?: string | null;
+  skinfolds?: SkinfoldsMm | SkinfoldValues;
   bioimpedance?: { device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string } | null;
   notes?: string;
   sharedWithPatient?: boolean;
@@ -136,9 +137,10 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
   let result: Record<string, unknown> | null = {};
   let status: "parcial" | "completa" = "completa";
   if (a.weightKg && a.heightCm) result.bmi = bmi(a.weightKg, a.heightCm);
-  if (a.method === "JP7") {
-    const r = jacksonPollock7({ sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
-    result.jp7 = r;
+  if (isSkinfoldProtocol(a.method)) {
+    const r = skinfoldBodyFat({ protocol: a.method, sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
+    result.skinfold = r;
+    if (a.method === "JP7") result.jp7 = jacksonPollock7({ sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
     if (r.status === "parcial") status = "parcial";
   } else if (a.method === "bioimpedancia") {
     if (a.bioimpedance?.bodyFatPct === undefined) status = "parcial";

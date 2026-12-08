@@ -1,6 +1,7 @@
 /**
  * Dados FICTÍCIOS para desenvolvimento. Nunca use dados reais de pacientes aqui.
- * Login: nutri@porcao.dev / porcao123  ·  secretaria@porcao.dev / porcao123
+ * Nutricionista: usuário "ronicardoso" (senha definida pelo Jorge; aqui só o hash scrypt).
+ * Fictícios: secretaria@porcao.dev / porcao123 · paciente@porcao.dev / porcao123
  */
 import "./env";
 import { eq } from "drizzle-orm";
@@ -12,14 +13,15 @@ import { actorFromUser } from "./services/context";
 import * as library from "./services/library";
 import * as clinic from "./services/clinic";
 import * as foodsSvc from "./services/foods";
+import { seedDemoPatient } from "./seed-demo";
 
 await importTaco();
 const existing = await db.query.users.findFirst({ where: eq(users.email, "nutri@porcao.dev") });
 if (existing) {
   console.log("Seed já aplicado (nutri@porcao.dev existe).");
 } else {
-  const u = await createUser({ email: "nutri@porcao.dev", name: "Dra. Helena Prado (fictícia)", role: "nutritionist", password: "porcao123" });
-  await db.insert(nutritionistSettings).values({ userId: u.id, crn: "CRN-0 00000 (fictício)", publicSlug: "helena-prado", specialties: ["Nutrição esportiva"], bio: "Perfil fictício de demonstração." });
+  const u = await createUser({ email: "nutri@porcao.dev", name: "Roni Cardoso", role: "nutritionist" });
+  await db.insert(nutritionistSettings).values({ userId: u.id, crn: "CRN a informar", publicSlug: "roni-cardoso", specialties: ["Nutrição esportiva", "Emagrecimento e hipertrofia"], bio: "Nutricionista esportivo no Rio de Janeiro." });
   await createUser({ email: "secretaria@porcao.dev", name: "Secretária (fictícia)", role: "secretary", password: "porcao123", nutritionistId: u.id, canSeeFinance: true });
   const n = (await actorFromUser(u.id))!;
   const t = async (ref: number) => (await db.query.foods.findFirst({ where: (f, { and }) => and(eq(f.sourceCode, "TACO"), eq(f.sourceRef, String(ref))) }))!.id;
@@ -37,7 +39,22 @@ if (existing) {
     { id: "treinos", label: "Quantos treinos por semana?", type: "numero" },
     { id: "agua", label: "Quanta água bebe por dia?", type: "escolha", options: ["< 1 L", "1–2 L", "> 2 L"] },
   ]);
-  console.log("Seed aplicado. Login: nutri@porcao.dev / porcao123");
+  console.log("Seed aplicado.");
 }
+// Nome do profissional (atualiza bancos criados antes da troca)
+let nutri = (await db.query.users.findFirst({ where: eq(users.email, "nutri@porcao.dev") }))!;
+// Login por usuário. Só é aplicado uma vez: se a senha for trocada depois pelo sistema, o deploy não a sobrescreve.
+// Para trocar aqui, gere um novo hash: npx tsx -e "import('./src/services/security').then(m=>console.log(m.hashPassword('NOVA')))"
+const NUTRI_USERNAME = "ronicardoso";
+const NUTRI_PASSWORD_HASH = "scrypt$Ho/hvjrrtU+v3eSmZajKtg==$jZTHAbTopIf/DMd6J6LyPxVXFPBFObha//CtJnAnWSiM4zLOBBnRVOCdCxs0X0sOudparGTqd3l32xn8MKHKcA==";
+if (!nutri.username) {
+  await db.update(users).set({ username: NUTRI_USERNAME, passwordHash: NUTRI_PASSWORD_HASH }).where(eq(users.id, nutri.id));
+  nutri = { ...nutri, username: NUTRI_USERNAME };
+}
+if (nutri.name !== "Roni Cardoso") {
+  await db.update(users).set({ name: "Roni Cardoso" }).where(eq(users.id, nutri.id));
+  await db.update(nutritionistSettings).set({ crn: "CRN a informar", publicSlug: "roni-cardoso", specialties: ["Nutrição esportiva", "Emagrecimento e hipertrofia"], bio: "Nutricionista esportivo no Rio de Janeiro." }).where(eq(nutritionistSettings.userId, nutri.id));
+}
+await seedDemoPatient((await actorFromUser(nutri.id))!);
 await pool.end();
 void foods;

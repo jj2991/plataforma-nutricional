@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CIRCUMFERENCES, JP7_SITES, JP7_SITE_KEYS, JP7_REFERENCES, fmt, bmiClass, type JP7Result } from "@porcao/core";
+import { CIRCUMFERENCES, JP7_REFERENCES, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, findSkinfoldProtocol, isSkinfoldProtocol, skinfoldBodyFat, fmt, bmiClass, type JP7Result, type SkinfoldResult } from "@porcao/core";
+import { EvolutionCharts } from "./EvolutionCharts";
 import { api, upload } from "@/lib/api-client";
 import type { PatientInfo } from "./PatientChart";
 
-interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result } | null }
+interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult } | null }
 const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 
 export function Avaliacao({ patient }: { patient: PatientInfo }) {
@@ -16,14 +17,23 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
   const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then(setList);
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const protocol = isSkinfoldProtocol(f.method) ? findSkinfoldProtocol(f.method)! : null;
+  // Prévia ao vivo do % de gordura enquanto as dobras são digitadas
+  const preview = useMemo(() => {
+    if (!protocol) return null;
+    const sk: Record<string, number | null> = {};
+    for (const k of protocol.sites[patient.sex]) sk[k] = n(skin[k] ?? "");
+    return skinfoldBodyFat({ protocol: protocol.id, sex: patient.sex, ageYears: patient.age, skinfolds: sk, weightKg: n(f.weightKg) });
+  }, [protocol, skin, f.weightKg, patient.sex, patient.age]);
+
   async function save() {
     const circumferences: Assessment["circumferences"] = {};
     for (const [k, v] of Object.entries(circ)) circumferences[k] = { right: n(v.right ?? ""), left: n(v.left ?? ""), value: n(v.value ?? ""), point: v.point || null };
     const skinfolds: Record<string, number | null> = {};
-    for (const k of JP7_SITE_KEYS) skinfolds[k] = n(skin[k] ?? "");
+    for (const k of protocol?.sites[patient.sex] ?? []) skinfolds[k] = n(skin[k] ?? "");
     const r = await api<Assessment>(`/patients/${patient.id}/assessments`, { body: {
       date: f.date, weightKg: n(f.weightKg), heightCm: n(f.heightCm), method: f.method || null, circumferences,
-      skinfolds: f.method === "JP7" ? skinfolds : {}, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
+      skinfolds: protocol ? skinfolds : {}, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
     } });
     setLast(r); load();
   }
@@ -37,7 +47,8 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
           <div><label className="label" htmlFor="av-h">Altura (cm)</label><input id="av-h" className="input" inputMode="decimal" value={f.heightCm} onChange={(e) => setF({ ...f, heightCm: e.target.value })} /></div>
           <div className="col-span-2"><label className="label" htmlFor="av-m">Composição corporal</label>
             <select id="av-m" className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-              <option value="JP7">Dobras — Jackson–Pollock 7 dobras</option><option value="bioimpedancia">Bioimpedância</option><option value="">Não avaliada</option>
+              <optgroup label="Dobras cutâneas">{[...SKINFOLD_PROTOCOLS].reverse().map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
+              <option value="bioimpedancia">Bioimpedância</option><option value="">Não avaliada</option>
             </select></div>
         </div>
         <details open>
@@ -55,13 +66,15 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
             ))}
           </div>
         </details>
-        {f.method === "JP7" && (
+        {protocol && (
           <div>
-            <div className="text-sm font-semibold">Dobras cutâneas (mm) — Jackson–Pollock 7</div>
-            <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-7">
-              {JP7_SITE_KEYS.map((k) => <div key={k}><label className="label" htmlFor={`sk-${k}`}>{JP7_SITES[k]}</label><input id={`sk-${k}`} className="input" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} /></div>)}
+            <div className="text-sm font-semibold">Dobras cutâneas (mm) — {protocol.label}</div>
+            <p className="text-[11px] text-slate-500">Preencha só as {protocol.sites[patient.sex].length} dobras deste protocolo ({patient.sex === "F" ? "feminino" : "masculino"}).</p>
+            <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+              {protocol.sites[patient.sex].map((k) => <div key={k}><label className="label" htmlFor={`sk-${k}`}>{SKINFOLD_SITES[k]}</label><input id={`sk-${k}`} className="input" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} /></div>)}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">{JP7_REFERENCES[patient.sex].equation} · {JP7_REFERENCES[patient.sex].population}. Conversão {JP7_REFERENCES.siri.equation}.</p>
+            <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>
+            {preview?.status === "completa" && <p className="mt-1 text-sm">Prévia: <b>{fmt(preview.bodyFatPct, 1)}% de gordura</b> (Σ {fmt(preview.sumMm, 1)} mm){preview.outsideValidatedAge ? " · idade fora da faixa validada" : ""}</p>}
           </div>
         )}
         {f.method === "bioimpedancia" && (
@@ -77,17 +90,18 @@ export function Avaliacao({ patient }: { patient: PatientInfo }) {
 }
 
 function ResultBox({ a }: { a: Assessment }) {
-  const jp = a.result?.jp7;
+  const r = a.result?.skinfold ?? (a.result?.jp7 ? { ...a.result.jp7, protocol: "JP7" as const } : undefined);
+  const label = r ? findSkinfoldProtocol(r.protocol)?.label : "";
   return (
-    <div className="rounded-md bg-slate-50 p-3 text-sm" data-testid="resultado-avaliacao">
+    <div className="rounded-2xl bg-white/50 p-3 text-sm" data-testid="resultado-avaliacao">
       <div>Avaliação <b>{a.status}</b>{a.result?.bmi ? ` · IMC ${fmt(a.result.bmi, 1)} kg/m² (${bmiClass(a.result.bmi)})` : ""}</div>
-      {jp?.status === "parcial" && <div className="text-warn">Faltam para calcular o % de gordura: {jp.missing.join(", ")}</div>}
-      {jp?.status === "completa" && (
+      {r?.status === "parcial" && <div className="text-warn">Faltam para calcular o % de gordura: {r.missing.join(", ")}</div>}
+      {r?.status === "completa" && (
         <div className="mt-1 space-y-0.5 text-xs">
-          <div>Soma das 7 dobras: <b>{fmt(jp.sumMm, 1)} mm</b></div>
-          <div>Equação: {jp.equation} → densidade corporal <b>{fmt(jp.bodyDensity, 5)} g/cm³</b></div>
-          <div>Conversão: {jp.conversionEquation} → <b data-testid="pct-gordura">{fmt(jp.bodyFatPct, 1)}% de gordura</b>{jp.fatMassKg !== null ? ` · massa gorda ${fmt(jp.fatMassKg, 1)} kg · massa magra ${fmt(jp.leanMassKg, 1)} kg` : ""}</div>
-          <div className="text-slate-500">Fonte: {jp.source} População: {jp.population}{jp.outsideValidatedAge ? " — ATENÇÃO: idade fora da faixa validada" : ""}</div>
+          <div>{label} · Soma das {"sites" in r ? r.sites.length : 7} dobras: <b>{fmt(r.sumMm, 1)} mm</b></div>
+          <div>Equação: {r.equation}{r.bodyDensity ? <> → densidade corporal <b>{fmt(r.bodyDensity, 5)} g/cm³</b></> : null}</div>
+          <div>{r.conversionEquation ? `Conversão: ${r.conversionEquation} → ` : "Resultado: "}<b data-testid="pct-gordura">{fmt(r.bodyFatPct, 1)}% de gordura</b>{r.fatMassKg !== null ? ` · massa gorda ${fmt(r.fatMassKg, 1)} kg · massa magra ${fmt(r.leanMassKg, 1)} kg` : ""}</div>
+          <div className="text-slate-500">Fonte: {r.source} População: {r.population}{r.outsideValidatedAge ? " — ATENÇÃO: idade fora da faixa validada" : ""}</div>
         </div>
       )}
     </div>
@@ -96,28 +110,20 @@ function ResultBox({ a }: { a: Assessment }) {
 
 function Evolucao({ list }: { list: Assessment[] }) {
   const pts = list.filter((a) => a.weightKg);
-  const fat = (a: Assessment) => (a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
-  const chart = useMemo(() => {
-    if (pts.length < 2) return null;
-    const ws = pts.map((a) => a.weightKg!);
-    const min = Math.min(...ws) - 1, max = Math.max(...ws) + 1;
-    const W = 600, H = 120;
-    const xy = pts.map((a, i) => [20 + (i * (W - 40)) / (pts.length - 1), H - 15 - ((a.weightKg! - min) / (max - min)) * (H - 30)]);
-    return { W, H, d: xy.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" "), xy };
-  }, [pts]);
+  const fat = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
   return (
     <div className="card p-4">
       <h3 className="mb-2 text-sm font-semibold">Evolução</h3>
-      {chart && <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="mb-2 w-full" role="img" aria-label="Gráfico de peso"><path d={chart.d} fill="none" stroke="#469D53" strokeWidth="2" />{chart.xy.map((p, i) => <g key={i}><circle cx={p[0]} cy={p[1]} r="3" fill="#469D53" /><text x={p[0]} y={p[1] - 6} fontSize="10" textAnchor="middle">{fmt(pts[i].weightKg, 1)}</text></g>)}</svg>}
+      <EvolutionCharts points={pts.map((a) => ({ date: a.date, weightKg: a.weightKg, fatPct: fat(a), leanKg: a.weightKg && fat(a) !== null ? a.weightKg * (1 - fat(a)! / 100) : null, waistCm: a.circumferences.waist?.value ?? null }))} />
       <table className="num w-full text-sm">
-        <thead><tr className="text-left text-xs text-slate-500"><th>Data</th><th>Peso</th><th>IMC</th><th>Cintura</th><th>% gordura</th><th>Método</th><th>Situação</th></tr></thead>
+        <thead><tr className="text-left text-xs text-slate-500"><th>Data</th><th>Peso</th><th>IMC</th><th>Cintura</th><th>% gordura</th><th>Massa magra</th><th>Método</th><th>Situação</th></tr></thead>
         <tbody>
           {list.map((a, i) => {
             const changed = i > 0 && (list[i - 1].method ?? "") !== (a.method ?? "") && a.method && list[i - 1].method;
             return (
               <tr key={a.id} className="border-t border-navy-900/[0.06]">
                 <td>{new Date(a.date + "T12:00").toLocaleDateString("pt-BR")}</td><td>{fmt(a.weightKg, 1)} kg</td><td>{fmt(a.result?.bmi, 1)}</td><td>{fmt(a.circumferences.waist?.value, 1)}</td>
-                <td>{fmt(fat(a), 1)}%</td><td>{a.method ?? "—"}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
+                <td>{fmt(fat(a), 1)}%</td><td>{a.weightKg && fat(a) !== null ? `${fmt(a.weightKg * (1 - fat(a)! / 100), 1)} kg` : "—"}</td><td>{findSkinfoldProtocol(a.method ?? "")?.label ?? a.method ?? "—"}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
               </tr>
             );
           })}

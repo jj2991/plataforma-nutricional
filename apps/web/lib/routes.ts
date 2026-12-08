@@ -3,7 +3,7 @@
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
 import { auth, clinic, diary, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
-import { calculateEnergy, manualEnergy, FORMULAS } from "@porcao/core";
+import { calculateEnergy, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
   actor: Actor | null;
@@ -47,11 +47,19 @@ export const ROUTES: Record<string, Handler> = {
   "GET /patients/:id/target": async ({ actor, params }) => patientsSvc.latestTarget(actor, params.id),
   "POST /patients/:id/target": async ({ actor, params, body }) => {
     const energy = body.method === "formula"
-      ? calculateEnergy(body.formulaId, body.params, Number(body.activityFactor), Number(body.adjustmentKcal ?? 0))
+      ? calculateEnergy(body.formulaId, body.params, {
+          activityLevel: body.activityLevel || undefined,
+          activityFactor: body.activityFactor ? Number(body.activityFactor) : undefined,
+          injuryFactor: body.injuryFactor ? Number(body.injuryFactor) : undefined,
+          activities: body.activities ?? [],
+          adjustmentKcal: Number(body.adjustmentKcal ?? 0),
+        })
       : manualEnergy(Number(body.energyKcal));
     return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal });
   },
-  "GET /formulas": async () => FORMULAS.map(({ compute, ...f }) => f),
+  "GET /formulas": async () => FORMULAS.filter((f) => !f.hidden).map(({ compute, ...f }) => f),
+  "GET /energy-catalog": async () => ({ activityLevels: ACTIVITY_LEVELS, activities: PHYSICAL_ACTIVITIES, injuryFactors: INJURY_FACTORS }),
+  "GET /skinfold-protocols": async () => SKINFOLD_PROTOCOLS.map(({ compute, ...p }) => p),
   "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
   "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, body),
   "GET /patients/:id/plans": async ({ actor, params }) => plans.listPlans(actor, params.id),
@@ -117,6 +125,21 @@ export const ROUTES: Record<string, Handler> = {
       waterMl: await diary.waterToday(pid, today()),
       nextAppointment: await clinic.nextAppointment(pid),
       messages: (await diary.listMessages(actor, pid)).slice(-5),
+    };
+  },
+
+  /** "Ver como paciente": o nutricionista recebe exatamente o que o app do paciente recebe. */
+  "GET /patients/:id/app-preview": async ({ actor, params }) => {
+    if (actor.role !== "nutritionist") throw new Invalid("Somente o nutricionista");
+    const p = await patientsSvc.getPatient(actor, params.id);
+    const v = await plans.currentPublished(actor, p.id, today());
+    return {
+      patientId: p.id,
+      name: p.fullName,
+      plan: v ? plans.patientView(v) : null,
+      waterMl: await diary.waterToday(p.id, today()),
+      nextAppointment: await clinic.nextAppointment(p.id),
+      messages: (await diary.listMessages(actor, p.id)).slice(-5),
     };
   },
 

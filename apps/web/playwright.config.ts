@@ -1,4 +1,7 @@
 import { defineConfig } from "@playwright/test";
+import path from "node:path";
+// Lê o .env da raiz (senha de teste do nutricionista, entre outros)
+try { process.loadEnvFile(path.resolve(process.cwd(), "../../.env")); } catch { /* sem .env */ }
 export default defineConfig({
   testDir: "./e2e",
   timeout: 300_000,

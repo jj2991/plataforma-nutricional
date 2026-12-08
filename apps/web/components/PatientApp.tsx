@@ -18,25 +18,26 @@ export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undef
   return doc.days.find((d) => d.weekdays.includes(date.getDay())) ?? doc.days.find((d) => !d.weekdays.length) ?? doc.days[0];
 }
 
-export function PatientApp() {
+/** Com `previewPatientId`, o nutricionista vê exatamente a tela do paciente, sem poder registrar nada. */
+export function PatientApp({ previewPatientId }: { previewPatientId?: string } = {}) {
   const [t, setT] = useState<Today | null>(null);
   const [tab, setTab] = useState<Tab>("hoje");
-  const load = () => api<Today>("/app/today").then(setT);
+  const load = () => api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT);
   useEffect(() => { load(); }, []);
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
   return (
     <div>
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900/[0.92] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-2xl backdrop-saturate-150">
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {t.name.split(" ")[0]}</div></div></div>
-        <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>
+        {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
       </header>
-      <div className="p-4 pb-28">
+      <fieldset disabled={!!previewPatientId} className="m-0 min-w-0 border-0 p-4 pb-28">
         {tab === "hoje" && <Hoje t={t} reload={load} />}
         {tab === "plano" && <Plano t={t} />}
         {tab === "diario" && <DiarioPaciente t={t} />}
         {tab === "compras" && <Compras t={t} />}
         {tab === "chat" && <Chat patientId={t.patientId} />}
-      </div>
+      </fieldset>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
         {(["hoje", "plano", "diario", "compras", "chat"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{{ hoje: "Hoje", plano: "Plano", diario: "Diário", compras: "Compras", chat: "Chat" }[x]}</button>; })}
       </nav>
