@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { FOOD_SOURCES, fmt, NUTRIENTS, type NutrientKey } from "@porcao/core";
 import { api } from "@/lib/api-client";
+import { parseNum } from "@/lib/num";
 import type { FoodRow } from "@/components/FoodPicker";
 import { LabelFoodForm } from "@/components/LabelFoodForm";
 
@@ -13,7 +14,7 @@ export default function Alimentos() {
   const [eq, setEq] = useState<{ base: FoodRow; rows: FoodRow[] } | null>(null);
   useEffect(() => { api("/foods/sources").then(setSources); }, []);
   useEffect(() => {
-    const t = setTimeout(() => { if (q.length < 2 && !nut) return setRows([]); api(`/foods?q=${encodeURIComponent(q)}&source=${src}${nut && min ? `&nutrient=${nut}&min=${min}` : ""}`).then(setRows); }, 200);
+    const t = setTimeout(() => { if (q.length < 2 && !nut) return setRows([]); api(`/foods?q=${encodeURIComponent(q)}&source=${src}${nut && min ? `&nutrient=${nut}&min=${parseNum(min) ?? ""}` : ""}`).then(setRows); }, 200);
     return () => clearTimeout(t);
   }, [q, src, nut, min]);
   const v = (f: FoodRow, k: NutrientKey) => { const x = f.nutrients[k]; if (x === null || x === undefined) return "—"; if (typeof x === "object") return "Tr"; return fmt((x * 100) / f.basisGrams, k === "energy_kcal" ? 0 : 1); };
@@ -36,7 +37,7 @@ export default function Alimentos() {
           <input className="input max-w-sm" placeholder="Buscar (sem acento, sinônimos, marca, grupo)" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input w-auto" value={src} onChange={(e) => setSrc(e.target.value)}><option value="">Todas as fontes</option>{Object.entries(FOOD_SOURCES).filter(([k]) => k !== "RECEITA").map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select>
           <select className="input w-auto" value={nut} onChange={(e) => setNut(e.target.value)}><option value="">Filtrar por nutriente…</option>{(["protein_g", "carbohydrate_g", "lipids_g", "dietary_fiber_g", "calcium_mg", "iron_mg"] as const).map((k) => <option key={k} value={k}>{NUTRIENTS[k].label} ≥</option>)}</select>
-          {nut && <input className="input w-24" placeholder="por 100 g" value={min} onChange={(e) => setMin(e.target.value)} />}
+          {nut && <input className="input w-24" inputMode="decimal" placeholder="por 100 g" value={min} onChange={(e) => setMin(e.target.value)} />}
           <button className="btn" onClick={() => setLabel((x) => !x)}>Cadastrar pelo rótulo</button>
         </div>
         {label && <div className="rounded-md border border-brand-200 bg-brand-50 p-3"><LabelFoodForm onSaved={(f) => { setLabel(false); setRows([f]); }} onCancel={() => setLabel(false)} /></div>}

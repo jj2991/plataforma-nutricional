@@ -4,6 +4,7 @@ import { describeQuantity, diffItems, MEAL_CATEGORIES, siblings, mainItems, comp
 import { MacroLine } from "./Nutrition";
 import { FoodPicker } from "./FoodPicker";
 import { api } from "@/lib/api-client";
+import { numToInput, parseNum } from "@/lib/num";
 
 export type Template = MealTemplateSummary;
 
@@ -75,8 +76,8 @@ export function ItemsEditor({ items, onChange }: { items: MealItem[]; onChange: 
                 <div className="text-[11px] text-slate-500">{i.food.sourceRef ?? i.food.source}{i.food.preparation ? ` · ${i.food.preparation}` : ""}</div>
               </td>
               <td className="w-24 py-1">
-                <input aria-label={`Quantidade de ${i.food.name}`} className="input num text-right" inputMode="decimal" defaultValue={i.quantity}
-                  onBlur={(e) => { const q = Number(e.target.value.replace(",", ".")); if (q > 0 && q !== i.quantity) onChange(items.map((x) => (x.id === i.id ? { ...x, quantity: q } : x))); }} />
+                <input aria-label={`Quantidade de ${i.food.name}`} className="input num text-right" inputMode="decimal" defaultValue={numToInput(i.quantity)}
+                  onBlur={(e) => { const q = parseNum(e.target.value) ?? 0; if (q > 0 && q !== i.quantity) onChange(items.map((x) => (x.id === i.id ? { ...x, quantity: q } : x))); }} />
               </td>
               <td className="w-28 py-1 pl-1 text-xs text-slate-500">{i.unit === "g" || i.unit === "ml" ? i.unit : `${i.measure?.label} (${i.measure?.grams} g)`}</td>
               <td className="w-8 py-1"><button type="button" className="btn-ghost text-red-700" aria-label={`Remover ${i.food.name}`} onClick={() => onChange(items.filter((x) => x.id !== i.id))}>✕</button></td>

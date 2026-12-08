@@ -34,23 +34,23 @@ export function Timeline({ title, newLabel, adding, setAdding, form, items, empt
       {items === null && <p className="text-sm text-slate-500">Carregando…</p>}
       {items?.length === 0 && !adding && <div className="card p-6 text-center text-sm text-slate-500">{empty}</div>}
       {!!items?.length && (
-        <ol className="relative space-y-3 pl-6 before:absolute before:bottom-3 before:left-[9px] before:top-3 before:w-0.5 before:rounded-full before:bg-navy-900/10">
+        <ol className="relative space-y-3 pl-5 before:absolute before:bottom-3 before:left-[7px] sm:pl-6 sm:before:left-[9px] before:top-3 before:w-0.5 before:rounded-full before:bg-navy-900/10">
           {items.map((it, i) => {
             const o = isOpen(it.key, i);
             return (
-              <li key={it.key} className="relative">
-                <span className="absolute -left-6 top-6 grid h-5 w-5 place-items-center rounded-full bg-brand-600 ring-4 ring-[#f2f3f8]" aria-hidden />
+              <li key={it.key} className="relative min-w-0">
+                <span className="absolute -left-5 top-6 grid h-4 w-4 sm:-left-6 sm:h-5 sm:w-5 place-items-center rounded-full bg-brand-600 ring-4 ring-[#f2f3f8]" aria-hidden />
                 <article className="card overflow-hidden" data-testid={it.testId ?? "item-linha-do-tempo"}>
-                  <button className="flex w-full items-center gap-4 p-4 text-left transition hover:bg-white/50" aria-expanded={o} onClick={() => setOpen({ ...open, [it.key]: !o })}>
+                  <button className="flex w-full items-center gap-3 p-3 text-left sm:gap-4 sm:p-4 transition hover:bg-white/50" aria-expanded={o} onClick={() => setOpen({ ...open, [it.key]: !o })}>
                     <DateBadge date={it.date} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[16px] font-bold">{it.title}</div>
+                      <div className="text-[16px] font-bold leading-snug">{it.title}</div>
                       {it.chips && <div className="mt-1 flex flex-wrap gap-1.5">{it.chips}</div>}
                     </div>
                     <ChevronDown size={20} className={`shrink-0 text-slate-400 transition-transform ${o ? "rotate-180" : ""}`} />
                   </button>
                   {o && (
-                    <div className="border-t border-navy-900/[0.06] p-4">
+                    <div className="min-w-0 border-t border-navy-900/[0.06] p-3 sm:p-4">
                       {it.body}
                       {it.actions && <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-navy-900/[0.06] pt-3">{it.actions}</div>}
                     </div>
@@ -70,7 +70,7 @@ export function Section({ icon, title, children, action, className = "", testId 
     <section className={`rounded-2xl bg-white/45 p-3 ${className}`} data-testid={testId}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-navy-800"><span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-600 text-white">{icon}</span>{title}</h4>
-        {action}
+        {action && <div className="shrink-0 whitespace-nowrap">{action}</div>}
       </div>
       {children}
     </section>

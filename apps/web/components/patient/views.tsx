@@ -29,7 +29,7 @@ export function AnamneseView({ data }: { data: Anamnesis }) {
     ["Observações", data.freeNotes],
   ];
   return (
-    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[130px_1fr]">
+    <dl className="grid gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[130px_1fr] sm:gap-y-1.5 [&_dd]:mb-1.5 sm:[&_dd]:mb-0">
       {rows.filter(([, v]) => v && v.trim()).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold text-slate-500">{k}</dt><dd className="text-slate-800">{v}</dd></div>)}
     </dl>
   );
@@ -73,7 +73,7 @@ export function DietView({ days }: { days: DietDay[] }) {
         <div key={day.name} className="mb-2 last:mb-0">
           <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><b className="text-sm">{day.name}</b><span className="num text-xs text-slate-600">{fmt(day.kcal)} kcal · P {fmt(day.protein)} g · C {fmt(day.carb)} g · G {fmt(day.fat)} g</span></div>
           <ul className="divide-y divide-navy-900/[0.06] rounded-xl bg-white/50">
-            {day.meals.map((m) => <li key={m.time + m.label} className="flex items-center gap-3 px-3 py-1.5 text-sm"><span className="num w-11 shrink-0 text-xs font-semibold text-slate-500">{m.time}</span><span className="w-32 shrink-0 font-medium">{m.label}</span><span className="min-w-0 flex-1 truncate text-slate-600">{m.main}</span>{m.alternatives > 0 && <span className="chip shrink-0">+{m.alternatives} {m.alternatives > 1 ? "opções" : "opção"}</span>}</li>)}
+            {day.meals.map((m) => <li key={m.time + m.label} className="flex items-center gap-3 px-3 py-1.5 text-sm"><span className="num w-11 shrink-0 text-xs font-semibold text-slate-500">{m.time}</span><span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3"><span className="font-medium sm:w-32 sm:shrink-0">{m.label}</span><span className="min-w-0 text-slate-600 sm:truncate">{m.main}</span></span>{m.alternatives > 0 && <span className="chip shrink-0">+{m.alternatives}<span className="hidden sm:inline">&nbsp;{m.alternatives > 1 ? "opções" : "opção"}</span></span>}</li>)}
           </ul>
         </div>
       ))}

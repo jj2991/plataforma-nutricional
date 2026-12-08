@@ -76,7 +76,7 @@ export function Consultas({ patient, go }: { patient: PatientInfo; go: GoTo }) {
             <ConsultaForm initial={{ date: c.date, title: c.title, summary: c.summary, private: c.private }} submit="Salvar alterações" onCancel={() => setEditing(null)}
               onSave={async (v) => { await api(`/consultations/${c.id}`, { method: "PUT", body: v }); setEditing(null); await load(); }} />
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
               <Section icon={<CalendarCheck size={16} />} title="Resumo da consulta" className="md:col-span-2" testId="secao-resumo">
                 {c.appointment && <p className="mb-2 text-xs text-slate-500">{c.appointment.kind === "retorno" ? "Retorno" : "Consulta"} {c.appointment.modality} · {new Date(c.appointment.startsAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {c.appointment.status}</p>}
                 {c.summary ? <p className="whitespace-pre-wrap text-sm text-slate-800">{c.summary}</p> : <p className="text-sm text-slate-500">Sem resumo.</p>}

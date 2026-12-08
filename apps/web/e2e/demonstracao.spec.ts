@@ -148,7 +148,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   await test.step("2. Meta manual de calorias e proteína em g/kg", async () => {
     await page.getByRole("button", { name: "Metas", exact: true }).click();
     await page.getByLabel("Meta calórica prescrita (kcal/dia)").fill("2000");
-    await expect(page.getByLabel("Peso de referência (kg)")).toHaveValue("80");
+    await expect(page.getByLabel("Peso ref. (kg)")).toHaveValue("80");
     await page.getByLabel("Modo de Proteínas").selectOption("g_per_kg");
     await page.getByLabel("Valor de Proteínas").fill("2");
     await expect(page.getByTestId("resolved-protein_g")).toHaveText(/160,0 g\/dia · 2,00 g\/kg · 640 kcal · 32,0% da meta/);

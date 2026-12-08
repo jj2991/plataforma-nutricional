@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api } from "@/lib/api-client";
+import { parseNum } from "@/lib/num";
 import type { FoodRow } from "./FoodPicker";
 
 const FIELDS = [
@@ -19,7 +20,7 @@ export function LabelFoodForm({ onSaved, onCancel }: { onSaved: (f: FoodRow) => 
   const [v, setV] = useState<Record<string, string>>({ name: "", brand: "", portionGrams: "", portionLabel: "", measureLabel: "", measureGrams: "", ingredients: "", allergens: "" });
   const [err, setErr] = useState("");
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
-  const num = (s?: string) => (s === undefined || s.trim() === "" ? null : Number(s.replace(",", ".")));
+  const num = (s?: string) => parseNum(s);
   async function save() {
     setErr("");
     try {
@@ -40,8 +41,9 @@ export function LabelFoodForm({ onSaved, onCancel }: { onSaved: (f: FoodRow) => 
       onSaved(f);
     } catch (e) { setErr((e as Error).message); }
   }
+  const TEXT = ["name", "brand", "portionLabel", "measureLabel", "ingredients", "allergens"];
   const inp = (k: string, label: string, ph = "") => (
-    <div><label className="label" htmlFor={`lb-${k}`}>{label}</label><input id={`lb-${k}`} className="input" value={v[k] ?? ""} onChange={set(k)} placeholder={ph} /></div>
+    <div><label className="label" htmlFor={`lb-${k}`}>{label}</label><input id={`lb-${k}`} className="input" inputMode={TEXT.includes(k) ? undefined : "decimal"} value={v[k] ?? ""} onChange={set(k)} placeholder={ph} /></div>
   );
   return (
     <div className="space-y-2" data-testid="label-form">

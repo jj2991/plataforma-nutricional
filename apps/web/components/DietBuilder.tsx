@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as E from "@porcao/core";
 import type { MealItem, MealOption, MealSlot, PlanDocument, ResolvedTargets, PatientRestrictions, MealCategory } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
+import { numToInput, parseNum } from "@/lib/num";
 import { MealCard, type Template } from "./library";
 import { MacroLine, NutritionSummary } from "./Nutrition";
 import { FoodPicker } from "./FoodPicker";
@@ -403,19 +404,19 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
                 <button className="btn-ghost text-red-700" onClick={() => apply(`Remover ${o.name}`, (d) => E.removeOption(d, dayId, s.id, o.id))}>Remover</button>
               </div>
             </div>
-            <table className="mt-1 w-full text-sm">
-              <tbody>
+            <table className="mt-1 w-full text-sm max-sm:block">
+              <tbody className="max-sm:block">
                 {o.items.map((i) => {
                   const r = E.computeItem(i);
                   return (
-                    <tr key={i.id} className="group border-b border-slate-50" data-testid="plan-item" data-food={i.food.name}>
-                      <td className="py-0.5">{i.food.name}{i.food.brand ? ` — ${i.food.brand}` : ""}</td>
+                    <tr key={i.id} className="group border-b border-slate-50 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-1 max-sm:py-1" data-testid="plan-item" data-food={i.food.name}>
+                      <td className="py-0.5 max-sm:w-full">{i.food.name}{i.food.brand ? ` — ${i.food.brand}` : ""}</td>
                       <td className="w-20 py-0.5" onClick={(e) => e.stopPropagation()}>
-                        <input className="input num py-0.5 text-right text-xs" inputMode="decimal" key={`${i.id}-${i.quantity}`} defaultValue={i.quantity} aria-label={`Quantidade de ${i.food.name} em ${o.name}`}
-                          onBlur={(e) => { const q = Number(e.target.value.replace(",", ".")); if (q > 0 && q !== i.quantity) apply(`${i.food.name.split(",")[0]} ${i.quantity}→${q}`, (d) => E.setItemQuantity(d, dayId, s.id, o.id, i.id, q)); }}
+                        <input className="input num py-0.5 text-right text-xs" inputMode="decimal" key={`${i.id}-${i.quantity}`} defaultValue={numToInput(i.quantity)} aria-label={`Quantidade de ${i.food.name} em ${o.name}`}
+                          onBlur={(e) => { const q = parseNum(e.target.value) ?? 0; if (q > 0 && q !== i.quantity) apply(`${i.food.name.split(",")[0]} ${i.quantity}→${q}`, (d) => E.setItemQuantity(d, dayId, s.id, o.id, i.id, q)); }}
                           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                       </td>
-                      <td className="w-28 py-0.5 pl-1 text-[11px] text-slate-500">{i.unit === "g" || i.unit === "ml" ? i.unit : `${i.measure?.label}`}{r.grams !== null && i.unit !== "g" ? ` (${E.fmt(r.grams)} g)` : ""}</td>
+                      <td className="w-28 py-0.5 pl-1 text-[11px] text-slate-500 max-sm:w-auto max-sm:flex-1">{i.unit === "g" || i.unit === "ml" ? i.unit : `${i.measure?.label}`}{r.grams !== null && i.unit !== "g" ? ` (${E.fmt(r.grams)} g)` : ""}</td>
                       <td className="num w-16 py-0.5 text-right text-[11px] text-slate-500">{E.fmt(r.totals.energy_kcal.value)} kcal</td>
                       <td className="w-16 py-0.5 text-right opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
                         <button className="btn-ghost px-1" title="Trocar alimento" onClick={() => setReplacing({ optionId: o.id, itemId: i.id })}>⇄</button>

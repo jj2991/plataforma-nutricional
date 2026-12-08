@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Anamnesis } from "@porcao/core";
 import { Trash2 } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { NumberInput } from "../NumberInput";
 import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { AnamneseView } from "./views";
@@ -44,8 +45,8 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
           {a.exercise.map((x, i) => (
             <div key={i} className="mb-1 grid grid-cols-2 gap-1 md:grid-cols-5">
               <input className="input" placeholder="Modalidade" aria-label="Modalidade" value={x.modality} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, modality: e.target.value } : y)) })} />
-              <input className="input" placeholder="vezes/semana" aria-label="Frequência semanal" inputMode="numeric" value={x.frequencyPerWeek ?? ""} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, frequencyPerWeek: e.target.value ? Number(e.target.value) : null } : y)) })} />
-              <input className="input" placeholder="minutos" aria-label="Duração em minutos" inputMode="numeric" value={x.durationMin ?? ""} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, durationMin: e.target.value ? Number(e.target.value) : null } : y)) })} />
+              <NumberInput placeholder="vezes/semana" aria-label="Frequência semanal" value={x.frequencyPerWeek} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, frequencyPerWeek: v } : y)) })} />
+              <NumberInput integer placeholder="minutos" aria-label="Duração em minutos" value={x.durationMin} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, durationMin: v } : y)) })} />
               <input className="input md:col-span-2" placeholder="Observações" aria-label="Observações do exercício" value={x.notes} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, notes: e.target.value } : y)) })} />
             </div>
           ))}
@@ -54,7 +55,7 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
         {T("3. Patologias ou condições de saúde", "conditions")}
         {T("4. Medicamentos em uso", "medications")}
         <div className="grid grid-cols-3 gap-2">
-          <div><label className="label" htmlFor="an-bowel">5. Evacuações por semana</label><input id="an-bowel" className="input" inputMode="numeric" value={a.bowel.timesPerWeek ?? ""} onChange={(e) => setA({ ...a, bowel: { ...a.bowel, timesPerWeek: e.target.value ? Number(e.target.value) : null } })} /></div>
+          <div><label className="label" htmlFor="an-bowel">5. Evacuações por semana</label><NumberInput id="an-bowel" value={a.bowel.timesPerWeek} onValue={(v) => setA({ ...a, bowel: { ...a.bowel, timesPerWeek: v } })} /></div>
           <div className="col-span-2"><label className="label" htmlFor="an-bowel-n">Observações intestinais</label><input id="an-bowel-n" className="input" value={a.bowel.notes} onChange={(e) => setA({ ...a, bowel: { ...a.bowel, notes: e.target.value } })} /></div>
         </div>
         {T("6. Suplementos em uso", "supplements")}

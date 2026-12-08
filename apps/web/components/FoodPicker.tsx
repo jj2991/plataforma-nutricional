@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FOOD_SOURCES, fmt, matchesQuery, recipeToFood, type RecipeDef, type HouseholdMeasure, type MealItem, type NutrientProfile, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
+import { parseNum } from "@/lib/num";
 import { LabelFoodForm } from "./LabelFoodForm";
 
 export interface FoodRow {
@@ -54,7 +55,7 @@ export function FoodPicker({ onPick, submitLabel = "Adicionar" }: { onPick: (ite
     if (!sel) return;
     setErr("");
     try {
-      const [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: sel.id, quantity: Number(String(qty).replace(",", ".")), unit, measureLabel: unit === "g" || unit === "ml" ? null : measure }] } });
+      const [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: sel.id, quantity: parseNum(String(qty)) ?? 0, unit, measureLabel: unit === "g" || unit === "ml" ? null : measure }] } });
       await onPick(item);
       setSel(null); setQ(""); setRows([]);
     } catch (e) { setErr((e as Error).message); }

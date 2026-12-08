@@ -7,12 +7,13 @@ import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { AssessmentView } from "./views";
 import { api, upload } from "@/lib/api-client";
+import { parseNum } from "@/lib/num";
 import type { PatientInfo } from "./PatientChart";
 
 interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult } | null }
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
-const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
+const n = (s: string) => parseNum(s);
 
 export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
   const [list, setList] = useState<Assessment[] | null>(null);
@@ -60,14 +61,14 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
         </div>
         <details open>
           <summary className="cursor-pointer text-sm font-semibold">Circunferências (cm)</summary>
-          <div className="mt-2 grid gap-1 md:grid-cols-2">
+          <div className="mt-2 grid gap-x-6 gap-y-1.5 lg:grid-cols-2">
             {Object.entries(CIRCUMFERENCES).map(([k, c]) => (
-              <div key={k} className="flex items-center gap-1 text-sm">
-                <span className="w-36 shrink-0">{c.label}</span>
+              <div key={k} className="grid grid-cols-[96px_56px_56px_1fr] items-center gap-1.5 text-sm sm:grid-cols-[112px_64px_64px_1fr]">
+                <span className="leading-tight">{c.label}</span>
                 {c.sided ? <>
-                  <input className="input w-20" placeholder="dir." aria-label={`${c.label} direito`} value={circ[k]?.right ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], right: e.target.value } })} />
-                  <input className="input w-20" placeholder="esq." aria-label={`${c.label} esquerdo`} value={circ[k]?.left ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], left: e.target.value } })} />
-                </> : <input className="input w-20" aria-label={c.label} value={circ[k]?.value ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], value: e.target.value } })} />}
+                  <input className="input px-2 text-center" inputMode="decimal" placeholder="dir." aria-label={`${c.label} direito`} value={circ[k]?.right ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], right: e.target.value } })} />
+                  <input className="input px-2 text-center" inputMode="decimal" placeholder="esq." aria-label={`${c.label} esquerdo`} value={circ[k]?.left ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], left: e.target.value } })} />
+                </> : <><input className="input px-2 text-center" inputMode="decimal" placeholder="cm" aria-label={c.label} value={circ[k]?.value ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], value: e.target.value } })} /><span aria-hidden /></>}
                 <input className="input" placeholder={c.point} aria-label={`Ponto anatômico de ${c.label}`} title="Ponto anatômico medido" value={circ[k]?.point ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], point: e.target.value } })} />
               </div>
             ))}
@@ -85,7 +86,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           </div>
         )}
         {f.method === "bioimpedancia" && (
-          <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
+          <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" inputMode="decimal" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
         )}
         <button className="btn-primary" onClick={save}>Salvar avaliação</button>
       </div>

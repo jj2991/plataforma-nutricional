@@ -41,6 +41,12 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   // Mifflin, homem 33 anos, 86 kg, 178 cm: 10·86 + 6,25·178 − 5·33 + 5 = 1812,5 → × 1,375 = 2492,2
   await expect(page.getByTestId("resultado-energia")).toContainText("1.813 kcal");
   await expect(page.getByTestId("get")).toHaveText("2.492 kcal");
+  // Vírgula decimal: "2,5" g/kg não pode virar "25" nem perder a vírgula
+  const prot = page.getByLabel("Valor de Proteínas");
+  await prot.fill("");
+  await prot.pressSequentially("2,5");
+  await expect(prot).toHaveValue("2,5");
+  await expect(page.getByTestId("resolved-protein_g")).toContainText("2,50 g/kg");
   await page.getByLabel("Fórmula", { exact: true }).selectOption("eer_iom_2023");
   await expect(page.getByTestId("resultado-energia")).toContainText("—");
 });

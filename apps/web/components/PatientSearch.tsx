@@ -16,7 +16,7 @@ export function PatientSearch({ showArchivedToggle = false }: { showArchivedTogg
       </div>
       <ul className="mt-2 divide-y divide-navy-900/[0.06]">
         {rows.slice(0, 50).map((p) => (
-          <li key={p.id}><Link href={`/pacientes/${p.id}`} className="flex justify-between px-1 py-2 text-sm hover:bg-slate-50"><span className="font-medium">{p.fullName}</span><span className="text-xs text-slate-500">{p.age} anos · {p.mobile}{p.hasAccount ? " · app ativo" : ""}</span></Link></li>
+          <li key={p.id}><Link href={`/pacientes/${p.id}`} className="flex flex-col gap-0.5 px-1 py-2 text-sm hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"><span className="font-medium">{p.fullName}</span><span className="shrink-0 text-xs text-slate-500">{p.age} anos · {p.mobile}{p.hasAccount ? " · app ativo" : ""}</span></Link></li>
         ))}
         {!rows.length && <li className="py-2 text-sm text-slate-500">Nenhum paciente.</li>}
       </ul>

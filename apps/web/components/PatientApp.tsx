@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
+import { NumberInput } from "./NumberInput";
 import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
 import { MacroLine } from "./Nutrition";
 import { BRAND } from "@/lib/brand";
@@ -109,7 +110,7 @@ function Compras({ t }: { t: Today }) {
   return (
     <div className="space-y-2">
       <div className="text-sm font-semibold">Lista de compras (1 semana)</div>
-      {doc.days.map((d) => <label key={d.id} className="flex items-center justify-between text-sm">{d.name}: <input className="input w-16" value={counts[d.id] ?? 0} onChange={(e) => setCounts({ ...counts, [d.id]: Number(e.target.value) || 0 })} /> dias</label>)}
+      {doc.days.map((d) => <label key={d.id} className="flex items-center justify-between text-sm">{d.name}: <NumberInput integer className="input w-16" aria-label={`Dias de ${d.name}`} value={counts[d.id] ?? 0} onValue={(v) => setCounts({ ...counts, [d.id]: v ?? 0 })} /> dias</label>)}
       <ul className="divide-y divide-navy-900/[0.06] text-sm">{list.map((l) => <li key={l.foodId} className="flex justify-between py-1"><span>{l.name}</span><b className="num">{l.grams >= 1000 ? `${fmt(l.grams / 1000, 2)} kg` : `${fmt(l.grams)} g`}</b></li>)}</ul>
       <p className="text-[11px] text-slate-500">Considera a opção principal de cada refeição e expande receitas em ingredientes.</p>
     </div>
