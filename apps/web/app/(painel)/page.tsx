@@ -15,7 +15,7 @@ export default async function Painel() {
         <div className="flex gap-2"><Link className="btn" href="/agenda">Agenda</Link><Link className="btn-primary" href="/pacientes/novo">Novo paciente</Link></div>
       </div>
       <PatientSearch />
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         <section className="card p-4 md:col-span-1">
           <h2 className="mb-2 text-sm font-semibold">Agenda de hoje</h2>
           {d.today.length ? d.today.map(({ a, patientName }) => (
@@ -33,12 +33,6 @@ export default async function Painel() {
               <div className="truncate text-xs text-slate-500">{e.text}</div>
             </Link>
           )) : <p className="text-sm text-slate-500">Sem registros recentes.</p>}
-        </section>
-        <section className="card p-4">
-          <h2 className="mb-2 text-sm font-semibold">Mensagens</h2>
-          {d.recentMessages.length ? d.recentMessages.map(({ m, name }) => (
-            <Link key={m.id} href={`/pacientes/${m.patientId}?aba=chat`} className="block border-b border-navy-900/[0.06] py-1.5 text-sm hover:bg-slate-50"><b>{name}</b><div className="truncate text-xs text-slate-500">{m.text}</div></Link>
-          )) : <p className="text-sm text-slate-500">Nenhuma mensagem nova.</p>}
         </section>
       </div>
     </div>

@@ -11,12 +11,12 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api, loadToken, setToken } from "./src/api";
-import { Btn, ChatScreen, ComprasScreen, DiarioScreen, HojeScreen, PlanoScreen, s, type Today } from "./src/screens";
+import { Btn, ComprasScreen, DiarioScreen, HojeScreen, PlanoScreen, s, type Today } from "./src/screens";
 import { colors, logo, shadow } from "./src/theme";
 
-type Tab = "hoje" | "plano" | "diario" | "compras" | "chat";
+type Tab = "hoje" | "plano" | "diario" | "compras";
 type Icon = keyof typeof Ionicons.glyphMap;
-const TABS: [Tab, string, Icon][] = [["hoje", "Hoje", "home"], ["plano", "Plano", "book"], ["diario", "Diário", "create"], ["compras", "Compras", "basket"], ["chat", "Chat", "chatbubble"]];
+const TABS: [Tab, string, Icon][] = [["hoje", "Hoje", "home"], ["plano", "Plano", "book"], ["diario", "Diário", "create"], ["compras", "Compras", "basket"]];
 
 export default function App() {
   return <SafeAreaProvider><Root /></SafeAreaProvider>;
@@ -42,7 +42,6 @@ function Root() {
         {tab === "plano" && <PlanoScreen t={today} />}
         {tab === "diario" && <DiarioScreen t={today} />}
         {tab === "compras" && <ComprasScreen t={today} />}
-        {tab === "chat" && <ChatScreen t={today} />}
       </View>
 
       <BlurView intensity={60} tint="dark" style={[st.header, { paddingTop: insets.top + 10 }]}>

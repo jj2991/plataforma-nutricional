@@ -8,3 +8,4 @@ export * as diary from "./diary";
 export * as clinic from "./clinic";
 export * as storage from "./storage";
 export * as privacy from "./privacy";
+export * as consultationsSvc from "./consultations";

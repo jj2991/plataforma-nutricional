@@ -3,7 +3,7 @@
  * avaliações JP7, metas por fórmula, 3 versões publicadas do plano e diário.
  * Login do paciente: paciente@porcao.dev / porcao123
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { addSlot, addDay, calculateEnergy, emptyPlan, newAdHocOption, offerAlternative, setReferenceOption, type MealItem, type PlanDocument } from "@porcao/core";
 import { db } from "./client";
 import { appointments, assessments, foods, patients, records, targets, users } from "./schema";
@@ -21,7 +21,11 @@ type Item = Omit<MealItem, "id">;
 
 export async function seedDemoPatient(n: Actor) {
   const exists = await db.query.patients.findFirst({ where: eq(patients.email, DEMO_PATIENT_EMAIL) });
-  if (exists) return console.log("Paciente de demonstração já existe.");
+  if (exists) {
+    // Ajuste de bancos antigos: a anamnese pertence à primeira consulta
+    await db.update(records).set({ occurredAt: new Date("2026-06-08T14:00:00-03:00") }).where(and(eq(records.patientId, exists.id), eq(records.kind, "anamnese")));
+    return console.log("Paciente de demonstração já existe.");
+  }
 
   // ── Alimentos (TACO) e produtos de rótulo fictícios ──
   const taco = async (ref: number) => (await db.query.foods.findFirst({ where: (f, { and }) => and(eq(f.sourceCode, "TACO"), eq(f.sourceRef, String(ref))) }))!.id;
@@ -49,6 +53,7 @@ export async function seedDemoPatient(n: Actor) {
     conditions: "Nenhuma relatada", medications: "Nenhum", bowel: { timesPerWeek: 7, notes: "" }, supplements: "Creatina 5 g/dia",
     allergies: [], intolerances: [], aversions: ["jiló"], freeNotes: "Trabalha sentado (escritório). Dorme ~6 h por noite. Belisca à noite.",
   });
+  await db.update(records).set({ occurredAt: new Date("2026-06-08T14:00:00-03:00") }).where(and(eq(records.patientId, p.id), eq(records.kind, "anamnese")));
 
   // ── As 3 consultas ──
   const consultas = [

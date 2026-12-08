@@ -4,15 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api, upload } from "@/lib/api-client";
 import { Diario } from "./patient/Diario";
-import { Chat } from "./patient/Chat";
 import { MacroLine } from "./Nutrition";
 import { BRAND } from "@/lib/brand";
-import { BookOpenText, House, MessageCircle, NotebookPen, ShoppingBasket } from "lucide-react";
+import { BookOpenText, House, NotebookPen, ShoppingBasket } from "lucide-react";
 
-const TAB_ICONS = { hoje: House, plano: BookOpenText, diario: NotebookPen, compras: ShoppingBasket, chat: MessageCircle } as const;
+const TAB_ICONS = { hoje: House, plano: BookOpenText, diario: NotebookPen, compras: ShoppingBasket } as const;
 
 interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[] }
-type Tab = "hoje" | "plano" | "diario" | "compras" | "chat";
+type Tab = "hoje" | "plano" | "diario" | "compras";
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
   return doc.days.find((d) => d.weekdays.includes(date.getDay())) ?? doc.days.find((d) => !d.weekdays.length) ?? doc.days[0];
@@ -36,10 +35,9 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
         {tab === "plano" && <Plano t={t} />}
         {tab === "diario" && <DiarioPaciente t={t} />}
         {tab === "compras" && <Compras t={t} />}
-        {tab === "chat" && <Chat patientId={t.patientId} />}
       </fieldset>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
-        {(["hoje", "plano", "diario", "compras", "chat"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{{ hoje: "Hoje", plano: "Plano", diario: "Diário", compras: "Compras", chat: "Chat" }[x]}</button>; })}
+        {(["hoje", "plano", "diario", "compras"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{{ hoje: "Hoje", plano: "Plano", diario: "Diário", compras: "Compras"}[x]}</button>; })}
       </nav>
     </div>
   );
@@ -68,7 +66,6 @@ function Hoje({ t, reload }: { t: Today; reload: () => void }) {
       </section>
       {day && <section className="card p-4"><div className="mb-1 font-semibold">Hoje: {day.name}</div>{slots.map((s) => <div key={s.id} className="flex justify-between border-t border-navy-900/[0.06] py-1 text-sm"><span>{s.time} {s.label}</span><span className="text-slate-500">{referenceOption(s)?.name}</span></div>)}</section>}
       {t.nextAppointment && <section className="card p-4 text-sm"><b>Próxima consulta:</b> {new Date(t.nextAppointment.startsAt).toLocaleString("pt-BR")} ({t.nextAppointment.modality})</section>}
-      {t.messages.length > 0 && <section className="card p-4 text-sm"><b>Mensagens</b>{t.messages.map((m, i) => <p key={i} className="truncate text-slate-600">{m.text}</p>)}</section>}
     </div>
   );
 }

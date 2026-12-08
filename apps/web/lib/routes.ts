@@ -2,7 +2,7 @@
  * API JSON única usada pelo painel web e pelo app Expo do paciente.
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
-import { auth, clinic, diary, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
+import { auth, clinic, consultationsSvc, diary, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
 import { calculateEnergy, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
@@ -60,8 +60,9 @@ export const ROUTES: Record<string, Handler> = {
   "GET /formulas": async () => FORMULAS.filter((f) => !f.hidden).map(({ compute, ...f }) => f),
   "GET /energy-catalog": async () => ({ activityLevels: ACTIVITY_LEVELS, activities: PHYSICAL_ACTIVITIES, injuryFactors: INJURY_FACTORS }),
   "GET /skinfold-protocols": async () => SKINFOLD_PROTOCOLS.map(({ compute, ...p }) => p),
+  "GET /patients/:id/consultations": async ({ actor, params }) => consultationsSvc.consultations(actor, params.id),
   "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
-  "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, body),
+  "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, { ...body, occurredAt: body.occurredAt ? new Date(body.occurredAt) : undefined }),
   "GET /patients/:id/plans": async ({ actor, params }) => plans.listPlans(actor, params.id),
   "POST /patients/:id/plans": async ({ actor, params, body }) => plans.createPlan(actor, params.id, body.name ?? "Plano alimentar", body.from),
   "GET /patients/:id/versions": async ({ actor, params }) => plans.listVersions(actor, params.id),

@@ -43,6 +43,26 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(page.getByTestId("resultado-energia")).toContainText("—");
 });
 
+test("prontuário organizado por consulta", async ({ page }) => {
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
+  await abrirLucas(page, "resumo");
+  const consultas = page.getByTestId("consulta");
+  await expect(consultas).toHaveCount(3);
+  // A mais recente vem aberta, com avaliação, meta e dieta
+  const ultima = consultas.first();
+  await expect(ultima.getByText("Retorno 2").first()).toBeVisible();
+  await expect(ultima.getByText("Avaliação física")).toBeVisible();
+  await expect(ultima.getByText("Dieta — versão 3")).toBeVisible();
+  await expect(ultima.getByText("2.292").first()).toBeVisible();
+  // A primeira consulta abre ao clicar
+  const primeira = consultas.last();
+  await expect(primeira.getByText("Dieta — versão 1")).toHaveCount(0);
+  await primeira.getByRole("button", { name: /Consulta inicial/ }).click();
+  await expect(primeira.getByText("Dieta — versão 1")).toBeVisible();
+  await expect(primeira.getByText("Anamnese").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat" })).toHaveCount(0);
+});
+
 test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
   const href = await abrirLucas(page, "resumo");

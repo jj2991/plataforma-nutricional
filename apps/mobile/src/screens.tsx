@@ -44,7 +44,6 @@ export function HojeScreen({ t, reload }: { t: Today; reload: () => void }) {
         <View style={s.rowWrap}>{[200, 300, 500].map((ml) => <Btn key={ml} title={`+${ml} ml`} onPress={async () => { await api(`/patients/${t.patientId}/water`, { body: { ml, date: todayISO() } }); reload(); }} />)}</View>
       </View>
       {t.nextAppointment && <View style={s.card}><Text style={s.h3}>Próxima consulta</Text><Text>{new Date(t.nextAppointment.startsAt).toLocaleString("pt-BR")} ({t.nextAppointment.modality})</Text></View>}
-      {t.messages.length > 0 && <View style={s.card}><Text style={s.h3}>Mensagens</Text>{t.messages.map((m, i) => <Text key={i} numberOfLines={1} style={s.muted}>{m.text}</Text>)}</View>}
     </ScrollView>
   );
 }
@@ -138,20 +137,6 @@ export function ComprasScreen({ t }: { t: Today }) {
       <Text style={s.h2}>Lista de compras (1 semana)</Text>
       {list.map((l) => <View key={l.foodId} style={s.itemRow}><Text style={{ flex: 1 }}>{l.name}</Text><Text style={s.b}>{l.grams >= 1000 ? `${fmt(l.grams / 1000, 2)} kg` : `${fmt(l.grams)} g`}</Text></View>)}
     </ScrollView>
-  );
-}
-
-export function ChatScreen({ t }: { t: Today }) {
-  const [msgs, setMsgs] = useState<{ id: string; text: string; authorId: string }[]>([]);
-  const [me, setMe] = useState("");
-  const [text, setText] = useState("");
-  const load = () => api(`/patients/${t.patientId}/messages`).then(setMsgs);
-  useEffect(() => { load(); api("/me").then((a) => setMe(a.id)); const i = setInterval(load, 8000); return () => clearInterval(i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={s.pad}>{msgs.map((m) => <View key={m.id} style={[s.bubble, m.authorId === me ? s.mine : null]}><Text style={m.authorId === me ? { color: "#fff" } : undefined}>{m.text}</Text></View>)}</ScrollView>
-      <View style={[s.rowWrap, s.pad]}><TextInput style={[s.input, { flex: 1 }]} value={text} onChangeText={setText} placeholder="Mensagem" /><Btn primary title="Enviar" onPress={async () => { if (!text.trim()) return; await api(`/patients/${t.patientId}/messages`, { body: { text } }); setText(""); load(); }} /></View>
-    </View>
   );
 }
 
