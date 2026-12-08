@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { FOOD_SOURCES, fmt, type HouseholdMeasure, type MealItem, type NutrientProfile, type Unit } from "@porcao/core";
+import { FOOD_SOURCES, fmt, matchesQuery, recipeToFood, type RecipeDef, type HouseholdMeasure, type MealItem, type NutrientProfile, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { LabelFoodForm } from "./LabelFoodForm";
 
@@ -31,7 +31,17 @@ export function FoodPicker({ onPick, submitLabel = "Adicionar" }: { onPick: (ite
   useEffect(() => {
     clearTimeout(timer.current);
     if (q.trim().length < 2) { setRows([]); return; }
-    timer.current = setTimeout(() => api<FoodRow[]>(`/foods?q=${encodeURIComponent(q)}`).then(setRows).catch(() => setRows([])), 200);
+    timer.current = setTimeout(async () => {
+      const [foods, recipes] = await Promise.all([
+        api<FoodRow[]>(`/foods?q=${encodeURIComponent(q)}`).catch(() => []),
+        api<{ id: string; name: string; definition: RecipeDef }[]>("/recipes").catch(() => []),
+      ]);
+      const rec = recipes.filter((r) => matchesQuery(r.name, q)).map((r): FoodRow => {
+        const f = recipeToFood(r.definition);
+        return { id: `recipe:${r.id}`, name: r.name, brand: null, sourceCode: "RECEITA", sourceRef: null, preparation: f.preparation ?? null, groupName: "Receita", basisGrams: 100, gramsPerMl: null, nutrients: f.nutrients, measures: f.measures ?? [] };
+      });
+      setRows([...rec, ...foods]);
+    }, 200);
   }, [q]);
 
   function choose(f: FoodRow) {

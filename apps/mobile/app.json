@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Por\u00e7\u00e3o",
+    "slug": "porcao-paciente",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "porcao",
+    "extra": {
+      "apiUrl": "http://localhost:3000"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite anexar fotos das refei\u00e7\u00f5es ao di\u00e1rio.",
+          "cameraPermission": "Permite fotografar suas refei\u00e7\u00f5es para o di\u00e1rio."
+        }
+      ]
+    ]
+  }
+}

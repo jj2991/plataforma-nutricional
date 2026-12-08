@@ -224,6 +224,7 @@ export function DietBuilder(p: Props) {
             </button>
           ))}
           <button className="btn-ghost" onClick={() => { const n = prompt("Nome do cardápio (ex.: Dia de descanso):"); if (n) { let id = ""; apply(`Novo cardápio ${n}`, (d) => { const r = E.addDay(d, n); id = r.dayId; let x = r.doc; for (const [c, t] of DEFAULT_SLOTS) x = E.addSlot(x, r.dayId, c, t).doc; return x; }); setTimeout(() => id && setDayId(id), 0); } }}>+ Cardápio</button>
+          <button className="btn-ghost" onClick={async () => { const n = prompt("Nome do modelo de dia:", day.name); if (n) { await api("/day-templates", { body: { name: n, document: { ...E.emptyPlan(), days: [day] } } }); flash(`Modelo “${n}” salvo`); } }}>Salvar dia como modelo</button>
           <button className="btn-ghost" onClick={() => { const n = prompt("Nome da cópia:", `${day.name} (cópia)`); if (n) { let id = ""; apply(`Copiar ${day.name}`, (d) => { const r = E.copyDay(d, day.id, n); id = r.dayId; return r.doc; }); setTimeout(() => id && setDayId(id), 0); } }}>Copiar dia</button>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
