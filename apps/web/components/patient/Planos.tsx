@@ -30,7 +30,7 @@ export function Planos({ patient }: { patient: PatientInfo }) {
           </div>
           <ul className="mt-2 text-sm">
             {versions.filter((v) => v.planId === p.id).map((v) => (
-              <li key={v.id} className="flex justify-between border-t border-slate-100 py-1"><span>Versão {v.versionNumber} · publicada {new Date(v.publishedAt).toLocaleString("pt-BR")} · vigente desde {new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}</span><a className="btn-ghost" href={`/api/pdf/${v.id}`} target="_blank">PDF</a></li>
+              <li key={v.id} className="flex justify-between border-t border-navy-900/[0.06] py-1"><span>Versão {v.versionNumber} · publicada {new Date(v.publishedAt).toLocaleString("pt-BR")} · vigente desde {new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}</span><a className="btn-ghost" href={`/api/pdf/${v.id}`} target="_blank">PDF</a></li>
             ))}
           </ul>
         </div>

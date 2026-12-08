@@ -23,7 +23,7 @@ export default function Biblioteca() {
   return (
     <div className="mx-auto max-w-6xl p-4 lg:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className="text-xl font-semibold">Biblioteca de refeições</h1><p className="text-sm text-slate-500">Prepare refeições com quantidades definidas e use-as na consulta com um clique.</p></div>
+        <div><h1 className="large-title">Biblioteca de refeições</h1><p className="text-sm text-slate-500">Prepare refeições com quantidades definidas e use-as na consulta com um clique.</p></div>
         <div className="flex gap-2"><button className="btn" onClick={() => setRecipe(true)}>Nova receita</button><button className="btn-primary" onClick={() => setEditing({ draft: EMPTY })}>Nova refeição</button></div>
       </div>
       {editing && (

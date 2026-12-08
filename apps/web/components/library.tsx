@@ -34,7 +34,7 @@ export function MealCard({ t, all, actions, flags, unknown, onPreview, selected 
       </ul>
       <MacroLine t={totals} className="mt-2" />
       {sibs.length > 0 && (
-        <div className="mt-2 rounded bg-slate-50 p-2 text-[11px] text-slate-600" data-testid="diff">
+        <div className="mt-2 rounded-2xl bg-white/50 p-2 text-[11px] text-slate-600" data-testid="diff">
           {sibs.slice(0, 2).map((s) => {
             const d = diffItems(t.currentVersion.items, s.currentVersion.items);
             const changed = d.filter((x) => !x.same);
@@ -69,7 +69,7 @@ export function ItemsEditor({ items, onChange }: { items: MealItem[]; onChange: 
       <table className="w-full text-sm">
         <tbody>
           {items.map((i) => (
-            <tr key={i.id} className="border-b border-slate-100" data-testid="item-row" data-food={i.food.name}>
+            <tr key={i.id} className="border-b border-navy-900/[0.06]" data-testid="item-row" data-food={i.food.name}>
               <td className="py-1 pr-2">
                 <div className="font-medium">{i.food.name}{i.food.brand ? ` — ${i.food.brand}` : ""}</div>
                 <div className="text-[11px] text-slate-500">{i.food.sourceRef ?? i.food.source}{i.food.preparation ? ` · ${i.food.preparation}` : ""}</div>

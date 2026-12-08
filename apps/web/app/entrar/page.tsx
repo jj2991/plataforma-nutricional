@@ -18,20 +18,24 @@ export default function Entrar() {
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   return (
-    <main className="flex min-h-screen items-center justify-center bg-navy-900 p-4">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6 shadow-sm">
-        <div className="-mx-6 -mt-6 mb-2 flex flex-col items-center gap-2 rounded-t-lg bg-navy-900 px-6 pb-5 pt-6">
-          <img src={BRAND.logo.green} alt="Logo" className="h-16 w-auto" />
-          <p className="text-sm text-navy-100">{BRAND.name}</p>
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-navy-900 p-4">
+      {/* Manchas de cor desfocadas atrás do vidro */}
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-500/50 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-32 -left-20 h-[28rem] w-[28rem] rounded-full bg-indigo-500/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute left-1/3 top-1/2 h-64 w-64 rounded-full bg-brand-300/20 blur-3xl" />
+      <form onSubmit={submit} className="relative w-full max-w-sm space-y-4 rounded-[32px] border border-white/15 bg-white/10 p-6 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl backdrop-saturate-150 [&_.input]:border-white/20 [&_.input]:bg-white/90 [&_.label]:text-white/70">
+        <div className="mb-2 flex flex-col items-center gap-3 pb-2 pt-2">
+          <img src={BRAND.logo.green} alt="Logo" className="h-16 w-auto drop-shadow-[0_6px_20px_rgba(70,157,83,0.45)]" />
+          <p className="text-[15px] font-semibold text-white/90">{BRAND.name}</p>
         </div>
         <div><label className="label" htmlFor="email">E-mail</label><input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
         <div><label className="label" htmlFor="senha">Senha</label><input id="senha" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
-        {err && <p className="text-sm text-red-700" role="alert">{err}</p>}
-        <button className="btn-primary w-full" disabled={busy}>Entrar</button>
-        <button type="button" className="btn-ghost w-full justify-center" onClick={async () => { await api("/auth/reset-request", { body: { email } }); setResetSent(true); }} disabled={!email}>
+        {err && <p className="rounded-xl bg-red-500/20 px-3 py-2 text-sm text-red-100" role="alert">{err}</p>}
+        <button className="btn-primary w-full py-3 text-[15px]" disabled={busy}>Entrar</button>
+        <button type="button" className="btn-ghost w-full justify-center text-white/80 hover:bg-white/10" onClick={async () => { await api("/auth/reset-request", { body: { email } }); setResetSent(true); }} disabled={!email}>
           Esqueci minha senha
         </button>
-        {resetSent && <p className="text-xs text-slate-500">Se o e-mail estiver cadastrado, enviaremos um link de recuperação.</p>}
+        {resetSent && <p className="text-center text-xs text-white/70">Se o e-mail estiver cadastrado, enviaremos um link de recuperação.</p>}
       </form>
     </main>
   );

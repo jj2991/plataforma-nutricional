@@ -33,7 +33,7 @@ export default function NovoPaciente() {
   );
   return (
     <form onSubmit={submit} className="mx-auto max-w-xl space-y-3 p-4 lg:p-6">
-      <h1 className="text-xl font-semibold">Novo paciente</h1>
+      <h1 className="large-title">Novo paciente</h1>
       <div className="card space-y-3 p-4">
         {F("fullName", "1. Nome completo", { autoFocus: true, required: true })}
         {F("birthDate", "2. Data de nascimento", { placeholder: "dd/mm/aaaa", required: true })}

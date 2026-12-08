@@ -178,7 +178,7 @@ export function DietBuilder(p: Props) {
 
   const libraryPanel = (
     <section className="flex min-h-0 flex-col" aria-label="Biblioteca de refeições">
-      <div className="space-y-2 border-b border-slate-200 p-3">
+      <div className="space-y-2 border-b border-navy-900/10 p-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">A. Biblioteca de refeições</h2>
           <a className="btn-ghost" href="/biblioteca" target="_blank">Gerenciar</a>
@@ -216,8 +216,8 @@ export function DietBuilder(p: Props) {
 
   const dayPanel = (
     <section className="flex min-h-0 flex-col" aria-label="Dia alimentar">
-      <div className="space-y-2 border-b border-slate-200 p-3">
-        <div className="flex flex-wrap items-center gap-1">
+      <div className="space-y-2 border-b border-navy-900/10 p-3">
+        <div className="segmented">
           {doc.days.map((d) => (
             <button key={d.id} className={d.id === day.id ? "tab-active" : "tab"} onClick={() => { setDayId(d.id); setSimulate({}); setSlotId(d.slots[0]?.id ?? ""); }}>
               {d.name}{d.weekdays.length ? <span className="ml-1 text-[10px] text-slate-400">{d.weekdays.map((w) => WEEKDAYS[w]).join(",")}</span> : null}
@@ -249,7 +249,7 @@ export function DietBuilder(p: Props) {
 
   const summaryPanel = (
     <section className="flex min-h-0 flex-col" aria-label="Resumo nutricional">
-      <div className="border-b border-slate-200 p-3">
+      <div className="border-b border-navy-900/10 p-3">
         <h2 className="text-sm font-semibold">C. Resumo do dia — {day.name}</h2>
         {p.targets ? (
           <p className="text-[11px] text-slate-500">Meta {p.targetInfo?.method === "manual" ? "manual" : "por fórmula"} · peso de referência {E.fmt(p.targets.referenceWeightKg, 1)} kg{p.targetInfo?.weightDate ? ` (${new Date(p.targetInfo.weightDate + "T12:00").toLocaleDateString("pt-BR")})` : ""} · <a className="underline" href={`/pacientes/${p.patient.id}?aba=metas`}>alterar</a></p>
@@ -263,14 +263,14 @@ export function DietBuilder(p: Props) {
             const t = E.computeSlot(s, simulate[s.id]);
             const o = s.options.find((x) => x.id === simulate[s.id]) ?? E.referenceOption(s);
             return (
-              <div key={s.id} className="rounded border border-slate-100 p-1.5" data-testid="slot-total" data-slot={s.label}>
+              <div key={s.id} className="rounded border border-navy-900/[0.06] p-1.5" data-testid="slot-total" data-slot={s.label}>
                 <div className="flex justify-between text-xs"><span className="font-medium">{s.time} {s.label}</span><span className="truncate pl-2 text-slate-500">{o?.name ?? "vazio"}</span></div>
                 <MacroLine t={t} />
               </div>
             );
           })}
         </div>
-        <div className="mt-3 rounded bg-slate-50 p-2 text-[11px] text-slate-600">
+        <div className="mt-3 rounded-2xl bg-white/50 p-2 text-[11px] text-slate-600">
           kcal pela tabela: <b>{E.fmt(totals.energy_kcal.value)}</b> · kcal por 4/4/9 dos macros: <b>{E.fmt(E.atwaterKcal(totals))}</b>
           {totals.energy_kcal.value !== null && Math.abs(E.atwaterKcal(totals) - totals.energy_kcal.value) > 20 && <span className="text-warn"> (diferença de {E.fmt(Math.abs(E.atwaterKcal(totals) - totals.energy_kcal.value))} kcal entre os métodos)</span>}
         </div>
@@ -281,7 +281,7 @@ export function DietBuilder(p: Props) {
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col">
       {/* Barra superior */}
-      <header className="no-print flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+      <header className="no-print flex flex-wrap items-center gap-2 border-b border-navy-900/10 bg-white/55 backdrop-blur-xl px-3 py-2">
         <a href={`/pacientes/${p.patient.id}`} className="text-sm text-slate-500 hover:underline">← {p.patient.fullName}</a>
         <span className="text-sm font-semibold">Montar dieta · {p.plan.name}</span>
         <span className={`chip ${save === "salvo" ? "bg-green-50 text-ok" : save === "conflito" || save === "erro" ? "bg-red-50 text-over" : ""}`} data-testid="save-state" data-state={save} suppressHydrationWarning>
@@ -310,16 +310,16 @@ export function DietBuilder(p: Props) {
         </div>
       )}
       {/* Abas no celular/tablet */}
-      <div className="no-print flex border-b border-slate-200 bg-white lg:hidden">
+      <div className="no-print flex justify-center border-b border-navy-900/10 bg-white/55 p-2 backdrop-blur-xl lg:hidden"><div className="segmented w-full">
         {(["biblioteca", "dia", "resumo"] as const).map((t) => <button key={t} className={`flex-1 ${mobileTab === t ? "tab-active" : "tab"}`} onClick={() => setMobileTab(t)}>{t === "biblioteca" ? "Biblioteca" : t === "dia" ? "Dia" : "Resumo"}</button>)}
-      </div>
+      </div></div>
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(280px,1fr)_minmax(380px,1.6fr)_minmax(340px,1.05fr)]">
-        <div className={`min-h-0 border-r border-slate-200 bg-slate-50 ${mobileTab === "biblioteca" ? "flex" : "hidden"} flex-col lg:flex`}>{libraryPanel}</div>
-        <div className={`min-h-0 bg-white ${mobileTab === "dia" ? "flex" : "hidden"} flex-col lg:flex`}>{dayPanel}</div>
-        <div className={`min-h-0 border-l border-slate-200 bg-white ${mobileTab === "resumo" ? "flex" : "hidden"} flex-col lg:flex`}>{summaryPanel}</div>
+        <div className={`min-h-0 border-r border-navy-900/10 bg-slate-50 ${mobileTab === "biblioteca" ? "flex" : "hidden"} flex-col lg:flex`}>{libraryPanel}</div>
+        <div className={`min-h-0 bg-white/55 backdrop-blur-xl ${mobileTab === "dia" ? "flex" : "hidden"} flex-col lg:flex`}>{dayPanel}</div>
+        <div className={`min-h-0 border-l border-navy-900/10 bg-white/55 backdrop-blur-xl ${mobileTab === "resumo" ? "flex" : "hidden"} flex-col lg:flex`}>{summaryPanel}</div>
       </div>
       {/* Totais sempre visíveis no celular */}
-      <div className="no-print sticky bottom-0 border-t border-slate-200 bg-white px-3 py-1.5 lg:hidden" onClick={() => setMobileTab("resumo")}>
+      <div className="no-print sticky bottom-0 border-t border-navy-900/10 bg-white/55 backdrop-blur-xl px-3 py-1.5 lg:hidden" onClick={() => setMobileTab("resumo")}>
         <MacroLine t={totals} />
         {p.targets && <div className="text-[11px] text-slate-500">Meta {E.fmt(p.targets.energyKcal)} kcal · {E.fmtSigned((totals.energy_kcal.value ?? 0) - p.targets.energyKcal)} kcal</div>}
       </div>
@@ -329,7 +329,7 @@ export function DietBuilder(p: Props) {
             <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">{preview.name}</h3><button className="btn-ghost" onClick={() => setPreview(null)}>Fechar</button></div>
             <table className="w-full text-sm">
               <tbody>{preview.currentVersion.items.map((i) => { const r = E.computeItem(i); return (
-                <tr key={i.id} className="border-b border-slate-100"><td className="py-1">{i.food.name}<div className="text-[11px] text-slate-500">{i.food.sourceRef ?? i.food.source}</div></td><td className="num py-1 text-right">{E.describeQuantity(i)}</td><td className="num py-1 pl-2 text-right text-xs text-slate-500">{E.fmt(r.totals.energy_kcal.value)} kcal</td></tr>
+                <tr key={i.id} className="border-b border-navy-900/[0.06]"><td className="py-1">{i.food.name}<div className="text-[11px] text-slate-500">{i.food.sourceRef ?? i.food.source}</div></td><td className="num py-1 text-right">{E.describeQuantity(i)}</td><td className="num py-1 pl-2 text-right text-xs text-slate-500">{E.fmt(r.totals.energy_kcal.value)} kcal</td></tr>
               ); })}</tbody>
             </table>
             <MacroLine t={E.computeItems(preview.currentVersion.items)} className="mt-2" />
@@ -365,8 +365,8 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
   const [replacing, setReplacing] = useState<{ optionId: string; itemId: string } | null>(null);
   const flags = E.checkSlot(s, restrictions).flags;
   return (
-    <div className={`rounded-lg border ${selected ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200"} bg-white`} data-testid="slot" data-slot={s.label} onClick={onSelect}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+    <div className={`rounded-lg border ${selected ? "border-brand-500 ring-2 ring-brand-100" : "border-navy-900/10"} bg-white/55 backdrop-blur-xl`} data-testid="slot" data-slot={s.label} onClick={onSelect}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-navy-900/[0.06] px-3 py-2">
         <input className="input w-28 py-0.5 text-xs" type="time" value={s.time} aria-label={`Horário de ${s.label}`} onChange={(e) => apply(`Horário ${s.label}`, (d) => E.updateSlot(d, dayId, s.id, { time: e.target.value }))} onClick={(e) => e.stopPropagation()} />
         <input className="input w-40 py-0.5 text-sm font-semibold" value={s.label} aria-label="Nome do horário" onChange={(e) => apply("Renomear horário", (d) => E.updateSlot(d, dayId, s.id, { label: e.target.value }))} />
         {selected && <span className="chip bg-brand-100 text-brand-800">selecionado</span>}
@@ -387,7 +387,7 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
         const simulated = simulateId === o.id && !isRef;
         const t = E.computeOption(o);
         return (
-          <div key={o.id} className={`px-3 py-2 ${isRef ? "" : "border-t border-dashed border-slate-200 bg-slate-50/60"}`} data-testid="option" data-option={o.name} data-reference={isRef ? "1" : "0"}>
+          <div key={o.id} className={`px-3 py-2 ${isRef ? "" : "border-t border-dashed border-navy-900/10 bg-slate-50/60"}`} data-testid="option" data-option={o.name} data-reference={isRef ? "1" : "0"}>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`chip ${isRef ? "bg-brand-700 text-white" : "bg-amber-100 text-amber-800"}`}>{isRef ? "Principal (soma no dia)" : simulated ? "Simulando" : "Alternativa (não soma)"}</span>
               <span className="text-sm font-medium">{o.name}</span>

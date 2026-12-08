@@ -28,7 +28,7 @@ export default function Agenda() {
   return (
     <div className="mx-auto max-w-6xl space-y-3 p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">Agenda</h1>
+        <h1 className="large-title mr-auto">Agenda</h1>
         {(["dia", "semana", "mes"] as View[]).map((v) => <button key={v} className={view === v ? "btn-primary" : "btn"} onClick={() => setView(v)}>{v === "mes" ? "Mês" : v[0].toUpperCase() + v.slice(1)}</button>)}
         <button className="btn" onClick={() => setRef(add(ref, view, -1))}>‹</button><button className="btn" onClick={() => setRef(new Date())}>Hoje</button><button className="btn" onClick={() => setRef(add(ref, view, 1))}>›</button>
       </div>

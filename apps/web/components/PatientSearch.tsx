@@ -14,7 +14,7 @@ export function PatientSearch({ showArchivedToggle = false }: { showArchivedTogg
         <input className="input" placeholder="Buscar paciente por nome ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar paciente" />
         {showArchivedToggle && <label className="flex items-center gap-1 whitespace-nowrap text-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Arquivados</label>}
       </div>
-      <ul className="mt-2 divide-y divide-slate-100">
+      <ul className="mt-2 divide-y divide-navy-900/[0.06]">
         {rows.slice(0, 50).map((p) => (
           <li key={p.id}><Link href={`/pacientes/${p.id}`} className="flex justify-between px-1 py-2 text-sm hover:bg-slate-50"><span className="font-medium">{p.fullName}</span><span className="text-xs text-slate-500">{p.age} anos · {p.mobile}{p.hasAccount ? " · app ativo" : ""}</span></Link></li>
         ))}

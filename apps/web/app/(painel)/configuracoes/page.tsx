@@ -17,12 +17,12 @@ export default async function Config() {
   const sources = await foodsSvc.listSources();
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
-      <h1 className="text-xl font-semibold">Configurações</h1>
+      <h1 className="large-title">Configurações</h1>
       <section className="card p-4">
         <h2 className="mb-2 text-sm font-semibold">Integrações — situação real</h2>
         <table className="w-full text-sm"><tbody>{INTEGRATIONS.map(([k, l]) => {
           const ok = !!process.env[k];
-          return <tr key={k} className="border-t border-slate-100"><td className="py-1.5">{l}</td><td className="text-right"><span className={`chip ${ok ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{ok ? "configurada" : "aguardando credencial"}</span></td></tr>;
+          return <tr key={k} className="border-t border-navy-900/[0.06]"><td className="py-1.5">{l}</td><td className="text-right"><span className={`chip ${ok ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{ok ? "configurada" : "aguardando credencial"}</span></td></tr>;
         })}</tbody></table>
       </section>
       <section className="card p-4 text-sm">

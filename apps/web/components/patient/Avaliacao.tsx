@@ -115,7 +115,7 @@ function Evolucao({ list }: { list: Assessment[] }) {
           {list.map((a, i) => {
             const changed = i > 0 && (list[i - 1].method ?? "") !== (a.method ?? "") && a.method && list[i - 1].method;
             return (
-              <tr key={a.id} className="border-t border-slate-100">
+              <tr key={a.id} className="border-t border-navy-900/[0.06]">
                 <td>{new Date(a.date + "T12:00").toLocaleDateString("pt-BR")}</td><td>{fmt(a.weightKg, 1)} kg</td><td>{fmt(a.result?.bmi, 1)}</td><td>{fmt(a.circumferences.waist?.value, 1)}</td>
                 <td>{fmt(fat(a), 1)}%</td><td>{a.method ?? "—"}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
               </tr>

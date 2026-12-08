@@ -19,11 +19,11 @@ export default function Alimentos() {
   const v = (f: FoodRow, k: NutrientKey) => { const x = f.nutrients[k]; if (x === null || x === undefined) return "—"; if (typeof x === "object") return "Tr"; return fmt((x * 100) / f.basisGrams, k === "energy_kcal" ? 0 : 1); };
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 lg:p-6">
-      <h1 className="text-xl font-semibold">Alimentos</h1>
+      <h1 className="large-title">Alimentos</h1>
       <section className="card p-4">
         <h2 className="mb-2 text-sm font-semibold">Fontes (ordem de prioridade na busca)</h2>
         <table className="w-full text-sm"><tbody>{sources.map((s) => (
-          <tr key={s.code} className="border-t border-slate-100" data-testid="fonte" data-code={s.code}>
+          <tr key={s.code} className="border-t border-navy-900/[0.06]" data-testid="fonte" data-code={s.code}>
             <td className="py-1.5 font-medium">{s.name}</td>
             <td><span className={`chip ${s.status.startsWith("dados reais") || s.status === "disponível" ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
             <td className="num text-right">{s.importedCount} itens</td>
@@ -43,7 +43,7 @@ export default function Alimentos() {
         <table className="num w-full text-sm">
           <thead><tr className="text-left text-xs text-slate-500"><th>Alimento</th><th>Fonte</th><th>Base</th><th className="text-right">kcal</th><th className="text-right">PTN</th><th className="text-right">CHO</th><th className="text-right">LIP</th><th className="text-right">Fibra</th><th></th></tr></thead>
           <tbody>{rows.map((f) => (
-            <tr key={f.id} className="border-t border-slate-100">
+            <tr key={f.id} className="border-t border-navy-900/[0.06]">
               <td className="py-1">{f.name}{f.brand ? ` — ${f.brand}` : ""}<div className="text-[11px] text-slate-500">{f.groupName}{f.preparation ? ` · ${f.preparation}` : ""}{f.measures.length ? ` · ${f.measures.length} medidas caseiras` : ""}</div></td>
               <td className="text-xs">{FOOD_SOURCES[f.sourceCode as keyof typeof FOOD_SOURCES]?.label}{f.sourceRef ? ` #${f.sourceRef}` : ""}</td>
               <td className="text-xs">100 g</td>
@@ -53,7 +53,7 @@ export default function Alimentos() {
           ))}</tbody>
         </table>
         <p className="text-[11px] text-slate-500">Valores por 100 g da porção comestível. “—” = valor não publicado (desconhecido); “Tr” = traço; 0 = zero.</p>
-        {eq && <div className="rounded bg-slate-50 p-2 text-sm"><b>Equivalentes em energia a {eq.base.name} (mesmo grupo, ±15% kcal):</b> {eq.rows.map((r) => r.name).join("; ") || "nenhum"}</div>}
+        {eq && <div className="rounded-2xl bg-white/50 p-2 text-sm"><b>Equivalentes em energia a {eq.base.name} (mesmo grupo, ±15% kcal):</b> {eq.rows.map((r) => r.name).join("; ") || "nenhum"}</div>}
       </section>
     </div>
   );

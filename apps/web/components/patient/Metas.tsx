@@ -71,7 +71,7 @@ export function Metas({ patient }: { patient: PatientInfo }) {
           <div className="col-span-2"><label className="label" htmlFor="mt-wn">Qual peso</label><input id="mt-wn" className="input" value={weight.note} onChange={(e) => setWeight({ ...weight, note: e.target.value })} /></div>
         </div>
         <p className="text-[11px] text-slate-500">{weight.date ? `Peso da avaliação de ${new Date(weight.date + "T12:00").toLocaleDateString("pt-BR")}.` : "Peso informado manualmente."}</p>
-        {saved && <div className="rounded bg-slate-50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
+        {saved && <div className="rounded-2xl bg-white/50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
       </div>
       <div className="card space-y-3 p-4">
         <h3 className="text-sm font-semibold">Macronutrientes</h3>
@@ -90,7 +90,7 @@ export function Metas({ patient }: { patient: PatientInfo }) {
           );
         })}
         {resolved && (
-          <div className="rounded bg-slate-50 p-2 text-sm">
+          <div className="rounded-2xl bg-white/50 p-2 text-sm">
             Saldo de energia ainda disponível: <b className={resolved.unallocatedKcal < 0 ? "text-over" : ""}>{fmt(resolved.unallocatedKcal)} kcal</b>
             <div className="mt-1 flex flex-wrap gap-1">{MACRO_KEYS.map((k) => <button key={k} className="btn-ghost" onClick={() => setMacros(redistributeRemaining(input, k).macros)}>Distribuir saldo para {NUTRIENTS[k].label.toLowerCase()}</button>)}</div>
           </div>

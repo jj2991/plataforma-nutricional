@@ -12,7 +12,7 @@ export default function Financeiro() {
   if (err) return <p className="p-6 text-sm">{err}</p>;
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 lg:p-6">
-      <h1 className="text-xl font-semibold">Financeiro</h1>
+      <h1 className="large-title">Financeiro</h1>
       {r && <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {[["Consultas realizadas", String(r.consultasRealizadas)], ["Valor cobrado", brl(r.valorCobradoCents)], ["Valor recebido", brl(r.valorRecebidoCents)], ["Despesas", brl(r.despesasCents)]].map(([l, v]) => <div key={l} className="card p-3"><div className="text-xs text-slate-500">{l}</div><div className="text-lg font-semibold">{v}</div></div>)}
       </div>}
@@ -24,7 +24,7 @@ export default function Financeiro() {
       </form>
       <table className="card w-full text-sm"><thead><tr className="text-left text-xs text-slate-500"><th className="p-2">Cobrança</th><th>Sessões</th><th>Cobrado</th><th>Recebido</th><th>Saldo</th><th></th></tr></thead>
         <tbody>{r?.cobrancas.map((x) => (
-          <tr key={x.id} className="border-t border-slate-100"><td className="p-2">{x.description}</td><td>{x.sessionsIncluded}</td><td>{brl(x.amountCents)}</td><td>{brl(x.paidCents)}</td><td>{brl(x.balanceCents)}</td>
+          <tr key={x.id} className="border-t border-navy-900/[0.06]"><td className="p-2">{x.description}</td><td>{x.sessionsIncluded}</td><td>{brl(x.amountCents)}</td><td>{brl(x.paidCents)}</td><td>{brl(x.balanceCents)}</td>
             <td className="space-x-1"><button className="btn-ghost" onClick={async () => { const v = prompt("Valor recebido (R$):", String(x.balanceCents / 100)); if (v) { await api("/finance/payments", { body: { chargeId: x.id, amountCents: Math.round(Number(v.replace(",", ".")) * 100), method: "pix", receivedOn: new Date().toISOString().slice(0, 10) } }); load(); } }}>Registrar pagamento</button>
               <button className="btn-ghost" onClick={async () => { const v = prompt("Valor a estornar (R$):"); if (v) { await api("/finance/payments", { body: { chargeId: x.id, amountCents: -Math.round(Number(v.replace(",", ".")) * 100), method: "estorno", receivedOn: new Date().toISOString().slice(0, 10) } }); load(); } }}>Estorno</button></td></tr>
         ))}</tbody></table>

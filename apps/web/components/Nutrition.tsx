@@ -41,7 +41,7 @@ export function NutritionSummary({ totals, targets, weightKg, compact = false, s
             const isE = r.key === "energy_kcal";
             const unit = isE ? "kcal" : "g";
             return (
-              <tr key={r.key} className="border-t border-slate-100 align-top" data-nutrient={r.key}>
+              <tr key={r.key} className="border-t border-navy-900/[0.06] align-top" data-nutrient={r.key}>
                 <td className="py-1.5 pr-2 font-medium">{NUTRIENTS[r.key].label}</td>
                 <td className="py-1.5 text-right">
                   <div data-testid={`meta-${r.key}`}>{r.target === null ? "—" : `${fmt(r.target, isE ? 0 : 1)} ${unit}`}</div>
