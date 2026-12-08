@@ -2,7 +2,7 @@
  * API JSON única usada pelo painel web e pelo app Expo do paciente.
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
-import { auth, clinic, consultationsSvc, diary, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
+import { auth, clinic, consultationsSvc, diary, photosSvc, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
 import { calculateEnergy, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
@@ -60,6 +60,7 @@ export const ROUTES: Record<string, Handler> = {
   "GET /formulas": async () => FORMULAS.filter((f) => !f.hidden).map(({ compute, ...f }) => f),
   "GET /energy-catalog": async () => ({ activityLevels: ACTIVITY_LEVELS, activities: PHYSICAL_ACTIVITIES, injuryFactors: INJURY_FACTORS }),
   "GET /skinfold-protocols": async () => SKINFOLD_PROTOCOLS.map(({ compute, ...p }) => p),
+  "GET /patients/:id/before-after": async ({ actor, params }) => photosSvc.beforeAfter(actor, params.id),
   "GET /patients/:id/consultations": async ({ actor, params }) => consultationsSvc.consultations(actor, params.id),
   "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
   "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, { ...body, occurredAt: body.occurredAt ? new Date(body.occurredAt) : undefined }),
@@ -124,6 +125,7 @@ export const ROUTES: Record<string, Handler> = {
       name: actor.name,
       plan: v ? plans.patientView(v) : null,
       waterMl: await diary.waterToday(pid, today()),
+      beforeAfter: await photosSvc.beforeAfter(actor, pid),
       nextAppointment: await clinic.nextAppointment(pid),
       messages: (await diary.listMessages(actor, pid)).slice(-5),
     };
@@ -139,6 +141,7 @@ export const ROUTES: Record<string, Handler> = {
       name: p.fullName,
       plan: v ? plans.patientView(v) : null,
       waterMl: await diary.waterToday(p.id, today()),
+      beforeAfter: await photosSvc.beforeAfter(actor, p.id, { asPatient: true }),
       nextAppointment: await clinic.nextAppointment(p.id),
       messages: (await diary.listMessages(actor, p.id)).slice(-5),
     };

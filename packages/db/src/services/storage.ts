@@ -39,7 +39,9 @@ async function canRead(actor: Actor, fileId: string) {
 
 /** Gera link temporário (5 min) após checar permissão. */
 export async function fileUrl(actor: Actor, fileId: string) {
-  await canRead(actor, fileId);
+  const f = await canRead(actor, fileId);
+  // Imagens ilustrativas do paciente fictício ficam em apps/web/public (sem dado real).
+  if (f.storageKey.startsWith("public:")) return f.storageKey.slice("public:".length);
   return signFileUrl(fileId, actor.id);
 }
 
@@ -48,6 +50,7 @@ export async function readSignedFile(fileId: string, userId: string, exp: number
   const actor = await actorFromUser(userId);
   if (!actor) throw new Forbidden();
   const f = await canRead(actor, fileId);
+  if (f.storageKey.startsWith("public:")) throw new NotFound();
   return { file: f, data: await readFile(path.join(root(), f.storageKey)) };
 }
 export { patients };

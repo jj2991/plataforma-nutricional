@@ -6,7 +6,7 @@
 import { and, eq } from "drizzle-orm";
 import { addSlot, addDay, calculateEnergy, emptyPlan, newAdHocOption, offerAlternative, setReferenceOption, type MealItem, type PlanDocument } from "@porcao/core";
 import { db } from "./client";
-import { appointments, assessments, foods, patients, records, targets, users } from "./schema";
+import { appointments, assessments, files, foods, patients, photos, records, targets, users } from "./schema";
 import { createUser } from "./services/auth";
 import type { Actor } from "./services/context";
 import * as patientsSvc from "./services/patients";
@@ -24,6 +24,7 @@ export async function seedDemoPatient(n: Actor) {
   if (exists) {
     // Ajuste de bancos antigos: a anamnese pertence à primeira consulta
     await db.update(records).set({ occurredAt: new Date("2026-06-08T14:00:00-03:00") }).where(and(eq(records.patientId, exists.id), eq(records.kind, "anamnese")));
+    await seedDemoPhotos(n, exists.id);
     return console.log("Paciente de demonstração já existe.");
   }
 
@@ -109,8 +110,28 @@ export async function seedDemoPatient(n: Actor) {
   }
   await diary.sendMessage(n, p.id, "Lucas, seu novo plano já está no app. Qualquer dúvida sobre as trocas, me chama por aqui!");
   await diary.sendMessage(patientActor, p.id, "Show, Roni! Já vi as opções do pré-treino. Obrigado!");
+  await seedDemoPhotos(n, p.id);
   console.log("Paciente de demonstração criado: paciente@porcao.dev / porcao123");
   void users; void foods;
+}
+
+/**
+ * Fotos de antes e depois do paciente fictício: ilustrações (SVG) servidas de
+ * apps/web/public/demo, sem pessoa real. Idempotente.
+ */
+async function seedDemoPhotos(n: Actor, patientId: string) {
+  const has = await db.query.photos.findFirst({ where: eq(photos.patientId, patientId) });
+  if (has) return;
+  const fotos = [
+    { key: "public:/demo/lucas-antes.svg", name: "lucas-antes.svg", takenOn: "2026-06-08" },
+    { key: "public:/demo/lucas-depois.svg", name: "lucas-depois.svg", takenOn: "2026-12-07" },
+  ];
+  for (const f of fotos) {
+    const [file] = await db.insert(files).values({ ownerNutritionistId: n.id, patientId, storageKey: f.key, mime: "image/svg+xml", size: 0, originalName: f.name, uploadedBy: n.id, sharedWithPatient: true }).returning();
+    const a = await db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId), eq(assessments.date, f.takenOn)) });
+    await db.insert(photos).values({ patientId, fileId: file.id, position: "frente", takenOn: f.takenOn, consent: true, assessmentId: a?.id ?? null });
+  }
+  await db.update(patients).set({ consentPhotosAt: new Date("2026-06-08T14:00:00-03:00") }).where(eq(patients.id, patientId));
 }
 
 type FoodKey = "pao" | "queijo" | "ovo" | "aveia" | "arroz" | "feijao" | "frango" | "patinho" | "batataDoce" | "mandioca" | "brocolis" | "cenoura" | "alface" | "tomate" | "azeite" | "iogurte" | "banana" | "mamao" | "morango" | "pescada" | "cuscuz";

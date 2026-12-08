@@ -82,3 +82,23 @@ test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) =
   await expect(p2.getByText("Pré-treino").first()).toBeVisible();
   await ctx.close();
 });
+
+test("antes e depois no topo: primeira e última foto", async ({ page, browser }) => {
+  await login(page, NUTRI_USER, NUTRI_PASSWORD);
+  await abrirLucas(page, "resumo");
+  const card = page.getByTestId("antes-depois");
+  await expect(card).toBeVisible();
+  await expect(card.getByText("6 meses de acompanhamento")).toBeVisible();
+  await expect(card.getByTestId("delta-peso")).toHaveText("-6 kg");
+  await expect(card.getByTestId("delta-gordura")).toHaveText("-7,3 p.p. gordura");
+  const imgs = card.locator("img");
+  await expect(imgs).toHaveCount(2);
+  for (const i of await imgs.all()) expect(await i.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  // O paciente vê o mesmo comparativo no topo da tela Hoje
+  const ctx = await browser.newContext();
+  const p2 = await ctx.newPage();
+  await login(p2, "paciente@porcao.dev", "porcao123");
+  await expect(p2.getByTestId("antes-depois")).toBeVisible();
+  await expect(p2.getByTestId("antes-depois").getByText("Depois", { exact: true })).toBeVisible();
+  await ctx.close();
+});

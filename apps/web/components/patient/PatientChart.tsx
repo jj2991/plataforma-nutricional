@@ -8,6 +8,7 @@ import { Planos } from "./Planos";
 import { Diario } from "./Diario";
 import { Prontuario } from "./Prontuario";
 import { Acesso } from "./Acesso";
+import { BeforeAfterLoader } from "../BeforeAfter";
 
 export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean }
 
@@ -29,6 +30,7 @@ export function PatientChart({ patient, role, initialTab }: { patient: PatientIn
         </div>
         {role === "nutritionist" && <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>}
       </div>
+      {role === "nutritionist" && <div className="mb-4"><BeforeAfterLoader patientId={patient.id} /></div>}
       <nav className="segmented mb-4 flex">
         {tabs.map(([k, l]) => <button key={k} className={tab === k ? "tab-active whitespace-nowrap" : "tab whitespace-nowrap"} onClick={() => go(k)}>{l}</button>)}
       </nav>

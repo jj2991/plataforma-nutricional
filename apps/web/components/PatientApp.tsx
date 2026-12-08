@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api, upload } from "@/lib/api-client";
 import { Diario } from "./patient/Diario";
+import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
 import { MacroLine } from "./Nutrition";
 import { BRAND } from "@/lib/brand";
 import { BookOpenText, House, NotebookPen, ShoppingBasket } from "lucide-react";
 
 const TAB_ICONS = { hoje: House, plano: BookOpenText, diario: NotebookPen, compras: ShoppingBasket } as const;
 
-interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[] }
+interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; beforeAfter?: BeforeAfterData | null; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[] }
 type Tab = "hoje" | "plano" | "diario" | "compras";
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
@@ -51,6 +52,7 @@ function Hoje({ t, reload }: { t: Today; reload: () => void }) {
   const goal = t.plan?.document.waterGoalMl ?? 2000;
   return (
     <div className="space-y-4">
+      {t.beforeAfter && <BeforeAfter d={t.beforeAfter} compact />}
       {!t.plan && <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu nutricionista ainda não publicou seu plano.</p>}
       {next && (
         <section className="rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao">
