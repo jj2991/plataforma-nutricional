@@ -57,7 +57,7 @@ test("receita com rendimento vira item de refeição", async ({ page }) => {
 
 test("agenda impede dupla reserva e secretária não acessa dados clínicos", async ({ page }) => {
   await login(page, "secretaria@porcao.dev", "porcao123");
-  const t = new Date(Date.now() + 40 * 864e5); t.setUTCHours(13, 0, 0, 0);
+  const t = new Date(Date.now() + (50 + Math.floor(Math.random() * 3000)) * 864e5); t.setUTCHours(13, 0, 0, 0);
   const r1 = await page.request.post("/api/v1/appointments", { data: { kind: "bloqueio", startsAt: t.toISOString(), durationMin: 60 } });
   expect(r1.ok()).toBe(true);
   const r2 = await page.request.post("/api/v1/appointments", { data: { kind: "bloqueio", startsAt: new Date(t.getTime() + 30 * 60000).toISOString(), durationMin: 30 } });
