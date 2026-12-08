@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.local
+storage/
+dist
+*.tsbuildinfo
+test-results
+playwright-report
+.expo

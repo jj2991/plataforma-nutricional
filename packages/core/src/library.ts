@@ -1,0 +1,115 @@
+/** Biblioteca de refeições: modelos, versões imutáveis, comparação de versões parecidas. */
+import { computeItems } from "./engine";
+import { normalize, matchesQuery, uid } from "./text";
+import type { MealItem } from "./items";
+import type { MealCategory } from "./plan";
+import type { Totals } from "./nutrients";
+
+export interface MealTemplateVersion {
+  id: string;
+  templateId: string;
+  versionNumber: number;
+  items: MealItem[];
+  createdAt: string;
+}
+
+export interface MealTemplateSummary {
+  id: string;
+  name: string;
+  category: MealCategory;
+  tags: string[];
+  favorite: boolean;
+  archived: boolean;
+  groupName?: string | null; // agrupamento opcional de versões ("Almoço arroz/feijão/frango")
+  notes?: string | null;
+  preparation?: string | null;
+  currentVersion: MealTemplateVersion;
+}
+
+export interface LibraryFilter {
+  query?: string;
+  category?: MealCategory | "";
+  favoritesOnly?: boolean;
+  tags?: string[];
+  includeArchived?: boolean;
+}
+
+/** Busca por nome da refeição OU por alimento presente nela, sem acentos e com sinônimos. */
+export function filterLibrary<T extends MealTemplateSummary>(list: T[], f: LibraryFilter): T[] {
+  return list.filter((t) => {
+    if (!f.includeArchived && t.archived) return false;
+    if (f.category && t.category !== f.category) return false;
+    if (f.favoritesOnly && !t.favorite) return false;
+    if (f.tags?.length && !f.tags.every((tag) => t.tags.map(normalize).includes(normalize(tag)))) return false;
+    if (f.query?.trim()) {
+      const hay = [t.name, t.groupName ?? "", t.tags.join(" "), ...t.currentVersion.items.map((i) => i.food.name)].join(" | ");
+      if (!matchesQuery(hay, f.query)) return false;
+    }
+    return true;
+  });
+}
+
+export function templateTotals(t: { currentVersion: { items: MealItem[] } }): Totals {
+  return computeItems(t.currentVersion.items);
+}
+
+/** Itens principais (maior massa primeiro) para o cartão da biblioteca. */
+export function mainItems(items: MealItem[], n = 4): MealItem[] {
+  return [...items].sort((a, b) => b.quantity - a.quantity).slice(0, n);
+}
+
+export interface QuantityDiff {
+  foodName: string;
+  a: string | null; // quantidade em A
+  b: string | null; // quantidade em B
+  same: boolean;
+}
+
+function qty(i: MealItem) {
+  return `${i.quantity}${i.unit === "g" || i.unit === "ml" ? " " + i.unit : " " + (i.measure?.label ?? i.unit)}`;
+}
+
+/** Diferenças de quantidade entre duas refeições (mostra o que mudou e o que ficou igual). */
+export function diffItems(a: MealItem[], b: MealItem[]): QuantityDiff[] {
+  const key = (i: MealItem) => i.food.foodId;
+  const map = new Map<string, QuantityDiff>();
+  for (const i of a) map.set(key(i), { foodName: i.food.name, a: qty(i), b: null, same: false });
+  for (const i of b) {
+    const d = map.get(key(i));
+    if (d) {
+      d.b = qty(i);
+      d.same = d.a === d.b;
+    } else map.set(key(i), { foodName: i.food.name, a: null, b: qty(i), same: false });
+  }
+  return [...map.values()];
+}
+
+/** Nomes "parecidos": mesmo grupo, ou mesmo nome após remover o sufixo de opção (A, B, 1, 2, P/M/G). */
+export function similarityKey(t: Pick<MealTemplateSummary, "name" | "groupName">): string {
+  if (t.groupName) return "g:" + normalize(t.groupName);
+  return (
+    "n:" +
+    normalize(t.name)
+      .replace(/\b(opcao|opc|versao|v)\s*\w+$/, "")
+      .replace(/[\s-]*\(?\b([a-e]|[1-9]|p|m|g|gg)\)?$/, "")
+      .trim()
+  );
+}
+
+export function siblings<T extends MealTemplateSummary>(t: T, all: T[]): T[] {
+  const k = similarityKey(t);
+  return all.filter((o) => o.id !== t.id && !o.archived && similarityKey(o) === k);
+}
+
+/** Duplicar: copia itens com novos ids; quantidades ficam independentes. Multiplicador é opcional. */
+export function duplicateItems(items: MealItem[], multiplier = 1): MealItem[] {
+  return items.map((i) => ({
+    ...structuredClone(i),
+    id: uid("it_"),
+    quantity: roundQty(i.quantity * multiplier),
+  }));
+}
+
+function roundQty(q: number) {
+  return Math.round(q * 100) / 100;
+}

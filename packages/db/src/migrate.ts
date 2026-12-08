@@ -1,0 +1,11 @@
+import "./env";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const url = process.argv[2] ?? process.env.DATABASE_URL;
+const pool = new pg.Pool({ connectionString: url });
+await migrate(drizzle(pool), { migrationsFolder: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../migrations") });
+await pool.end();
+console.log("Migrações aplicadas em", url?.replace(/:[^:@/]+@/, ":***@"));

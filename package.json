@@ -1,0 +1,13 @@
+{
+  "name": "porcao",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "db:migrate": "pnpm --filter @porcao/db migrate",
+    "db:seed": "pnpm --filter @porcao/db seed",
+    "dev": "pnpm --filter @porcao/web dev",
+    "demo": "pnpm --filter @porcao/web demo"
+  }
+}
