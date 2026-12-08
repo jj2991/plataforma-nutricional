@@ -3,7 +3,8 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import * as ImagePicker from "expo-image-picker";
 import { describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api, fileUrl, uploadPhoto } from "./api";
-import { colors } from "./theme";
+import { LinearGradient } from "expo-linear-gradient";
+import { colors, shadow } from "./theme";
 
 export interface Today {
   patientId: string; name: string; waterMl: number;
@@ -18,7 +19,7 @@ export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undef
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export function Btn({ title, onPress, primary }: { title: string; onPress: () => void; primary?: boolean }) {
-  return <Pressable onPress={onPress} style={[s.btn, primary && s.btnPrimary]} accessibilityRole="button"><Text style={[s.btnText, primary && { color: "#fff" }]}>{title}</Text></Pressable>;
+  return <Pressable onPress={onPress} style={({ pressed }) => [s.btn, primary && s.btnPrimary, pressed && { transform: [{ scale: 0.97 }], opacity: 0.9 }]} accessibilityRole="button"><Text style={[s.btnText, primary && { color: "#fff" }]}>{title}</Text></Pressable>;
 }
 
 export function HojeScreen({ t, reload }: { t: Today; reload: () => void }) {
@@ -31,11 +32,11 @@ export function HojeScreen({ t, reload }: { t: Today; reload: () => void }) {
     <ScrollView contentContainerStyle={s.pad}>
       {!t.plan && <Text style={s.muted}>Seu nutricionista ainda não publicou seu plano.</Text>}
       {next && (
-        <View style={[s.card, { backgroundColor: colors.brandLight, borderColor: "#99f6e4" }]}>
-          <Text style={s.kicker}>PRÓXIMA REFEIÇÃO · {next.time}</Text>
-          <Text style={s.h2}>{next.label}</Text>
-          {referenceOption(next)?.items.map((i) => <Text key={i.id} style={s.row}>{i.food.name} — <Text style={s.b}>{describeQuantity(i)}</Text></Text>)}
-        </View>
+        <LinearGradient colors={[colors.green, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { borderColor: "transparent", shadowColor: colors.brand, shadowOpacity: 0.35 }]}>
+          <Text style={[s.kicker, { color: "rgba(255,255,255,0.8)" }]}>Próxima refeição · {next.time}</Text>
+          <Text style={[s.h2, { color: "#fff" }]}>{next.label}</Text>
+          {referenceOption(next)?.items.map((i) => <Text key={i.id} style={[s.row, { color: "#fff" }]}>{i.food.name} — <Text style={s.b}>{describeQuantity(i)}</Text></Text>)}
+        </LinearGradient>
       )}
       <View style={s.card}>
         <Text style={s.h3}>Água: {fmt(t.waterMl)} / {fmt(goal)} ml</Text>
@@ -155,27 +156,27 @@ export function ChatScreen({ t }: { t: Today }) {
 }
 
 export const s = StyleSheet.create({
-  pad: { padding: 16, gap: 12 },
-  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, gap: 4, backgroundColor: "#fff" },
-  kicker: { fontSize: 11, fontWeight: "700", color: colors.brand },
-  h2: { fontSize: 18, fontWeight: "700", color: colors.text, marginTop: 4 },
-  h3: { fontSize: 15, fontWeight: "700", color: colors.text },
-  row: { fontSize: 14 },
+  pad: { padding: 16, gap: 14, paddingBottom: 120 },
+  card: { borderWidth: 1, borderColor: colors.glassBorder, borderRadius: 22, padding: 16, gap: 6, backgroundColor: colors.glass, ...shadow },
+  kicker: { fontSize: 11, fontWeight: "700", letterSpacing: 0.8, textTransform: "uppercase", color: colors.brand },
+  h2: { fontSize: 22, fontWeight: "800", color: colors.text, marginTop: 4, letterSpacing: -0.3 },
+  h3: { fontSize: 16, fontWeight: "700", color: colors.text },
+  row: { fontSize: 15, color: colors.text },
   b: { fontWeight: "700" },
   muted: { color: colors.muted },
-  itemRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 2 },
-  alt: { borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border, marginTop: 6, paddingTop: 6 },
+  itemRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 3 },
+  alt: { borderTopWidth: StyleSheet.hairlineWidth, borderStyle: "dashed", borderColor: "rgba(27,28,56,0.2)", marginTop: 8, paddingTop: 8 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  btn: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#fff" },
-  btnPrimary: { backgroundColor: colors.brand, borderColor: colors.brand },
-  btnText: { fontWeight: "600", color: colors.text },
-  bar: { height: 8, backgroundColor: "#f1f5f9", borderRadius: 4, marginVertical: 6 },
-  barFill: { height: 8, backgroundColor: colors.water, borderRadius: 4 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, minHeight: 42 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  chipOn: { backgroundColor: colors.brandLight, borderColor: colors.brand },
-  photo: { width: "100%", height: 200, borderRadius: 8, marginVertical: 6 },
-  comment: { borderLeftWidth: 2, borderColor: colors.brand, paddingLeft: 8, marginTop: 4 },
-  bubble: { maxWidth: "80%", backgroundColor: "#f1f5f9", borderRadius: 12, padding: 10 },
+  btn: { borderWidth: 1, borderColor: "rgba(27,28,56,0.08)", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, backgroundColor: "rgba(255,255,255,0.85)", alignItems: "center", ...shadow, shadowOpacity: 0.06, shadowRadius: 8 },
+  btnPrimary: { backgroundColor: colors.brand, borderColor: colors.brand, shadowColor: colors.brand, shadowOpacity: 0.35 },
+  btnText: { fontWeight: "700", fontSize: 15, color: colors.text },
+  bar: { height: 8, backgroundColor: "rgba(27,28,56,0.07)", borderRadius: 999, marginVertical: 8 },
+  barFill: { height: 8, backgroundColor: colors.water, borderRadius: 999 },
+  input: { borderWidth: 1, borderColor: "rgba(27,28,56,0.08)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, minHeight: 46, fontSize: 16, backgroundColor: "rgba(255,255,255,0.9)", color: colors.text },
+  chip: { borderWidth: 1, borderColor: "rgba(27,28,56,0.08)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "rgba(255,255,255,0.7)" },
+  chipOn: { backgroundColor: colors.brandLight, borderColor: colors.green },
+  photo: { width: "100%", height: 200, borderRadius: 16, marginVertical: 6 },
+  comment: { borderLeftWidth: 3, borderColor: colors.green, paddingLeft: 10, marginTop: 6 },
+  bubble: { maxWidth: "80%", backgroundColor: "rgba(255,255,255,0.9)", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, ...shadow, shadowOpacity: 0.05 },
   mine: { alignSelf: "flex-end", backgroundColor: colors.brand },
 });
