@@ -273,7 +273,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     const plano = await (await page.request.post(`/api/v1/patients/${outro.id}/plans`, { data: { name: "Plano Carla" } })).json();
     const doc = { days: [{ id: "d1", name: "Dia", weekdays: [], slots: [{ id: "s1", label: "Almoço", category: "almoco", time: "12:00", referenceOptionId: "o1", options: [{ id: "o1", name: B.name, items: B.currentVersion.items, origin: null }] }] }], showNutrientsToPatient: false };
     const sv = await (await page.request.put(`/api/v1/plans/${plano.id}/draft`, { data: { draft: doc, revision: 0 } })).json();
-    const pubOutro = await (await page.request.post(`/api/v1/plans/${plano.id}/publish`, { data: { idempotencyKey: "outro", expectedRevision: sv.revision } })).json();
+    const pubOutro = await (await page.request.post(`/api/v1/plans/${plano.id}/publish`, { data: { idempotencyKey: `outro-${stamp}`, expectedRevision: sv.revision } })).json();
 
     const antes = await dayKcal(page);
     await slot(page, "Almoço").getByLabel(`Quantidade de Arroz, tipo 1, cozido em ${NOMES.B}`).fill("120");
