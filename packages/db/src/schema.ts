@@ -69,6 +69,7 @@ export const nutritionistSettings = pgTable("nutritionist_settings", {
   patientAppItems: jsonb("patient_app_items").$type<Record<string, boolean>>().notNull().default({}),
   documentFooter: text("document_footer"),
   retentionYears: integer("retention_years").notNull().default(20),
+  agenda: jsonb("agenda").$type<Partial<import("./services/settings").AgendaSettings>>(),
 });
 
 // ───────────── Pacientes e prontuário ─────────────

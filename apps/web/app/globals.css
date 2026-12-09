@@ -63,3 +63,18 @@ select.input { @apply appearance-none bg-[length:12px] bg-[right_0.8rem_center] 
 @media print {
   .no-print { display: none !important; }
 }
+
+/*
+ * CORES DA AGENDA — o nutricionista escolhe em Configurações › Agenda.
+ * O layout do painel grava as cores escolhidas nestas variáveis; aqui ficam só os padrões.
+ */
+:root { --ag-consulta: #0ea5e9; --ag-previsao: #8b5cf6; --ag-livre: #94a3b8; }
+@utility ag-block-consulta { background: var(--ag-consulta); color: #fff; border-color: color-mix(in srgb, var(--ag-consulta) 78%, black); }
+@utility ag-block-previsao { background: var(--ag-previsao); color: #fff; border-color: color-mix(in srgb, var(--ag-previsao) 78%, black); }
+@utility ag-block-livre { background: var(--ag-livre); color: #fff; border-color: color-mix(in srgb, var(--ag-livre) 78%, black); }
+@utility ag-chip-consulta { background: color-mix(in srgb, var(--ag-consulta) 16%, white); color: color-mix(in srgb, var(--ag-consulta) 55%, black); }
+@utility ag-chip-previsao { background: color-mix(in srgb, var(--ag-previsao) 16%, white); color: color-mix(in srgb, var(--ag-previsao) 55%, black); }
+@utility ag-chip-livre { background: color-mix(in srgb, var(--ag-livre) 22%, white); color: color-mix(in srgb, var(--ag-livre) 45%, black); }
+@utility ag-dot-consulta { background: var(--ag-consulta); }
+@utility ag-dot-previsao { background: var(--ag-previsao); }
+@utility ag-dot-livre { background: var(--ag-livre); }

@@ -2,7 +2,7 @@
  * API JSON única usada pelo painel web e pelo app Expo do paciente.
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
-import { auth, clinic, consultationsSvc, diary, photosSvc, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
+import { auth, clinic, consultationsSvc, settingsSvc, diary, photosSvc, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
 import { calculateEnergy, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
@@ -30,6 +30,8 @@ export const PUBLIC_ROUTES: Record<string, PublicHandler> = {
 
 export const ROUTES: Record<string, Handler> = {
   "GET /me": async ({ actor }) => actor,
+  "GET /settings/agenda": async ({ actor }) => settingsSvc.agendaSettings(actor),
+  "PUT /settings/agenda": async ({ actor, body }) => settingsSvc.saveAgendaSettings(actor, body ?? {}),
 
   // Pacientes
   "GET /patients": async ({ actor, query }) => patientsSvc.listPatients(actor, query.get("q") ?? "", query.get("archived") === "1"),

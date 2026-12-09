@@ -1,0 +1,1 @@
+ALTER TABLE "nutritionist_settings" ADD COLUMN "agenda" jsonb;

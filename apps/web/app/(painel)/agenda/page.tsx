@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api } from "@/lib/api-client";
-import { KIND, hm, statusLabel, titleOf, ymd, type Row } from "@/lib/agenda";
+import { AGENDA_DEFAULTS, KIND, hm, statusLabel, titleOf, ymd, type AgendaSettings, type Row } from "@/lib/agenda";
 import { AppointmentModal, draftFrom, newDraft, type Draft } from "@/components/agenda/AppointmentModal";
 
 type View = "dia" | "semana" | "mes";
@@ -16,6 +16,8 @@ export default function Agenda() {
   const [ref, setRef] = useState(() => new Date());
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [cfg, setCfg] = useState<AgendaSettings>(AGENDA_DEFAULTS);
+  useEffect(() => { api<AgendaSettings>("/settings/agenda").then(setCfg).catch(() => {}); }, []);
   useEffect(() => {
     if (window.innerWidth < 768) setView("dia");
     const q = new URLSearchParams(window.location.search).get("data");
@@ -25,16 +27,19 @@ export default function Agenda() {
   const to = useMemo(() => { if (view !== "mes") return add(from, view, 1); const x = new Date(from); x.setDate(x.getDate() + 42); return x; }, [from, view]);
   const load = () => api<Row[]>(`/appointments?from=${from.toISOString()}&to=${to.toISOString()}`).then(setRows);
   useEffect(() => { load(); }, [from, to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const days = useMemo(() => { const out: Date[] = []; for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; }, [from, to]);
+  const allDays = useMemo(() => { const out: Date[] = []; for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; }, [from, to]);
   const byDay = (d: Date) => rows.filter((r) => ymd(new Date(r.a.startsAt)) === ymd(d));
-  const timed = rows.filter((r) => !r.a.allDay);
-  const minH = Math.min(7, ...timed.map((r) => new Date(r.a.startsAt).getHours()));
-  const maxH = Math.max(21, ...timed.map((r) => { const e = new Date(r.a.endsAt); return e.getHours() + (e.getMinutes() ? 1 : 0); }));
+  // Semana: só os dias de atendimento (Configurações › Agenda), mais qualquer dia que tenha algo marcado.
+  const days = view === "semana" ? allDays.filter((d) => cfg.days.includes(d.getDay()) || byDay(d).length > 0) : allDays;
+  // Grade: horário de atendimento configurado; se algo foi marcado fora dele, a grade se estende até ali.
+  const timed = rows.filter((r) => !r.a.allDay && days.some((d) => ymd(d) === ymd(new Date(r.a.startsAt))));
+  const minH = Math.min(cfg.startHour, ...timed.map((r) => new Date(r.a.startsAt).getHours()));
+  const maxH = Math.max(cfg.endHour, ...timed.map((r) => { const e = new Date(r.a.endsAt); return ymd(e) !== ymd(new Date(r.a.startsAt)) ? 24 : e.getHours() + (e.getMinutes() ? 1 : 0); }));
   const hours = Array.from({ length: maxH - minH }, (_, i) => minH + i);
   const today = ymd(new Date());
   const title = view === "mes" ? ref.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
     : view === "dia" ? ref.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
-    : `${days[0].toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`;
+    : `${allDays[0].toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} – ${allDays[6].toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`;
   const open = (r: Row) => setDraft(draftFrom(r));
 
   return (

@@ -29,7 +29,7 @@ test("agenda: popup com os três tipos, cores e situação", async ({ page }) =>
   await modal.getByRole("button", { name: "Agendar" }).click();
   const livre = page.locator('[data-testid="bloco-agenda"][data-kind="livre"]', { hasText: "Kennede" });
   await expect(livre).toBeVisible();
-  await expect(livre).toHaveClass(/bg-slate-400/);
+  await expect(livre).toHaveClass(/ag-block-livre/);
 
   // Consulta às 14:00 com busca de paciente
   await page.getByRole("button", { name: `Agendar ${br} 14:00` }).click();
@@ -40,7 +40,7 @@ test("agenda: popup com os três tipos, cores e situação", async ({ page }) =>
   await modal.getByRole("button", { name: "Agendar" }).click();
   const consulta = page.locator('[data-testid="bloco-agenda"][data-kind="consulta"]', { hasText: "Lucas" });
   await expect(consulta).toBeVisible();
-  await expect(consulta).toHaveClass(/bg-sky-500/);
+  await expect(consulta).toHaveClass(/ag-block-consulta/);
 
   // Horário ocupado é recusado (e trocar de tipo e voltar não "trava" o tipo)
   await page.getByRole("button", { name: `Agendar em ${br}` }).click();
@@ -61,7 +61,7 @@ test("agenda: popup com os três tipos, cores e situação", async ({ page }) =>
   await modal.getByRole("button", { name: "Agendar" }).click();
   const prev = page.getByTestId("previsoes-do-dia").getByRole("button", { name: /Lucas Martins/ });
   await expect(prev).toBeVisible();
-  await expect(prev).toHaveClass(/bg-violet-500/);
+  await expect(prev).toHaveClass(/ag-block-previsao/);
 
   // Situação: confirmar a consulta
   await consulta.click();

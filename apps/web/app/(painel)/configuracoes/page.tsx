@@ -1,5 +1,6 @@
 import { requireActor } from "@/lib/server";
-import { foodsSvc } from "@porcao/db/services";
+import { foodsSvc, settingsSvc } from "@porcao/db/services";
+import { AgendaConfig } from "@/components/config/AgendaConfig";
 
 export const dynamic = "force-dynamic";
 const INTEGRATIONS = [
@@ -13,11 +14,13 @@ const INTEGRATIONS = [
 ] as const;
 
 export default async function Config() {
-  await requireActor(["nutritionist"]);
+  const actor = await requireActor(["nutritionist"]);
+  const agenda = await settingsSvc.agendaSettings(actor);
   const sources = await foodsSvc.listSources();
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
       <h1 className="large-title">Configurações</h1>
+      <AgendaConfig initial={agenda} />
       <section className="card p-4">
         <h2 className="mb-2 text-sm font-semibold">Integrações — situação real</h2>
         <table className="w-full text-sm"><tbody>{INTEGRATIONS.map(([k, l]) => {
