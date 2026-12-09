@@ -275,7 +275,7 @@ export function DietBuilder(p: Props) {
                   <button className="btn-ghost" onClick={() => useTemplate(t, "alternative")} data-action="alternativa">Oferecer alternativa</button>
                   <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
                 </> : <>
-                  <button className="btn-ghost bg-brand-700 text-white hover:bg-brand-800" onClick={() => useTemplate(t, "set")} disabled={!slot} data-action="adicionar">Adicionar{slot ? ` ao ${slot.label.toLowerCase()}` : ""}</button>
+                  <button className="btn-ghost bg-brand-700 text-white hover:bg-brand-800" onClick={() => useTemplate(t, "set")} disabled={!slot} data-action="adicionar">Adicionar{slot ? ` em ${slot.label}` : ""}</button>
                   <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
                 </>} />
             );
@@ -310,7 +310,7 @@ export function DietBuilder(p: Props) {
               <div key={r.id} className="card p-3" data-testid="biblioteca-receita" data-name={r.name}>
                 <div className="text-sm font-semibold">{r.favorite ? "★ " : ""}{r.name}</div>
                 <div className="num text-[11px] text-slate-600">1 {r.definition.portionLabel ?? "porção"} ({E.fmt(r.definition.portionGrams)} g): {v(kc, 0)} kcal · <span className="text-ptn">P {v(pt)}</span> · <span className="text-cho">C {v(ch)}</span> · <span className="text-lip">L {v(lp)}</span></div>
-                <button className="btn-ghost mt-2 bg-brand-700 text-white hover:bg-brand-800" disabled={!slot} onClick={() => useRecipe(r)}>Adicionar{slot ? ` ao ${slot.label.toLowerCase()}` : ""}</button>
+                <button className="btn-ghost mt-2 bg-brand-700 text-white hover:bg-brand-800" disabled={!slot} onClick={() => useRecipe(r)}>Adicionar{slot ? ` em ${slot.label}` : ""}</button>
               </div>
             );
           })}
