@@ -18,7 +18,7 @@ test("telas do painel abrem sem erros", async ({ page }) => {
     await page.goto(p);
     await expect(page.locator("body")).not.toContainText("Application error");
   }
-  await page.goto("/alimentos");
+  await page.goto("/alimentos?aba=alimentos");
   await expect(page.locator('[data-code="TACO"]')).toContainText("dados reais importados");
   await expect(page.locator('[data-code="FATSECRET"]')).toContainText("aguardando credencial");
   expect(errors).toEqual([]);
@@ -26,7 +26,7 @@ test("telas do painel abrem sem erros", async ({ page }) => {
 
 test("receita com rendimento vira item de refeição", async ({ page }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
-  await page.goto("/biblioteca");
+  await page.goto("/alimentos?aba=receitas");
   const n = `Panqueca ${Date.now().toString().slice(-5)}`;
   await page.getByRole("button", { name: "Nova receita" }).click();
   await page.getByLabel("Nome da receita").fill(n);
@@ -43,17 +43,19 @@ test("receita com rendimento vira item de refeição", async ({ page }) => {
   await picker.getByLabel("Qtd.").fill("50");
   await picker.getByRole("button", { name: "Adicionar" }).click();
   await page.getByRole("button", { name: "Salvar receita" }).click();
-  await expect(page.getByText(new RegExp(`${n} \\(rende 150 g`))).toBeVisible();
+  await expect(page.getByTestId("receita").filter({ hasText: n })).toContainText("rende 150 g");
   // usar na refeição: 1 porção (75 g) = metade da receita = (146 + 197) / 2 = 171,5 kcal
+  await page.getByRole("tab", { name: "Refeições" }).click();
   await page.getByRole("button", { name: "Nova refeição" }).click();
-  const form = page.getByTestId("template-form");
-  const p2 = form.getByTestId("food-picker");
-  await p2.getByLabel("Buscar alimento").fill(n);
-  await p2.getByRole("button", { name: new RegExp(`^${n}`) }).click();
-  await p2.getByLabel("Unidade").selectOption({ label: "porção (75 g)" });
-  await p2.getByLabel("Qtd.").fill("1");
-  await p2.getByRole("button", { name: "Adicionar" }).click();
-  await expect(form).toContainText("172 kcal");
+  const form = page.getByTestId("refeicao-popup");
+  await form.getByRole("button", { name: "Adicionar alimento" }).click();
+  const af = page.getByTestId("adicionar-alimento");
+  await af.getByLabel("Lista de alimentos").fill(n);
+  await af.getByRole("option", { name: new RegExp(`^${n}`) }).click();
+  await af.getByLabel("Detalhes do alimento").selectOption({ label: "porção (75 g)" });
+  await af.getByLabel("Quantidade").fill("1");
+  await af.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(form.getByTestId("total-refeicao")).toContainText("172 kcal");
 });
 
 test("agenda impede dupla reserva e secretária não acessa dados clínicos", async ({ page }) => {
@@ -71,7 +73,7 @@ test("agenda impede dupla reserva e secretária não acessa dados clínicos", as
     expect((await page.request.get(`/api/v1/patients/${pts[0].id}/anamnesis`)).status()).toBe(403);
     expect((await page.request.post(`/api/v1/patients/${pts[0].id}/reveal-cpf`)).status()).toBe(403);
   }
-  await page.goto("/biblioteca");
-  await expect(page).toHaveURL(/\/biblioteca/); // página existe, mas a API recusa
+  await page.goto("/alimentos");
+  await expect(page).toHaveURL(/\/alimentos/); // página existe, mas a API de refeições recusa
   expect((await page.request.get("/api/v1/patients/x/plans")).status()).toBeGreaterThanOrEqual(403);
 });

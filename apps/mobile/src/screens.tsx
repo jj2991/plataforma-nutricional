@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api, fileUrl, uploadPhoto } from "./api";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, shadow } from "./theme";
@@ -35,7 +35,7 @@ export function HojeScreen({ t, reload }: { t: Today; reload: () => void }) {
         <LinearGradient colors={[colors.green, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { borderColor: "transparent", shadowColor: colors.brand, shadowOpacity: 0.35 }]}>
           <Text style={[s.kicker, { color: "rgba(255,255,255,0.8)" }]}>Próxima refeição · {next.time}</Text>
           <Text style={[s.h2, { color: "#fff" }]}>{next.label}</Text>
-          {referenceOption(next)?.items.map((i) => <Text key={i.id} style={[s.row, { color: "#fff" }]}>{i.food.name} — <Text style={s.b}>{describeQuantity(i)}</Text></Text>)}
+          {referenceOption(next)?.items.map((i) => { const x = itemText(i); return <Text key={i.id} style={[s.row, { color: "#fff" }]}>{x.text}{x.quantity ? <> — <Text style={s.b}>{x.quantity}</Text></> : null}</Text>; })}
         </LinearGradient>
       )}
       <View style={s.card}>
@@ -64,9 +64,10 @@ export function PlanoScreen({ t }: { t: Today }) {
               {sl.options.map((o, idx) => (
                 <View key={o.id} style={idx ? s.alt : undefined}>
                   {sl.options.length > 1 && <Text style={s.kicker}>{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</Text>}
-                  {o.items.map((i) => <View key={i.id} style={s.itemRow}><Text style={{ flex: 1 }}>{i.food.name}{i.food.brand ? ` (${i.food.brand})` : ""}</Text><Text style={s.b}>{describeQuantity(i)}</Text></View>)}
+                  {o.items.map((i) => { const x = itemText(i); return <View key={i.id} style={s.itemRow}><Text style={{ flex: 1 }}>{x.text}</Text>{x.quantity ? <Text style={s.b}>{x.quantity}</Text> : null}</View>; })}
                 </View>
               ))}
+              {sl.notes ? <Text style={s.muted}>Observação: {sl.notes}</Text> : null}
             </View>
           ))}
         </View>

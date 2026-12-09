@@ -107,3 +107,20 @@ export function safeGrams(item: MealItem): number | null {
     return null;
   }
 }
+
+/** Nome curto do alimento para a descrição: "Batata, inglesa, cozida" → "Batata inglesa cozida". */
+export function shortFoodName(name: string): string {
+  return name.replace(/\s*,\s*/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Texto padrão da "Descrição para o paciente": "Batata inglesa cozida (50 g)". O nutricionista completa com "OU …". */
+export function defaultItemNote(item: Pick<MealItem, "food" | "quantity" | "unit" | "measure">): string {
+  return `${shortFoodName(item.food.name)}${item.food.brand ? ` ${item.food.brand}` : ""} (${describeQuantity(item as MealItem)})`;
+}
+
+/** O que o paciente lê para o item: a descrição escrita pelo nutricionista ou, sem ela, nome + quantidade. */
+export function itemText(item: MealItem): { text: string; quantity: string | null } {
+  const note = item.note?.trim();
+  if (note) return { text: note, quantity: null };
+  return { text: `${item.food.name}${item.food.brand ? ` (${item.food.brand})` : ""}`, quantity: describeQuantity(item) };
+}

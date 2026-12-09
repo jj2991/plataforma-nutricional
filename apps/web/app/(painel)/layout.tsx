@@ -5,7 +5,6 @@ import { settingsSvc } from "@porcao/db/services";
 const NAV: NavItem[] = [
   { href: "/", label: "Painel", short: "Início" },
   { href: "/pacientes", label: "Pacientes", short: "Pacientes" },
-  { href: "/biblioteca", label: "Biblioteca", short: "Biblioteca" },
   { href: "/agenda", label: "Agenda", short: "Agenda" },
   { href: "/alimentos", label: "Alimentos", short: "Alimentos" },
   { href: "/financeiro", label: "Financeiro", short: "Financeiro" },

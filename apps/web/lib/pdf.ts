@@ -5,7 +5,7 @@ import PDFDocument from "pdfkit";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { BRAND } from "./brand";
-import { computeSlot, describeQuantity, fmt, sortSlots, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, computeSlot, describeQuantity, fmt, sortSlots, type PlanDocument, type Totals } from "@porcao/core";
 
 export async function renderPlanPdf(v: { patientName: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals>; brand?: string; footer?: string }): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", margin: 42, info: { Title: `Plano alimentar — ${v.patientName}` } });
@@ -31,9 +31,10 @@ export async function renderPlanPdf(v: { patientName: string; versionNumber: num
       doc.fillColor(BRAND.colors.navy).fontSize(11).text(`${s.time}  ${s.label}`, { underline: false });
       s.options.forEach((o, idx) => {
         if (s.options.length > 1) doc.fillColor(brand).fontSize(9).text(idx === 0 ? `Opção 1: ${o.name}` : `ou Opção ${idx + 1} (substituição): ${o.name}`);
-        for (const i of o.items) doc.fillColor("#222").fontSize(10).text(`•  ${i.food.name}${i.food.brand ? ` (${i.food.brand})` : ""} — ${describeQuantity(i)}`, { indent: 10 });
+        for (const i of o.items) { const x = itemText(i); doc.fillColor("#222").fontSize(10).text(`•  ${x.text}${x.quantity ? ` — ${x.quantity}` : ""}`, { indent: 10 }); }
         if (o.notes) doc.fillColor("#555").fontSize(8).text(o.notes, { indent: 10 });
       });
+      if (s.notes) doc.fillColor("#555").fontSize(8).text(`Observação: ${s.notes}`, { indent: 10 });
       if (v.document.showNutrientsToPatient) doc.fillColor("#777").fontSize(7).text(`${fmt(computeSlot(s).energy_kcal.value)} kcal (opção 1)`, { indent: 10 });
       doc.moveDown(0.4);
     }

@@ -201,6 +201,16 @@ export function removeItem(doc: PlanDocument, dayId: string, slotId: string, opt
 }
 
 /** Refeição avulsa montada na consulta (sem modelo da biblioteca). */
+/** Troca todos os itens de uma opção (popup "Editar refeição" do plano). */
+export function setOptionItems(doc: PlanDocument, dayId: string, slotId: string, optionId: string, items: MealItem[], name?: string): PlanDocument {
+  return mapOption(doc, dayId, slotId, optionId, (o) => ({ ...o, name: name ?? o.name, modified: o.origin ? true : o.modified, items: clone(items) }));
+}
+
+/** Altera a descrição para o paciente de um item. */
+export function setItemNote(doc: PlanDocument, dayId: string, slotId: string, optionId: string, itemId: string, note: string | null): PlanDocument {
+  return mapOption(doc, dayId, slotId, optionId, (o) => ({ ...o, modified: true, items: o.items.map((i) => (i.id === itemId ? { ...i, note } : i)) }));
+}
+
 export function newAdHocOption(name: string, items: Omit<MealItem, "id">[] = []): MealOption {
   return { id: uid("op_"), name, items: items.map((i) => ({ ...clone(i), id: uid("it_") })), origin: null, modified: false };
 }

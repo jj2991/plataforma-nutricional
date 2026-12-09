@@ -61,25 +61,34 @@ async function logout(page: Page) {
   await page.context().clearCookies();
 }
 
-/** Busca na base, escolhe o alimento e informa quantidade (g por padrão ou medida caseira). */
+/** Popup "Adicionar alimento": busca na base, escolhe, informa medida e quantidade e salva. */
 async function addFood(scope: ReturnType<Page["locator"]>, query: string, exactName: string, qty: string, unitOption?: string) {
-  const picker = scope.getByTestId("food-picker").last();
-  await picker.getByLabel("Buscar alimento").fill(query);
-  await picker.getByRole("button", { name: new RegExp(`^${exactName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
-  await picker.getByLabel("Qtd.").fill(qty);
-  if (unitOption) await picker.getByLabel("Unidade").selectOption({ label: unitOption });
-  await picker.getByRole("button", { name: "Adicionar" }).click();
+  await scope.getByRole("button", { name: "Adicionar alimento" }).click();
+  const af = scope.page().getByTestId("adicionar-alimento");
+  await af.getByLabel("Lista de alimentos").fill(query);
+  await af.getByRole("option", { name: new RegExp(`^${exactName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
+  if (unitOption) await af.getByLabel("Detalhes do alimento").selectOption({ label: unitOption });
+  await af.getByLabel("Quantidade").fill(qty);
+  await af.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(af).toHaveCount(0);
   await expect(scope.getByTestId("item-row").filter({ hasText: exactName.split(",")[0] }).first()).toBeVisible();
-  await expect(picker.getByLabel("Buscar alimento")).toHaveValue("");
+}
+/** Muda a quantidade de um item pelo lápis da tabela. */
+async function editQty(scope: ReturnType<Page["locator"]>, foodName: string, qty: string) {
+  await scope.getByRole("button", { name: `Editar ${foodName}` }).click();
+  const af = scope.page().getByTestId("adicionar-alimento");
+  await af.getByLabel("Quantidade").fill(qty);
+  await af.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(af).toHaveCount(0);
 }
 
 async function newTemplate(page: Page, name: string, category: string, foods: [string, string, string, string?][]) {
   await page.getByRole("button", { name: "Nova refeição" }).click();
-  const form = page.getByTestId("template-form");
-  await form.getByLabel("Nome da refeição").fill(name);
-  await form.getByLabel("Tipo").selectOption({ label: category });
+  const form = page.getByTestId("refeicao-popup");
+  await form.getByLabel("Descrição da refeição").fill(name);
+  await form.getByLabel("Horário").selectOption({ label: category });
   for (const [q, n, qty, unit] of foods) await addFood(form, q, n, qty, unit);
-  await form.getByRole("button", { name: "Salvar na biblioteca" }).click();
+  await form.getByRole("button", { name: "Salvar refeição" }).click();
   await expect(card(page, name)).toBeVisible();
 }
 
@@ -159,15 +168,17 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   });
 
   await test.step("3. Biblioteca: café, almoço A, almoço B, lanche, jantar (TACO + produto por rótulo)", async () => {
-    await page.goto("/biblioteca");
+    await page.goto("/alimentos?aba=refeicoes");
     // Café com produto cadastrado pelo rótulo dentro da montagem da refeição
     await page.getByRole("button", { name: "Nova refeição" }).click();
-    const form = page.getByTestId("template-form");
-    await form.getByLabel("Nome da refeição").fill(NOMES.cafe);
-    await form.getByLabel("Tipo").selectOption({ label: "Café da manhã" });
+    const form = page.getByTestId("refeicao-popup");
+    await form.getByLabel("Descrição da refeição").fill(NOMES.cafe);
+    await form.getByLabel("Horário").selectOption({ label: "Café da manhã" });
     await addFood(form, "pao frances", "Pão, trigo, francês", "1", "unidade (50 g)");
-    await form.getByRole("button", { name: "Cadastrar pelo rótulo" }).click();
-    const lf = form.getByTestId("label-form");
+    await form.getByRole("button", { name: "Adicionar alimento" }).click();
+    const af = page.getByTestId("adicionar-alimento");
+    await af.getByRole("button", { name: /Adicionar alimento não encontrado/ }).click();
+    const lf = af.getByTestId("label-form");
     await lf.getByLabel("Produto").fill(`Whey Demo ${stamp}`);
     await lf.getByLabel("Marca").fill("Marca Fictícia");
     await lf.getByLabel("Porção do rótulo (g ou ml)").fill("30");
@@ -179,25 +190,22 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await lf.getByLabel("Ingredientes (separados por vírgula)").fill("proteína concentrada do soro do leite, cacau, lecitina de soja");
     await lf.getByLabel("Alérgicos: contém (separados por vírgula)").fill("leite, soja");
     await lf.getByRole("button", { name: "Salvar e usar" }).click();
-    const picker = form.getByTestId("food-picker");
-    await picker.getByLabel("Qtd.").fill("1");
-    await picker.getByRole("button", { name: "Adicionar" }).click();
+    await af.getByLabel("Quantidade").fill("1");
+    await af.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(form.getByTestId("item-row").filter({ hasText: "Whey Demo" })).toBeVisible();
-    await expect(picker.getByLabel("Buscar alimento")).toHaveValue("");
     await addFood(form, "banana prata", "Banana, prata, crua", "100");
-    await form.getByRole("button", { name: "Salvar na biblioteca" }).click();
+    await form.getByRole("button", { name: "Salvar refeição" }).click();
     await expect(card(page, NOMES.cafe)).toBeVisible();
     await expect(card(page, NOMES.cafe)).toContainText("368 kcal");
 
     await newTemplate(page, NOMES.A, "Almoço", [["arroz cozido tipo 1", "Arroz, tipo 1, cozido", "100"], ["feijao carioca cozido", "Feijão, carioca, cozido", "80"], ["frango peito grelhado", "Frango, peito, sem pele, grelhado", "120"]]);
     // Almoço B: duplicar A e mudar quantidades individualmente (feijão fica igual)
     await card(page, NOMES.A).getByRole("button", { name: "Duplicar" }).click();
-    const f2 = page.getByTestId("template-form");
-    await f2.getByLabel("Nome da refeição").fill(NOMES.B);
-    await f2.getByLabel("Quantidade de Arroz, tipo 1, cozido").fill("150");
-    await f2.getByLabel("Quantidade de Frango, peito, sem pele, grelhado").fill("180");
-    await f2.getByLabel("Nome da refeição").click();
-    await f2.getByRole("button", { name: "Salvar na biblioteca" }).click();
+    const f2 = page.getByTestId("refeicao-popup");
+    await f2.getByLabel("Descrição da refeição").fill(NOMES.B);
+    await editQty(f2, "Arroz, tipo 1, cozido", "150");
+    await editQty(f2, "Frango, peito, sem pele, grelhado", "180");
+    await f2.getByRole("button", { name: "Salvar refeição" }).click();
     await expect(card(page, NOMES.B)).toContainText("539 kcal");
     await expect(card(page, NOMES.A)).toContainText("380 kcal");
     // Diferenças visíveis entre versões parecidas
@@ -353,13 +361,12 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
 
   await test.step("10. Editar o almoço na biblioteca não altera a dieta publicada", async () => {
     const before = await (await page.request.get(`/api/v1/versions/${v1}`)).json();
-    await page.goto("/biblioteca");
+    await page.goto("/alimentos?aba=refeicoes");
     await page.getByPlaceholder("Buscar por refeição ou alimento").fill(stamp);
     await card(page, NOMES.B).getByRole("button", { name: "Editar" }).click();
-    const f = page.getByTestId("template-form");
-    await f.getByLabel("Quantidade de Frango, peito, sem pele, grelhado").fill("250");
-    await f.getByLabel("Nome da refeição").click();
-    await f.getByRole("button", { name: "Salvar na biblioteca" }).click();
+    const f = page.getByTestId("refeicao-popup");
+    await editQty(f, "Frango, peito, sem pele, grelhado", "250");
+    await f.getByRole("button", { name: "Salvar refeição" }).click();
     await expect(card(page, NOMES.B)).toContainText("v2");
     await expect(card(page, NOMES.B)).toContainText("250 g");
     const after = await (await page.request.get(`/api/v1/versions/${v1}`)).json();

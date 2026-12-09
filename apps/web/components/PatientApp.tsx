@@ -1,7 +1,7 @@
 "use client";
 /** Aplicativo do paciente (versão web). O app Expo em apps/mobile consome a mesma API. */
 import { useEffect, useMemo, useState } from "react";
-import { computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { NumberInput } from "./NumberInput";
 import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
@@ -57,7 +57,7 @@ function Hoje({ t, reload }: { t: Today; reload: () => void }) {
         <section className="rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição · {next.time}</div>
           <div className="text-xl font-bold">{next.label}</div>
-          <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => <li key={i.id}>{i.food.name} — <b>{describeQuantity(i)}</b></li>)}</ul>
+          <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
         </section>
       )}
       <section className="card p-4">
@@ -87,10 +87,11 @@ function Plano({ t }: { t: Today }) {
               {s.options.map((o, idx) => (
                 <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
                   {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}
-                  <ul className="text-sm">{o.items.map((i) => <li key={i.id} className="flex justify-between gap-2"><span>{i.food.name}{i.food.brand ? ` (${i.food.brand})` : ""}</span><b className="num shrink-0" data-testid="qtd">{describeQuantity(i)}</b></li>)}</ul>
+                  <ul className="text-sm">{o.items.map((i) => { const x = itemText(i); return <li key={i.id} className="flex justify-between gap-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0" data-testid="qtd">{x.quantity}</b>}</li>; })}</ul>
                   {o.notes && <p className="text-xs text-slate-500">{o.notes}</p>}
                 </div>
               ))}
+              {s.notes && <p className="mt-1 text-xs text-slate-600" data-testid="obs-refeicao"><b>Observação:</b> {s.notes}</p>}
             </div>
           ))}
         </section>

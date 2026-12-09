@@ -1,0 +1,54 @@
+"use client";
+/** Tabela de alimentos da refeição (como no Dietbox): descrição, PTN, CHO, LIP, kcal, quantidade; total no rodapé. */
+import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { computeItem, computeItems, describeQuantity, fmt, itemText, type MealItem } from "@porcao/core";
+import { AddFoodModal } from "./AddFoodModal";
+
+export function MealItemsTable({ items, onChange, level = 1 }: { items: MealItem[]; onChange: (items: MealItem[]) => void; level?: number }) {
+  const [edit, setEdit] = useState<MealItem | "novo" | null>(null);
+  const tot = computeItems(items);
+  return (
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-2xl border border-navy-900/[0.06] bg-white/70">
+        <table className="num w-full min-w-[640px] text-sm" data-testid="tabela-refeicao">
+          <thead><tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <th className="px-3 py-2">Alimento</th><th className="px-2 py-2 text-right text-rose-600">Proteínas</th><th className="px-2 py-2 text-right text-sky-600">Carboidratos</th><th className="px-2 py-2 text-right text-amber-600">Lipídeos</th><th className="px-2 py-2 text-right">Calorias</th><th className="px-2 py-2 text-right">Quantidade</th><th className="w-16" />
+          </tr></thead>
+          <tbody>
+            {items.map((i) => {
+              const r = computeItem(i);
+              const t = itemText(i);
+              return (
+                <tr key={i.id} className="border-t border-navy-900/[0.06] align-top" data-testid="item-row" data-food={i.food.name}>
+                  <td className="px-3 py-2">
+                    <div className="whitespace-pre-line font-medium text-navy-900">{t.text}</div>
+                    {i.note && <div className="text-[11px] text-slate-500">base do cálculo: {i.food.name} · {describeQuantity(i)}</div>}
+                  </td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.protein_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.carbohydrate_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.lipids_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.energy_kcal.value)} kcal</td>
+                  <td className="px-2 py-2 text-right">{r.grams !== null ? `${fmt(r.grams, 1)} g` : "—"}</td>
+                  <td className="whitespace-nowrap px-1 py-1.5 text-right">
+                    <button type="button" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100" aria-label={`Editar ${i.food.name}`} onClick={() => setEdit(i)}><Pencil size={14} /></button>
+                    <button type="button" className="rounded-full p-1.5 text-red-600 hover:bg-red-50" aria-label={`Remover ${i.food.name}`} onClick={() => onChange(items.filter((x) => x.id !== i.id))}><Trash2 size={14} /></button>
+                  </td>
+                </tr>
+              );
+            })}
+            {!items.length && <tr><td colSpan={7} className="px-3 py-4 text-center text-sm text-slate-400">Nenhum alimento ainda. Clique em “Adicionar alimento”.</td></tr>}
+          </tbody>
+          {items.length > 0 && <tfoot><tr className="border-t-2 border-navy-900/10 font-semibold" data-testid="total-refeicao">
+            <td className="px-3 py-2 text-xs uppercase text-slate-500">Total</td>
+            <td className="px-2 py-2 text-right">{fmt(tot.protein_g.value, 1)} g</td><td className="px-2 py-2 text-right">{fmt(tot.carbohydrate_g.value, 1)} g</td><td className="px-2 py-2 text-right">{fmt(tot.lipids_g.value, 1)} g</td>
+            <td className="px-2 py-2 text-right">{fmt(tot.energy_kcal.value)} kcal</td><td className="px-2 py-2 text-right">{fmt(items.reduce((s, i) => s + (computeItem(i).grams ?? 0), 0), 1)} g</td><td />
+          </tr></tfoot>}
+        </table>
+      </div>
+      <button type="button" className="btn" onClick={() => setEdit("novo")}><Plus size={15} />Adicionar alimento</button>
+      {edit && <AddFoodModal level={level} initial={edit === "novo" ? undefined : edit} onClose={() => setEdit(null)}
+        onSave={(it, keep) => { onChange(edit === "novo" ? [...items, it] : items.map((x) => (x.id === it.id ? it : x))); if (!keep) setEdit(null); }} />}
+    </div>
+  );
+}

@@ -5,7 +5,7 @@
  * Toda alteração passa pelas operações puras de @porcao/core (editor.ts) e o motor
  * recalcula o dia a partir dos itens. Desfazer = voltar ao documento anterior.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as E from "@porcao/core";
 import type { MealItem, MealOption, MealSlot, PlanDocument, ResolvedTargets, PatientRestrictions, MealCategory } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
@@ -13,6 +13,7 @@ import { numToInput, parseNum } from "@/lib/num";
 import { MealCard, type Template } from "./library";
 import { MacroLine, NutritionSummary } from "./Nutrition";
 import { FoodPicker } from "./FoodPicker";
+import { PlanMealModal, type PlanMealDraft } from "./meals/PlanMealModal";
 
 interface Props {
   patient: { id: string; fullName: string; age: number; sex: string };
@@ -59,6 +60,7 @@ export function DietBuilder(p: Props) {
   const [publishing, setPublishing] = useState<null | { issues: string[]; key: string }>(null);
   const [validFrom, setValidFrom] = useState(p.validFrom ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
   const [versions, setVersions] = useState(p.versions);
+  const [mealModal, setMealModal] = useState<null | { slotId?: string; draft: PlanMealDraft }>(null);
   const dirty = useRef(false);
   const loadedAt = useRef(Date.now());
   const firstRender = useRef(true);
@@ -178,6 +180,41 @@ export function DietBuilder(p: Props) {
     } catch (e) { flash((e as Error).message); }
   }
 
+  /** Popup "Adicionar refeição" / "Editar refeição" (horário, descrição, alimentos com opções, observação). */
+  function openNewMeal() {
+    const last = day?.slots.at(-1)?.time;
+    const next = last ? `${String(Math.min(23, Number(last.slice(0, 2)) + 3)).padStart(2, "0")}:00` : "07:00";
+    setMealModal({ draft: { time: next, category: "outro", label: "", notes: "", name: "", items: [], origin: null } });
+  }
+  function openEditMeal(s: MealSlot) {
+    const o = E.referenceOption(s);
+    setMealModal({ slotId: s.id, draft: { time: s.time, category: s.category, label: s.label, notes: s.notes ?? "", name: o?.name ?? s.label, items: o?.items ?? [], origin: o?.origin ?? null } });
+  }
+  function saveMeal(m: PlanMealDraft) {
+    if (!day || !mealModal) return;
+    const editId = mealModal.slotId;
+    let newSlot = "";
+    apply(editId ? `Editar ${m.label}` : `Adicionar ${m.label}`, (d) => {
+      let x = d; let sid = editId;
+      if (!sid) {
+        // Se o dia já tem esse horário vazio (ex.: "Almoço" padrão), preenche ele em vez de criar outro.
+        const empty = x.days.find((dd) => dd.id === day.id)?.slots.find((ss) => !ss.options.length && ss.category === m.category);
+        if (empty) sid = empty.id;
+        else { const r = E.addSlot(x, day.id, m.category, m.time, m.label); x = r.doc; sid = r.slotId; }
+        newSlot = sid;
+      }
+      x = E.updateSlot(x, day.id, sid, { label: m.label, time: m.time, category: m.category, notes: m.notes.trim() || null });
+      const s = x.days.find((dd) => dd.id === day.id)?.slots.find((ss) => ss.id === sid);
+      const ref = s ? E.referenceOption(s) : null;
+      if (ref) x = E.setOptionItems(x, day.id, sid, ref.id, m.items, m.name);
+      else if (m.items.length) x = E.replaceReference(x, day.id, sid, { ...E.newAdHocOption(m.name, m.items), origin: m.origin, modified: false });
+      return x;
+    });
+    setMealModal(null);
+    if (newSlot) setTimeout(() => setSlotId(newSlot), 0);
+    flash(editId ? `${m.label} atualizada` : `${m.label} adicionada às ${m.time}`);
+  }
+
   if (!day) return <div className="p-6">Plano sem cardápio. <button className="btn" onClick={() => apply("Novo cardápio", (d) => E.addDay(d, "Dia").doc)}>Criar cardápio</button></div>;
 
   const libraryPanel = (
@@ -185,7 +222,7 @@ export function DietBuilder(p: Props) {
       <div className="space-y-2 border-b border-navy-900/10 p-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">A. Biblioteca de refeições</h2>
-          <a className="btn-ghost" href="/biblioteca" target="_blank">Gerenciar</a>
+          <a className="btn-ghost" href="/alimentos?aba=refeicoes" target="_blank">Gerenciar</a>
         </div>
         <input className="input" placeholder="Buscar refeição ou alimento" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar na biblioteca" />
         <div className="flex flex-wrap gap-1">
@@ -244,9 +281,9 @@ export function DietBuilder(p: Props) {
         {day.slots.map((s) => (
           <SlotCard key={s.id} s={s} dayId={day.id} days={doc.days} selected={s.id === slotId} onSelect={() => setSlotId(s.id)} apply={apply}
             simulateId={simulate[s.id]} setSimulate={(oid) => setSimulate((m) => { const n = { ...m }; if (oid) n[s.id] = oid; else delete n[s.id]; return n; })}
-            restrictions={p.restrictions} onSaveToLibrary={(o) => saveOptionToLibrary(o, s)} />
+            restrictions={p.restrictions} onSaveToLibrary={(o) => saveOptionToLibrary(o, s)} onEdit={() => openEditMeal(s)} />
         ))}
-        <AddSlot onAdd={(c, t) => { let id = ""; apply("Novo horário", (d) => { const r = E.addSlot(d, day.id, c, t); id = r.slotId; return r.doc; }); setTimeout(() => id && setSlotId(id), 0); }} />
+        <button className="btn-primary w-full justify-center" onClick={openNewMeal} data-testid="adicionar-refeicao">+ Adicionar refeição</button>
       </div>
     </section>
   );
@@ -342,28 +379,17 @@ export function DietBuilder(p: Props) {
           </div>
         </div>
       )}
+      {mealModal && <PlanMealModal initial={mealModal.draft} editing={!!mealModal.slotId} templates={templates} onClose={() => setMealModal(null)} onSave={saveMeal}
+        onTemplateSaved={(t) => setTemplates((ts) => [...ts, t])} />}
       {toast && <div className="fixed bottom-16 left-1/2 z-30 -translate-x-1/2 rounded-md bg-slate-900 px-3 py-2 text-sm text-white shadow lg:bottom-6" role="status">{toast}</div>}
     </div>
   );
 }
 
-function AddSlot({ onAdd }: { onAdd: (c: MealCategory, time: string) => void }) {
-  const [c, setC] = useState<MealCategory>("lanche_manha");
-  const [t, setT] = useState("10:00");
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-slate-300 p-2 text-sm">
-      <span className="text-slate-500">Novo horário:</span>
-      <select className="input w-auto py-1" value={c} onChange={(e) => setC(e.target.value as MealCategory)}>{Object.entries(E.MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-      <input className="input w-24 py-1" type="time" value={t} onChange={(e) => setT(e.target.value)} />
-      <button className="btn" onClick={() => onAdd(c, t)}>Adicionar horário</button>
-    </div>
-  );
-}
-
-function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSimulate, restrictions, onSaveToLibrary }: {
+function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSimulate, restrictions, onSaveToLibrary, onEdit }: {
   s: MealSlot; dayId: string; days: PlanDocument["days"]; selected: boolean; onSelect: () => void;
   apply: (label: string, fn: (d: PlanDocument) => PlanDocument) => void;
-  simulateId?: string; setSimulate: (id: string | null) => void; restrictions: PatientRestrictions; onSaveToLibrary: (o: MealOption) => void;
+  simulateId?: string; setSimulate: (id: string | null) => void; restrictions: PatientRestrictions; onSaveToLibrary: (o: MealOption) => void; onEdit: () => void;
 }) {
   const ref = E.referenceOption(s);
   const [adding, setAdding] = useState<string | null>(null); // optionId recebendo alimento
@@ -376,6 +402,7 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
         <input className="input w-40 py-0.5 text-sm font-semibold" value={s.label} aria-label="Nome do horário" onChange={(e) => apply("Renomear horário", (d) => E.updateSlot(d, dayId, s.id, { label: e.target.value }))} />
         {selected && <span className="chip bg-brand-100 text-brand-800">selecionado</span>}
         <div className="ml-auto flex flex-wrap gap-0.5" onClick={(e) => e.stopPropagation()}>
+          <button className="btn-ghost bg-brand-50 text-brand-800" onClick={onEdit} data-action="editar-refeicao">Editar</button>
           <button className="btn-ghost" onClick={() => { const o = E.newAdHocOption(`${s.label} avulso`); apply(`Refeição avulsa em ${s.label}`, (d) => (ref ? E.offerAlternative(d, dayId, s.id, o) : E.replaceReference(d, dayId, s.id, o))); setAdding(o.id); }}>+ Avulsa</button>
           <button className="btn-ghost" onClick={() => apply(`Duplicar ${s.label}`, (d) => E.duplicateSlot(d, dayId, s.id).doc)}>Duplicar</button>
           {days.length > 1 && (
@@ -386,7 +413,8 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
           <button className="btn-ghost text-red-700" onClick={() => apply(`Excluir ${s.label}`, (d) => E.removeSlot(d, dayId, s.id))}>Excluir</button>
         </div>
       </div>
-      {!s.options.length && <div className="px-3 py-3 text-sm text-slate-400">Vazio — escolha uma refeição na biblioteca{selected ? "" : " (clique para selecionar)"}.</div>}
+      {!s.options.length && <div className="px-3 py-3 text-sm text-slate-400">Vazio — clique em Editar para montar, ou escolha uma refeição na biblioteca{selected ? "" : " (clique para selecionar)"}.</div>}
+      {s.notes && <div className="px-3 pt-1.5 text-xs text-slate-600"><b>Observação:</b> {s.notes}</div>}
       {s.options.map((o) => {
         const isRef = o.id === ref?.id;
         const simulated = simulateId === o.id && !isRef;
@@ -409,8 +437,10 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
                 {o.items.map((i) => {
                   const r = E.computeItem(i);
                   return (
-                    <tr key={i.id} className="group border-b border-slate-50 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-1 max-sm:py-1" data-testid="plan-item" data-food={i.food.name}>
-                      <td className="py-0.5 max-sm:w-full">{i.food.name}{i.food.brand ? ` — ${i.food.brand}` : ""}</td>
+                    <Fragment key={i.id}>
+                    {i.note && <tr className="max-sm:block" data-testid="plan-item-note"><td colSpan={5} className="whitespace-pre-line pt-1.5 text-sm font-medium text-navy-900 max-sm:block">{i.note}</td></tr>}
+                    <tr className="group border-b border-slate-50 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-1 max-sm:py-1" data-testid="plan-item" data-food={i.food.name}>
+                      <td className="py-0.5 max-sm:w-full">{i.note ? <span className="block max-w-[11rem] truncate text-[11px] text-slate-500" title={`Base do cálculo: ${i.food.name}`}>↳ {i.food.name}</span> : <>{i.food.name}{i.food.brand ? ` — ${i.food.brand}` : ""}</>}</td>
                       <td className="w-20 py-0.5" onClick={(e) => e.stopPropagation()}>
                         <input className="input num py-0.5 text-right text-xs" inputMode="decimal" key={`${i.id}-${i.quantity}`} defaultValue={numToInput(i.quantity)} aria-label={`Quantidade de ${i.food.name} em ${o.name}`}
                           onBlur={(e) => { const q = parseNum(e.target.value) ?? 0; if (q > 0 && q !== i.quantity) apply(`${i.food.name.split(",")[0]} ${i.quantity}→${q}`, (d) => E.setItemQuantity(d, dayId, s.id, o.id, i.id, q)); }}
@@ -423,6 +453,7 @@ function SlotCard({ s, dayId, days, selected, onSelect, apply, simulateId, setSi
                         <button className="btn-ghost px-1 text-red-700" title="Remover" aria-label={`Remover ${i.food.name}`} onClick={() => apply(`Remover ${i.food.name.split(",")[0]}`, (d) => E.removeItem(d, dayId, s.id, o.id, i.id))}>✕</button>
                       </td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
