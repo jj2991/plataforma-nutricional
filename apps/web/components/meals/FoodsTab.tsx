@@ -47,10 +47,10 @@ function Tables() {
         <h2 className="mb-2 text-sm font-semibold">Tabelas que já vêm no aplicativo</h2>
         <table className="w-full text-sm"><tbody>{sources.map((s) => (
           <tr key={s.code} className="border-t border-navy-900/[0.06]" data-testid="fonte" data-code={s.code}>
-            <td className="py-1.5 font-medium">{s.name}</td>
-            <td><span className={`chip ${s.status.startsWith("dados reais") ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
-            <td className="num whitespace-nowrap text-right">{s.importedCount} itens</td>
-            <td className="pl-3 text-xs text-slate-500">{s.license}</td>
+            <td className="py-1.5 pr-2 font-medium">{s.name}<div className="mt-0.5 text-[11px] font-normal text-slate-500 sm:hidden">{s.license}</div></td>
+            <td className="align-top py-1.5 sm:align-middle"><span className={`chip ${s.status.startsWith("dados reais") ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
+            <td className="num whitespace-nowrap pl-2 text-right align-top py-1.5 sm:align-middle">{s.importedCount} itens</td>
+            <td className="hidden pl-3 text-xs text-slate-500 sm:table-cell">{s.license}</td>
           </tr>
         ))}</tbody></table>
       </section>
@@ -61,13 +61,13 @@ function Tables() {
           <select className="input w-auto" value={nut} onChange={(e) => setNut(e.target.value)}><option value="">Filtrar por nutriente…</option>{(["protein_g", "carbohydrate_g", "lipids_g", "dietary_fiber_g", "calcium_mg", "iron_mg", "vitamin_c_mg"] as const).map((k) => <option key={k} value={k}>{NUTRIENTS[k].label} ≥</option>)}</select>
           {nut && <input className="input w-24" inputMode="decimal" placeholder="por 100 g" value={min} onChange={(e) => setMin(e.target.value)} />}
         </div>
-        <table className="num w-full text-sm">
+        <div className="-mx-1 overflow-x-auto px-1"><table className="num w-full min-w-[640px] text-sm">
           <thead><tr className="text-left text-xs text-slate-500"><th>Alimento</th><th>Tabela</th><th className="text-right">kcal</th><th className="text-right text-ptn">PTN</th><th className="text-right text-cho">CHO</th><th className="text-right text-lip">LIP</th><th className="text-right">Fibra</th><th></th></tr></thead>
           <tbody>{rows.map((f) => (
             <FoodLine key={f.id} f={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? null : f.id)}
               extra={<button className="btn-ghost" onClick={async () => setEq({ base: f, rows: await api(`/foods/${f.id}/equivalents`) })}>Equivalentes</button>} />
           ))}</tbody>
-        </table>
+        </table></div>
         <p className="text-[11px] text-slate-500">Valores por 100 g da parte comestível. Clique no alimento para ver vitaminas e minerais. “—” = valor não publicado; “Tr” = traço; 0 = zero.</p>
         {eq && <div className="rounded-2xl bg-white/50 p-2 text-sm"><b>Equivalentes em energia a {eq.base.name} (mesmo grupo, ±15% kcal):</b> {eq.rows.map((r) => r.name).join("; ") || "nenhum"}</div>}
       </section>

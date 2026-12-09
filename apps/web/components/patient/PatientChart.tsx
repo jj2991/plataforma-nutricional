@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, CalendarClock, CalendarHeart, CalendarPlus, Sm
 import { useEffect, useState } from "react";
 import { KIND, hm, statusLabel, ymd, type Appt } from "@/lib/agenda";
 import { AppointmentModal, draftFrom, newDraft, type Draft } from "../agenda/AppointmentModal";
-import { api } from "@/lib/api-client";
+import { api, prefetch } from "@/lib/api-client";
 import { useConfirm } from "../ConfirmDialog";
 import { Anamnese } from "./Anamnese";
 import { Avaliacao } from "./Avaliacao";
@@ -40,6 +40,12 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
   const [draft, setDraft] = useState<{ d: Draft; base?: string } | null>(null);
   const loadAppts = () => { if (role !== "patient") api<Appt[]>(`/patients/${patient.id}/appointments`).then(setAppts).catch(() => setAppts([])); };
   useEffect(loadAppts, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Adianta os dados das outras abas: trocar de aba fica instantâneo.
+  useEffect(() => {
+    if (role !== "nutritionist") return;
+    const b = `/patients/${patient.id}`;
+    prefetch([`${b}/consultations`, `${b}/anamnesis`, `${b}/assessments`, `${b}/targets`, `${b}/plans`, `${b}/versions`, `${b}/finance`]);
+  }, [patient.id, role]);
   const now = Date.now();
   const nextConsult = [...appts].reverse().find((a) => !a.allDay && new Date(a.endsAt).getTime() >= now && a.status !== "cancelada" && a.status !== "faltou");
   const forecast = [...appts].reverse().find((a) => a.kind === "previsao" && (a.status === "agendada" || a.status === "confirmada"));

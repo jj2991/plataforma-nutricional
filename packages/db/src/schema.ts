@@ -41,7 +41,7 @@ export const sessions = pgTable("sessions", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [index("sessions_user_idx").on(t.userId)]);
 
 /** Convites e recuperação de conta (token de uso único, guardado como hash). */
 export const accessTokens = pgTable("access_tokens", {
@@ -102,7 +102,7 @@ export const anamneses = pgTable("anamneses", {
   authorId: text("author_id").notNull(),
   createdAt: createdAt(),
   deletedAt: deletedAt(),
-});
+}, (t) => [index("anamneses_patient_idx").on(t.patientId)]);
 
 /** Consulta: o cartão da linha do tempo. Avaliação, anamnese, meta e dieta do mesmo dia entram nela. */
 export const consultations = pgTable("consultations", {
@@ -145,7 +145,7 @@ export const files = pgTable("files", {
   uploadedBy: text("uploaded_by").notNull(),
   sharedWithPatient: boolean("shared_with_patient").notNull().default(false),
   createdAt: createdAt(),
-});
+}, (t) => [index("files_patient_idx").on(t.patientId)]);
 
 // ───────────── Avaliação física ─────────────
 export const assessments = pgTable("assessments", {
@@ -164,7 +164,7 @@ export const assessments = pgTable("assessments", {
   notes: text("notes"),
   createdAt: createdAt(),
   deletedAt: deletedAt(),
-});
+}, (t) => [index("assessments_patient_idx").on(t.patientId, t.date)]);
 
 export const photos = pgTable("photos", {
   id: id(),
@@ -175,7 +175,7 @@ export const photos = pgTable("photos", {
   takenOn: date("taken_on").notNull(),
   consent: boolean("consent").notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [index("photos_patient_idx").on(t.patientId)]);
 
 // ───────────── Metas ─────────────
 export const targets = pgTable("targets", {
@@ -186,7 +186,7 @@ export const targets = pgTable("targets", {
   createdBy: text("created_by").notNull(),
   createdAt: createdAt(),
   deletedAt: deletedAt(),
-});
+}, (t) => [index("targets_patient_idx").on(t.patientId)]);
 
 // ───────────── Alimentos ─────────────
 export const foodSources = pgTable("food_sources", {
@@ -233,7 +233,7 @@ export const recipes = pgTable("recipes", {
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [index("recipes_owner_idx").on(t.ownerId)]);
 
 // ───────────── Biblioteca de refeições ─────────────
 export const mealTemplates = pgTable("meal_templates", {
@@ -272,7 +272,7 @@ export const dayTemplates = pgTable("day_templates", {
   document: jsonb("document").$type<PlanDocument>().notNull(),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
-});
+}, (t) => [index("day_templates_owner_idx").on(t.ownerId)]);
 
 // ───────────── Plano do paciente ─────────────
 export const dietPlans = pgTable("diet_plans", {
@@ -286,7 +286,7 @@ export const dietPlans = pgTable("diet_plans", {
   draftSavedAt: timestamp("draft_saved_at", { withTimezone: true }).notNull().defaultNow(),
   status: text("status", { enum: ["rascunho", "publicado", "arquivado"] }).notNull().default("rascunho"),
   createdAt: createdAt(),
-});
+}, (t) => [index("diet_plans_patient_idx").on(t.patientId)]);
 
 /** Versão publicada: imutável. O diário aponta para a versão vigente no dia. */
 export const planVersions = pgTable("plan_versions", {
@@ -303,7 +303,7 @@ export const planVersions = pgTable("plan_versions", {
   sourceDraftRevision: integer("source_draft_revision").notNull(),
   publishedBy: text("published_by").notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("pv_idem_uq").on(t.planId, t.idempotencyKey), uniqueIndex("pv_num_uq").on(t.planId, t.versionNumber)]);
+}, (t) => [uniqueIndex("pv_idem_uq").on(t.planId, t.idempotencyKey), uniqueIndex("pv_num_uq").on(t.planId, t.versionNumber), index("pv_patient_idx").on(t.patientId)]);
 
 // ───────────── Diário do paciente ─────────────
 export const diaryEntries = pgTable("diary_entries", {
@@ -417,7 +417,7 @@ export const charges = pgTable("charges", {
   sessionsIncluded: integer("sessions_included").notNull().default(1), // pacote
   dueDate: date("due_date"),
   createdAt: createdAt(),
-});
+}, (t) => [index("charges_patient_idx").on(t.patientId), index("charges_nutri_idx").on(t.nutritionistId)]);
 export const payments = pgTable("payments", {
   id: id(),
   chargeId: text("charge_id").references(() => charges.id),
@@ -426,7 +426,7 @@ export const payments = pgTable("payments", {
   method: text("method").notNull(),
   receivedOn: date("received_on").notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [index("payments_charge_idx").on(t.chargeId)]);
 export const expenses = pgTable("expenses", {
   id: id(),
   nutritionistId: text("nutritionist_id").notNull(),

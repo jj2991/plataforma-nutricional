@@ -25,7 +25,7 @@ export function Timeline({ title, newLabel, adding, setAdding, form, items, empt
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const isOpen = (k: string, i: number) => open[k] ?? (openFirst && i === 0);
   return (
-    <div className="mx-auto max-w-4xl space-y-4" data-testid={testId}>
+    <div className="space-y-4" data-testid={testId}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold">{title}</h2>
         {newLabel && setAdding && <button className={adding ? "btn" : "btn-primary"} onClick={() => setAdding(!adding)}>{adding ? <><X size={16} /> Fechar</> : <><Plus size={16} /> {newLabel}</>}</button>}

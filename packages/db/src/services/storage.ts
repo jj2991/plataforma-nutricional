@@ -12,7 +12,8 @@ const ALLOWED = ["image/jpeg", "image/png", "image/webp", "image/heic", "applica
 const MAX = 10 * 1024 * 1024;
 
 function root() {
-  return path.resolve(process.env.STORAGE_DIR ?? path.resolve(process.cwd(), "storage"));
+  const env = process.env.STORAGE_DIR;
+  return env ? path.resolve(/*turbopackIgnore: true*/ env) : path.join(process.cwd(), "storage");
 }
 
 /** Armazenamento privado em disco (trocar por S3 privado em produção: mesma interface). */

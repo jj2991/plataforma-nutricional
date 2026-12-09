@@ -126,17 +126,22 @@ export async function addExpense(actor: Actor, e: { description: string; amountC
 export async function financeReport(actor: Actor, from: string, to: string) {
   requireFinance(actor);
   const n = actor.nutritionistId;
-  const [done] = await db.select({ c: sql<number>`count(*)::int` }).from(appointments).where(and(eq(appointments.nutritionistId, n), eq(appointments.status, "realizada"), gte(appointments.startsAt, new Date(from)), lte(appointments.startsAt, new Date(to + "T23:59:59"))));
-  const [charged] = await db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(charges).where(and(eq(charges.nutritionistId, n), gte(charges.createdAt, new Date(from)), lte(charges.createdAt, new Date(to + "T23:59:59"))));
-  const [received] = await db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(payments).where(and(eq(payments.nutritionistId, n), gte(payments.receivedOn, from), lte(payments.receivedOn, to)));
-  const [spent] = await db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(expenses).where(and(eq(expenses.nutritionistId, n), gte(expenses.paidOn, from), lte(expenses.paidOn, to)));
-  const chargesList = await db.select().from(charges).where(eq(charges.nutritionistId, n)).orderBy(desc(charges.createdAt)).limit(50);
-  const pays = await db.select().from(payments).where(eq(payments.nutritionistId, n));
+  const [[done], [charged], [received], [spent]] = await Promise.all([
+    db.select({ c: sql<number>`count(*)::int` }).from(appointments).where(and(eq(appointments.nutritionistId, n), eq(appointments.status, "realizada"), gte(appointments.startsAt, new Date(from)), lte(appointments.startsAt, new Date(to + "T23:59:59")))),
+    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(charges).where(and(eq(charges.nutritionistId, n), gte(charges.createdAt, new Date(from)), lte(charges.createdAt, new Date(to + "T23:59:59")))),
+    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(payments).where(and(eq(payments.nutritionistId, n), gte(payments.receivedOn, from), lte(payments.receivedOn, to))),
+    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(expenses).where(and(eq(expenses.nutritionistId, n), gte(expenses.paidOn, from), lte(expenses.paidOn, to))),
+  ]);
+  const [chargesList, pays] = await Promise.all([
+    db.select({ c: charges, patientName: patients.fullName }).from(charges).leftJoin(patients, eq(patients.id, charges.patientId)).where(eq(charges.nutritionistId, n)).orderBy(desc(charges.createdAt)).limit(100),
+    db.select().from(payments).where(eq(payments.nutritionistId, n)),
+  ]);
   return {
     consultasRealizadas: done.c, valorCobradoCents: charged.s, valorRecebidoCents: received.s, despesasCents: spent.s,
-    cobrancas: chargesList.map((c) => {
-      const paid = pays.filter((p) => p.chargeId === c.id).reduce((s, p) => s + p.amountCents, 0);
-      return { ...c, paidCents: paid, balanceCents: c.amountCents - paid };
+    cobrancas: chargesList.map(({ c, patientName }) => {
+      const ps = pays.filter((p) => p.chargeId === c.id);
+      const paid = ps.reduce((s, p) => s + p.amountCents, 0);
+      return { ...c, patientName, payments: ps, paidCents: paid, balanceCents: c.amountCents - paid };
     }),
   };
 }

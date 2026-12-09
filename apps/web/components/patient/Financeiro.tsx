@@ -16,10 +16,10 @@ export const PAYMENT_METHODS: [string, string][] = [["pix", "Pix"], ["dinheiro",
 const methodLabel = (m: string) => PAYMENT_METHODS.find(([k]) => k === m)?.[1] ?? m;
 
 interface Payment { id: string; amountCents: number; method: string; receivedOn: string }
-interface Charge { id: string; description: string; amountCents: number; sessionsIncluded: number; dueDate: string | null; createdAt: string; payments: Payment[]; paidCents: number; balanceCents: number }
+export interface Charge { id: string; description: string; amountCents: number; sessionsIncluded: number; dueDate: string | null; createdAt: string; payments: Payment[]; paidCents: number; balanceCents: number }
 interface Report { cobradoCents: number; recebidoCents: number; emAbertoCents: number; cobrancas: Charge[] }
 
-function PaymentForm({ charge, onSaved, onCancel }: { charge: Charge; onSaved: () => void; onCancel: () => void }) {
+export function PaymentForm({ charge, onSaved, onCancel }: { charge: Charge; onSaved: () => void; onCancel: () => void }) {
   const [amount, setAmount] = useState<number | null>(Math.max(0, charge.balanceCents) / 100 || null);
   const [method, setMethod] = useState("pix");
   const [date, setDate] = useState(hoje());

@@ -13,9 +13,9 @@ export default function NovoPaciente() {
   const fullMobile = v.ddi === "55" ? v.mobile : `+${v.ddi} ${v.mobile}`;
   const mobileOk = v.ddi === "55" ? !!normalizeMobile(v.mobile) : !!normalizeIntlMobile(fullMobile);
   const hints: Record<string, string> = {
-    birthDate: v.birthDate.length === 10 ? (bd ? `${ageOn(bd)} anos` : "Data inválida") : "dd/mm/aaaa",
-    mobile: v.mobile ? (mobileOk ? "✓ Celular válido" : v.ddi === "55" ? "Informe DDD + 9 dígitos" : "Número incompleto") : v.ddi === "55" ? "Ex.: (11) 98765-4321" : "Número sem o código do país",
-    cpf: v.cpf ? (v.cpf.length === 14 ? (isValidCpf(v.cpf) ? "✓ CPF válido" : "CPF inválido") : "000.000.000-00") : "000.000.000-00",
+    birthDate: v.birthDate.length === 10 ? (bd ? `${ageOn(bd)} anos` : "Data inválida") : "",
+    mobile: v.mobile ? (mobileOk ? "✓ Celular válido" : v.ddi === "55" ? "Informe DDD + 9 dígitos" : "Número incompleto") : v.ddi === "55" ? "" : "Número sem o código do país",
+    cpf: v.cpf ? (v.cpf.length === 14 ? (isValidCpf(v.cpf) ? "✓ CPF válido" : "CPF inválido") : "") : "",
   };
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setErrors({});
@@ -26,7 +26,7 @@ export default function NovoPaciente() {
       if (e instanceof ApiError) { setErr(e.message); setErrors((e.issues as Record<string, string[]>) ?? {}); }
     }
   }
-  const hint = (k: string) => <div className={`mt-0.5 text-xs ${errors[k] ? "text-red-700" : "text-slate-500"}`}>{errors[k]?.[0] ?? hints[k] ?? ""}</div>;
+  const hint = (k: string) => (errors[k]?.[0] ?? hints[k]) ? <div className={`mt-0.5 text-xs ${errors[k] ? "text-red-700" : "text-slate-500"}`}>{errors[k]?.[0] ?? hints[k]}</div> : null;
   return (
     <form onSubmit={submit} className="mx-auto max-w-xl space-y-3 p-4 lg:p-6">
       <h1 className="large-title">Novo paciente</h1>
@@ -38,10 +38,10 @@ export default function NovoPaciente() {
         <div>
           <label className="label" htmlFor="p-mobile">4. Celular</label>
           <div className="flex gap-2">
-            <select aria-label="País (DDI)" className="input w-auto shrink-0 pr-8" value={v.ddi} onChange={(e) => setV({ ...v, ddi: e.target.value, mobile: maskPhone(v.mobile, e.target.value) })}>
+            <select aria-label="País (DDI)" className="input w-[8.5rem] shrink-0 pr-7 sm:w-44" value={v.ddi} onChange={(e) => setV({ ...v, ddi: e.target.value, mobile: maskPhone(v.mobile, e.target.value) })}>
               {COUNTRIES.map((c) => <option key={c.ddi + c.name} value={c.ddi}>{c.flag} +{c.ddi} {c.name}</option>)}
             </select>
-            <input id="p-mobile" className="input text-base" inputMode="tel" required autoComplete="off" value={v.mobile} placeholder={v.ddi === "55" ? "(11) 98765-4321" : ""} onChange={(e) => setV({ ...v, mobile: maskPhone(e.target.value, v.ddi) })} />
+            <input id="p-mobile" className="input min-w-0 flex-1 text-base" inputMode="tel" required autoComplete="off" value={v.mobile} placeholder={v.ddi === "55" ? "(11) 98765-4321" : ""} onChange={(e) => setV({ ...v, mobile: maskPhone(e.target.value, v.ddi) })} />
           </div>
           {hint("mobile")}
         </div>

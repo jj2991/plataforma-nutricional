@@ -1,7 +1,7 @@
 "use client";
 /** Alimentos › Refeições: refeições prontas (com opções escritas por item). Criar e editar em popup. */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { duplicateItems, filterLibrary, MEAL_CATEGORIES, type MealCategory } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { MealCard, type Template } from "@/components/library";
@@ -34,11 +34,11 @@ export function MealsTab() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((t) => (
           <MealCard key={t.id} t={t} all={list} onPreview={() => setEditing({ id: t.id, draft: toDraft(t) })} actions={<>
-            <button className="btn-ghost" onClick={() => setEditing({ id: t.id, draft: toDraft(t) })}>Editar</button>
-            <button className="btn-ghost" onClick={() => setEditing({ draft: toDraft(t, true) })}>Duplicar</button>
-            <button className="btn-ghost" onClick={async () => { await api(`/library/${t.id}`, { method: "PATCH", body: { favorite: !t.favorite } }); load(); }}>{t.favorite ? "Desfavoritar" : "Favoritar"}</button>
-            <button className="btn-ghost" onClick={async () => { await api(`/library/${t.id}`, { method: "PATCH", body: { archived: !t.archived } }); load(); }}>{t.archived ? "Reativar" : "Arquivar"}</button>
-            <button className="btn-ghost text-red-600" onClick={() => confirm({ title: `Excluir “${t.name}”?`, danger: true, confirmLabel: "Excluir", message: "A refeição sai da sua biblioteca. Dietas que já usam essa refeição guardam uma cópia e não mudam.", onConfirm: async () => { await api(`/library/${t.id}`, { method: "DELETE" }); load(); } })}>Excluir</button>
+            <button className="btn-ghost px-2!" onClick={() => setEditing({ id: t.id, draft: toDraft(t) })}>Editar</button>
+            <button className="btn-ghost px-2!" onClick={() => setEditing({ draft: toDraft(t, true) })}>Duplicar</button>
+            <button className="btn-ghost px-2!" onClick={async () => { await api(`/library/${t.id}`, { method: "PATCH", body: { favorite: !t.favorite } }); load(); }}>{t.favorite ? "Desfavoritar" : "Favoritar"}</button>
+            <button className="btn-ghost px-2!" onClick={async () => { await api(`/library/${t.id}`, { method: "PATCH", body: { archived: !t.archived } }); load(); }}>{t.archived ? "Reativar" : "Arquivar"}</button>
+            <button className="btn-ghost ml-auto px-2! text-red-600" aria-label="Excluir" title="Excluir" onClick={() => confirm({ title: `Excluir “${t.name}”?`, danger: true, confirmLabel: "Excluir", message: "A refeição sai da sua biblioteca. Dietas que já usam essa refeição guardam uma cópia e não mudam.", onConfirm: async () => { await api(`/library/${t.id}`, { method: "DELETE" }); load(); } })}><Trash2 size={15} /></button>
           </>} />
         ))}
         {!shown.length && <p className="text-sm text-slate-500">Nenhuma refeição encontrada.</p>}
