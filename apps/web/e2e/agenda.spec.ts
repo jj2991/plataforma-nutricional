@@ -118,3 +118,37 @@ test("painel inicial: clicar na agenda de hoje abre o popup; link para a agenda"
   await page.getByTestId("confirmar").getByRole("button", { name: "Remover" }).click();
   await expect(hoje.getByText("Teste do painel")).toHaveCount(0);
 });
+
+test("agenda: apenas horários agendados esconde horas e dias vazios", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const d = new Date(Date.now() + (3000 + Math.floor(Math.random() * 3000)) * 864e5); d.setDate(d.getDate() + ((3 - d.getDay() + 7) % 7));
+  const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const ids: string[] = await page.evaluate(async (day) => {
+    const mk = async (t: string, notes: string) => (await (await fetch("/api/v1/appointments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "livre", notes, startsAt: new Date(`${day}T${t}:00`).toISOString(), durationMin: 60, modality: "presencial", status: "agendada" }) })).json()).id;
+    return [await mk("10:00", "Teste compacto A"), await mk("15:00", "Teste compacto B")];
+  }, iso);
+  try {
+    await page.goto(`/agenda?data=${iso}`);
+    await page.evaluate(() => localStorage.removeItem("agenda.apenasAgendados"));
+    await page.reload();
+    const grade = page.getByTestId("grade-agenda");
+    await expect(grade.getByText("12:00", { exact: true })).toBeVisible();
+    const sw = page.getByTestId("barra-agenda").getByRole("switch", { name: "Apenas horários agendados" });
+    await sw.click();
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await expect(grade.getByText("10:00", { exact: true })).toBeVisible();
+    await expect(grade.getByText("15:00", { exact: true })).toBeVisible();
+    await expect(grade.getByText("12:00", { exact: true })).toHaveCount(0);
+    await expect(grade.getByTestId("previsoes-do-dia")).toHaveCount(1); // só a quarta com agendamentos
+    const b = page.locator('[data-testid="bloco-agenda"]', { hasText: "Teste compacto B" });
+    await expect(b).toBeVisible();
+    // Preferência lembrada ao recarregar
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Apenas horários agendados" })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("switch", { name: "Apenas horários agendados" }).click();
+    await expect(grade.getByText("12:00", { exact: true })).toBeVisible();
+  } finally {
+    await page.evaluate(async (list) => { for (const id of list) await fetch(`/api/v1/appointments/${id}`, { method: "DELETE" }); }, ids);
+  }
+});

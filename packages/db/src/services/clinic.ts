@@ -162,8 +162,9 @@ export async function dashboard(actor: Actor) {
   requireStaff(actor);
   // "Hoje" no fuso do consultório (o servidor roda em UTC)
   const start = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())}T00:00:00-03:00`);
-  const end = new Date(start.getTime() + 864e5);
-  const today = (await listAppointments(actor, start, end)).filter((r) => !r.a.allDay);
+  // Todas as marcações com horário (Consulta e Livre) de hoje até 14 dias à frente
+  const end = new Date(start.getTime() + 15 * 864e5);
+  const today = (await listAppointments(actor, start, end)).filter((r) => !r.a.allDay).slice(0, 40);
   // Previsões de retorno da semana (de 7 dias atrás a 7 dias à frente) ainda sem consulta marcada
   const forecasts = await db.select({ a: appointments, patientName: patients.fullName, mobile: patients.mobile }).from(appointments)
     .leftJoin(patients, eq(patients.id, appointments.patientId))
