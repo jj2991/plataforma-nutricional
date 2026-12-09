@@ -63,6 +63,15 @@ export default function Agenda() {
           <button className="btn px-2.5" aria-label="Próximo" onClick={() => setRef(add(ref, view, 1))}><ChevronRight size={16} /></button>
         </div>
         <div className="mr-auto text-[15px] font-semibold" data-testid="periodo">{title.charAt(0).toUpperCase() + title.slice(1)}</div>
+        {view !== "mes" && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-full bg-white/70 py-1 pl-3 pr-1 text-[13px] font-semibold text-navy-900 shadow-sm" data-testid="barra-agenda">
+            Apenas horários agendados
+            <button role="switch" aria-checked={onlyBooked} aria-label="Apenas horários agendados" onClick={() => toggleOnly(!onlyBooked)}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition ${onlyBooked ? "bg-brand-500" : "bg-slate-300"}`}>
+              <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${onlyBooked ? "left-[22px]" : "left-0.5"}`} />
+            </button>
+          </label>
+        )}
         <div className="segmented flex">{(["dia", "semana", "mes"] as View[]).map((v) => <button key={v} className={view === v ? "tab-active" : "tab"} onClick={() => setView(v)}>{v === "mes" ? "Mês" : v === "dia" ? "Dia" : "Semana"}</button>)}</div>
       </div>
       <div className="flex flex-wrap gap-3 text-xs text-slate-600">{(["consulta", "previsao", "livre"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-full ${KIND[k].dot}`} />{KIND[k].label}</span>)}</div>
@@ -133,15 +142,6 @@ export default function Agenda() {
               ))}
             </div>
           </div>
-        </div>
-      )}
-      {view !== "mes" && (
-        <div className="glass sticky bottom-24 z-10 flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 lg:bottom-4" data-testid="barra-agenda">
-          <span className="text-[13px] font-semibold text-navy-900">Apenas horários agendados</span>
-          <button role="switch" aria-checked={onlyBooked} aria-label="Apenas horários agendados" onClick={() => toggleOnly(!onlyBooked)}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition ${onlyBooked ? "bg-brand-500" : "bg-slate-300"}`}>
-            <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${onlyBooked ? "left-[22px]" : "left-0.5"}`} />
-          </button>
         </div>
       )}
       <p className="text-xs text-slate-500">Para agendar, clique na data ou num horário vazio: abre a janela com Consulta, Previsão de retorno e Livre. Clique num agendamento para editar, mudar a situação ou apagar. Lembretes por e-mail/WhatsApp e Google Agenda dependem de credenciais (Configurações › Integrações).</p>
