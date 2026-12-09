@@ -360,7 +360,10 @@ export const appointments = pgTable("appointments", {
   nutritionistId: text("nutritionist_id").notNull(),
   patientId: text("patient_id").references(() => patients.id),
   serviceId: text("service_id").references(() => services.id),
-  kind: text("kind", { enum: ["consulta", "retorno", "bloqueio"] }).notNull(),
+  /** consulta (paciente cadastrado, com horário) · previsao (previsão de retorno, só a data) · livre (texto livre, ex.: paciente novo) · retorno/bloqueio (antigos) */
+  kind: text("kind", { enum: ["consulta", "previsao", "livre", "retorno", "bloqueio"] }).notNull(),
+  /** Itens sem horário (previsão de retorno) aparecem no topo do dia. */
+  allDay: boolean("all_day").notNull().default(false),
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   status: text("status", { enum: ["agendada", "confirmada", "realizada", "cancelada", "faltou"] }).notNull().default("agendada"),

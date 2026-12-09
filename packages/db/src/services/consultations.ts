@@ -162,7 +162,7 @@ export async function deleteConsultation(actor: Actor, id: string) {
  * avaliação, meta ou dieta. A anotação principal do dia vira o resumo da consulta. Idempotente:
  * só mexe em pacientes que nunca tiveram consulta cadastrada.
  */
-const BACKFILL_BEFORE = new Date("2026-12-10T00:00:00-03:00"); // pacientes cadastrados antes das consultas existirem
+const BACKFILL_BEFORE = new Date("2026-12-09T00:00:00-03:00"); // pacientes cadastrados antes das consultas existirem
 export async function backfillConsultations(onlyPatientId?: string) {
   const all = (await db.select({ id: patients.id, nutritionistId: patients.nutritionistId, createdAt: patients.createdAt }).from(patients).where(isNull(patients.deletedAt)))
     .filter((p) => (onlyPatientId ? p.id === onlyPatientId : p.createdAt < BACKFILL_BEFORE));

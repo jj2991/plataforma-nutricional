@@ -59,10 +59,13 @@ test("receita com rendimento vira item de refeição", async ({ page }) => {
 test("agenda impede dupla reserva e secretária não acessa dados clínicos", async ({ page }) => {
   await login(page, "secretaria@porcao.dev", "porcao123");
   const t = new Date(Date.now() + (50 + Math.floor(Math.random() * 3000)) * 864e5); t.setUTCHours(13, 0, 0, 0);
-  const r1 = await page.request.post("/api/v1/appointments", { data: { kind: "bloqueio", startsAt: t.toISOString(), durationMin: 60 } });
+  const r1 = await page.request.post("/api/v1/appointments", { data: { kind: "livre", notes: "Teste de dupla reserva", startsAt: t.toISOString(), durationMin: 60 } });
   expect(r1.ok()).toBe(true);
-  const r2 = await page.request.post("/api/v1/appointments", { data: { kind: "bloqueio", startsAt: new Date(t.getTime() + 30 * 60000).toISOString(), durationMin: 30 } });
+  const r2 = await page.request.post("/api/v1/appointments", { data: { kind: "livre", notes: "Outro", startsAt: new Date(t.getTime() + 30 * 60000).toISOString(), durationMin: 30 } });
   expect(r2.status()).toBe(409);
+  // Previsão de retorno não ocupa horário; livre sem texto é recusado
+  expect((await page.request.post("/api/v1/appointments", { data: { kind: "livre", startsAt: new Date(t.getTime() + 3 * 3600000).toISOString(), durationMin: 30 } })).status()).toBe(422);
+  expect((await page.request.delete(`/api/v1/appointments/${(await r1.json()).id}`)).ok()).toBe(true);
   const pts = await (await page.request.get("/api/v1/patients")).json();
   if (pts[0]) {
     expect((await page.request.get(`/api/v1/patients/${pts[0].id}/anamnesis`)).status()).toBe(403);

@@ -27,6 +27,7 @@ export async function seedDemoPatient(n: Actor) {
     await db.update(records).set({ occurredAt: new Date("2026-06-08T14:00:00-03:00") }).where(and(eq(records.patientId, exists.id), eq(records.kind, "anamnese")));
     await seedDemoPhotos(n, exists.id);
     await fixDemoAnamnesis(n, exists.id);
+    await seedDemoForecast(n, exists.id);
     return console.log("Paciente de demonstração já existe.");
   }
 
@@ -114,6 +115,7 @@ export async function seedDemoPatient(n: Actor) {
   await diary.sendMessage(patientActor, p.id, "Show, Roni! Já vi as opções do pré-treino. Obrigado!");
   await seedDemoPhotos(n, p.id);
   await fixDemoAnamnesis(n, p.id);
+  await seedDemoForecast(n, p.id);
   await backfillConsultations(p.id);
   console.log("Paciente de demonstração criado: paciente@porcao.dev / porcao123");
   void users; void foods;
@@ -216,4 +218,12 @@ async function fixDemoAnamnesis(n: Actor, patientId: string) {
     supplements: "Creatina 5 g/dia; whey protein no pós-treino",
     freeNotes: "Dorme ~7 h por noite. Parou de beliscar à noite. Fim de semana ainda mais livre.",
   }, "Treina 6x/semana; whey no pós-treino; sono melhorou", "2026-12-07");
+}
+
+/** Previsão de retorno do paciente fictício: 3 meses depois do Retorno 2. Idempotente. */
+async function seedDemoForecast(n: Actor, patientId: string) {
+  const has = await db.query.appointments.findFirst({ where: and(eq(appointments.patientId, patientId), eq(appointments.kind, "previsao")) });
+  if (has) return;
+  const at = new Date("2027-03-08T12:00:00-03:00");
+  await db.insert(appointments).values({ nutritionistId: n.nutritionistId, patientId, kind: "previsao", allDay: true, startsAt: at, endsAt: at, status: "agendada", modality: "presencial", notes: "Mandar mensagem na semana" });
 }

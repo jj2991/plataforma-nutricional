@@ -1,63 +1,125 @@
 "use client";
+/** Agenda: semana em grade de horários. Previsões de retorno (lilás) no topo do dia, consultas (azul) e livres (cinza) no horário. */
 import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { KIND, hm, statusLabel, titleOf, ymd, type Row } from "@/lib/agenda";
+import { AppointmentModal, draftFrom, newDraft, type Draft } from "@/components/agenda/AppointmentModal";
 
 type View = "dia" | "semana" | "mes";
-interface Row { a: { id: string; patientId: string | null; kind: string; startsAt: string; endsAt: string; status: string; modality: string; videoRoom: string | null }; patientName: string | null }
-const startOf = (d: Date, v: View) => { const x = new Date(d); x.setHours(0, 0, 0, 0); if (v === "semana") x.setDate(x.getDate() - x.getDay()); if (v === "mes") x.setDate(1); return x; };
-const add = (d: Date, v: View, n: number) => { const x = new Date(d); if (v === "dia") x.setDate(x.getDate() + n); if (v === "semana") x.setDate(x.getDate() + 7 * n); if (v === "mes") x.setMonth(x.getMonth() + n); return x; };
+const HOUR_PX = 52;
+const startOf = (d: Date, v: View) => { const x = new Date(d); x.setHours(0, 0, 0, 0); if (v === "semana") x.setDate(x.getDate() - x.getDay()); if (v === "mes") { x.setDate(1); x.setDate(1 - x.getDay()); } return x; };
+const add = (d: Date, v: View, n: number) => { const x = new Date(d); if (v === "dia") x.setDate(x.getDate() + n); if (v === "semana") x.setDate(x.getDate() + 7 * n); if (v === "mes") { x.setDate(1); x.setMonth(x.getMonth() + n); } return x; };
 
 export default function Agenda() {
   const [view, setView] = useState<View>("semana");
-  const [ref, setRef] = useState(new Date());
+  const [ref, setRef] = useState(() => new Date());
   const [rows, setRows] = useState<Row[]>([]);
-  const [patients, setPatients] = useState<{ id: string; fullName: string }[]>([]);
-  const [f, setF] = useState({ patientId: "", kind: "consulta", date: new Date().toISOString().slice(0, 10), time: "09:00", durationMin: "60", modality: "presencial" });
-  const [err, setErr] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  useEffect(() => {
+    if (window.innerWidth < 768) setView("dia");
+    const q = new URLSearchParams(window.location.search).get("data");
+    if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) setRef(new Date(`${q}T12:00`));
+  }, []);
   const from = useMemo(() => startOf(ref, view), [ref, view]);
-  const to = useMemo(() => add(from, view, 1), [from, view]);
+  const to = useMemo(() => { if (view !== "mes") return add(from, view, 1); const x = new Date(from); x.setDate(x.getDate() + 42); return x; }, [from, view]);
   const load = () => api<Row[]>(`/appointments?from=${from.toISOString()}&to=${to.toISOString()}`).then(setRows);
   useEffect(() => { load(); }, [from, to]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { api("/patients").then(setPatients); }, []);
-  async function create(e: React.FormEvent) {
-    e.preventDefault(); setErr("");
-    try { await api("/appointments", { body: { patientId: f.kind === "bloqueio" ? null : f.patientId || null, kind: f.kind, startsAt: new Date(`${f.date}T${f.time}:00`).toISOString(), durationMin: Number(f.durationMin), modality: f.modality } }); load(); }
-    catch (e) { setErr((e as Error).message); }
-  }
   const days = useMemo(() => { const out: Date[] = []; for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; }, [from, to]);
+  const byDay = (d: Date) => rows.filter((r) => ymd(new Date(r.a.startsAt)) === ymd(d));
+  const timed = rows.filter((r) => !r.a.allDay);
+  const minH = Math.min(7, ...timed.map((r) => new Date(r.a.startsAt).getHours()));
+  const maxH = Math.max(21, ...timed.map((r) => { const e = new Date(r.a.endsAt); return e.getHours() + (e.getMinutes() ? 1 : 0); }));
+  const hours = Array.from({ length: maxH - minH }, (_, i) => minH + i);
+  const today = ymd(new Date());
+  const title = view === "mes" ? ref.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : view === "dia" ? ref.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
+    : `${days[0].toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`;
+  const open = (r: Row) => setDraft(draftFrom(r));
+
   return (
-    <div className="mx-auto max-w-6xl space-y-3 p-4 lg:p-6">
+    <div className="mx-auto max-w-7xl space-y-3 p-4 lg:p-6">
+      {draft && <AppointmentModal initial={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); load(); }} />}
+      <h1 className="large-title">Agenda</h1>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="large-title mr-auto">Agenda</h1>
-        {(["dia", "semana", "mes"] as View[]).map((v) => <button key={v} className={view === v ? "btn-primary" : "btn"} onClick={() => setView(v)}>{v === "mes" ? "Mês" : v[0].toUpperCase() + v.slice(1)}</button>)}
-        <button className="btn" onClick={() => setRef(add(ref, view, -1))}>‹</button><button className="btn" onClick={() => setRef(new Date())}>Hoje</button><button className="btn" onClick={() => setRef(add(ref, view, 1))}>›</button>
+        <div className="flex items-center gap-1">
+          <button className="btn px-2.5" aria-label="Anterior" onClick={() => setRef(add(ref, view, -1))}><ChevronLeft size={16} /></button>
+          <button className="btn" onClick={() => setRef(new Date())}>Hoje</button>
+          <button className="btn px-2.5" aria-label="Próximo" onClick={() => setRef(add(ref, view, 1))}><ChevronRight size={16} /></button>
+        </div>
+        <div className="mr-auto text-[15px] font-semibold" data-testid="periodo">{title.charAt(0).toUpperCase() + title.slice(1)}</div>
+        <div className="segmented flex">{(["dia", "semana", "mes"] as View[]).map((v) => <button key={v} className={view === v ? "tab-active" : "tab"} onClick={() => setView(v)}>{v === "mes" ? "Mês" : v === "dia" ? "Dia" : "Semana"}</button>)}</div>
       </div>
-      <form onSubmit={create} className="card flex flex-wrap items-end gap-2 p-3 text-sm">
-        <select className="input w-auto" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} aria-label="Tipo"><option value="consulta">Consulta</option><option value="retorno">Retorno</option><option value="bloqueio">Bloqueio</option></select>
-        {f.kind !== "bloqueio" && <select className="input w-56" value={f.patientId} onChange={(e) => setF({ ...f, patientId: e.target.value })} aria-label="Paciente"><option value="">Paciente…</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}</select>}
-        <input type="date" className="input w-auto" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} aria-label="Data" />
-        <input type="time" className="input w-auto" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label="Horário" />
-        <input className="input w-20" value={f.durationMin} onChange={(e) => setF({ ...f, durationMin: e.target.value })} aria-label="Duração (min)" />
-        <select className="input w-auto" value={f.modality} onChange={(e) => setF({ ...f, modality: e.target.value })} aria-label="Modalidade"><option value="presencial">Presencial</option><option value="online">Online</option></select>
-        <button className="btn-primary">Agendar</button>{err && <span className="text-red-700">{err}</span>}
-      </form>
-      <div className={`grid gap-2 ${view === "dia" ? "grid-cols-1" : view === "semana" ? "md:grid-cols-7" : "grid-cols-2 md:grid-cols-7"}`}>
-        {days.map((d) => {
-          const items = rows.filter((r) => new Date(r.a.startsAt).toDateString() === d.toDateString());
-          return (
-            <div key={d.toISOString()} className="card min-h-24 p-2">
-              <div className="text-xs font-semibold text-slate-500">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })}</div>
-              {items.map((r) => (
-                <div key={r.a.id} className={`mt-1 rounded px-1.5 py-1 text-xs ${r.a.kind === "bloqueio" ? "bg-slate-200" : r.a.status === "cancelada" ? "bg-red-50 line-through" : "bg-brand-50"}`}>
-                  <b>{new Date(r.a.startsAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</b> {r.patientName ?? "Bloqueio"} <span className="text-slate-500">{r.a.status}{r.a.modality === "online" ? " · online" : ""}</span>
-                  {r.a.kind !== "bloqueio" && <div className="flex gap-1">{["confirmada", "realizada", "cancelada", "faltou"].map((s) => <button key={s} className="underline" onClick={async () => { await api(`/appointments/${r.a.id}/status`, { body: { status: s } }); load(); }}>{s}</button>)}</div>}
+      <div className="flex flex-wrap gap-3 text-xs text-slate-600">{(["consulta", "previsao", "livre"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-full ${KIND[k].dot}`} />{KIND[k].label}</span>)}</div>
+
+      {view === "mes" ? (
+        <div className="card overflow-hidden p-0">
+          <div className="grid grid-cols-7 border-b border-navy-900/[0.06] text-center text-[11px] font-semibold uppercase text-slate-500">{["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map((d) => <div key={d} className="py-2">{d}</div>)}</div>
+          <div className="grid grid-cols-7">
+            {days.map((d) => {
+              const items = byDay(d);
+              const other = d.getMonth() !== ref.getMonth();
+              return (
+                <button key={d.toISOString()} className={`min-h-24 border-b border-r border-navy-900/[0.05] p-1 text-left align-top transition hover:bg-white/60 ${other ? "bg-slate-50/50 text-slate-400" : ""}`} onClick={() => setDraft(newDraft({ date: ymd(d) }))} aria-label={`Agendar em ${d.toLocaleDateString("pt-BR")}`}>
+                  <div className={`mb-0.5 grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${ymd(d) === today ? "bg-brand-600 text-white" : ""}`}>{d.getDate()}</div>
+                  {items.slice(0, 4).map((r) => <div key={r.a.id} className={`mb-0.5 truncate rounded px-1 text-[10px] font-medium ${KIND[r.a.kind].chip} ${r.a.status === "cancelada" ? "line-through opacity-60" : ""}`}>{r.a.allDay ? "" : `${hm(new Date(r.a.startsAt))} `}{titleOf(r)}</div>)}
+                  {items.length > 4 && <div className="text-[10px] text-slate-500">+{items.length - 4}</div>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="card overflow-x-auto p-0" data-testid="grade-agenda">
+          <div className={view === "semana" ? "min-w-[760px]" : ""}>
+            {/* Cabeçalho dos dias + previsões de retorno no topo */}
+            <div className="grid border-b border-navy-900/[0.08]" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` }}>
+              <div />
+              {days.map((d) => (
+                <div key={d.toISOString()} className={`border-l border-navy-900/[0.06] px-1 pb-1.5 pt-2 ${ymd(d) === today ? "bg-brand-50/60" : ""}`}>
+                  <button className={`group mb-1 flex w-full items-center justify-center gap-1 rounded-md py-0.5 text-xs font-semibold transition hover:bg-brand-500/10 ${ymd(d) === today ? "text-brand-700" : "text-slate-600"}`} title="Agendar neste dia" aria-label={`Agendar em ${d.toLocaleDateString("pt-BR")}`} onClick={() => setDraft(newDraft({ date: ymd(d) }))}>{d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "")}<Plus size={12} className="opacity-0 transition group-hover:opacity-100" /></button>
+                  <div className="space-y-0.5" data-testid="previsoes-do-dia">
+                    {byDay(d).filter((r) => r.a.allDay).map((r) => (
+                      <button key={r.a.id} onClick={() => open(r)} title={`${KIND.previsao.label}: ${titleOf(r)} · ${statusLabel(r.a.kind, r.a.status)}`}
+                        className={`block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold ${KIND.previsao.block} ${r.a.status === "realizada" || r.a.status === "cancelada" ? "opacity-50 line-through" : ""}`}>
+                        {r.a.status === "confirmada" ? "✓ " : ""}{titleOf(r)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
-          );
-        })}
-      </div>
-      <p className="text-xs text-slate-500">Lembretes por e-mail/WhatsApp e sincronização com Google Agenda dependem de credenciais (ver Configurações › Integrações).</p>
+            {/* Grade de horários */}
+            <div className="relative grid" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` }}>
+              <div>{hours.map((h) => <div key={h} className="relative border-b border-transparent text-right text-[10px] text-slate-400" style={{ height: HOUR_PX }}><span className="absolute -top-1.5 right-1.5">{String(h).padStart(2, "0")}:00</span></div>)}</div>
+              {days.map((d) => (
+                <div key={d.toISOString()} className={`relative border-l border-navy-900/[0.06] ${ymd(d) === today ? "bg-brand-50/30" : ""}`}>
+                  {hours.map((h) => (
+                    <div key={h} className="border-b border-navy-900/[0.05]" style={{ height: HOUR_PX }}>
+                      {[0, 30].map((m) => <button key={m} aria-label={`Agendar ${d.toLocaleDateString("pt-BR")} ${String(h).padStart(2, "0")}:${m ? "30" : "00"}`} className="block h-1/2 w-full transition hover:bg-brand-500/10" onClick={() => setDraft(newDraft({ date: ymd(d), time: `${String(h).padStart(2, "0")}:${m ? "30" : "00"}` }))} />)}
+                    </div>
+                  ))}
+                  {byDay(d).filter((r) => !r.a.allDay).map((r) => {
+                    const s = new Date(r.a.startsAt), e = new Date(r.a.endsAt);
+                    const top = ((s.getHours() - minH) * 60 + s.getMinutes()) * HOUR_PX / 60;
+                    const height = Math.max(22, ((e.getTime() - s.getTime()) / 60000) * HOUR_PX / 60 - 2);
+                    const off = r.a.status === "cancelada" || r.a.status === "faltou";
+                    return (
+                      <button key={r.a.id} onClick={() => open(r)} data-testid="bloco-agenda" data-kind={r.a.kind}
+                        className={`absolute inset-x-0.5 overflow-hidden rounded-lg border px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm transition hover:brightness-105 ${KIND[r.a.kind].block} ${off ? "opacity-45" : ""}`}
+                        style={{ top: top + 1, height }}>
+                        <div className={`font-semibold ${off ? "line-through" : ""}`}>{titleOf(r)}</div>
+                        <div className="opacity-90">{hm(s)}{r.a.modality === "online" ? " · online" : ""} · {statusLabel(r.a.kind, r.a.status).toLowerCase()}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Para agendar, clique na data ou num horário vazio: abre a janela com Consulta, Previsão de retorno e Livre. Clique num agendamento para editar, mudar a situação ou apagar. Lembretes por e-mail/WhatsApp e Google Agenda dependem de credenciais (Configurações › Integrações).</p>
     </div>
   );
 }

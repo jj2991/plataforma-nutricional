@@ -1,6 +1,6 @@
 import { and, eq, gt, lt, ne, sql, gte, lte, desc } from "drizzle-orm";
 import { db } from "../client";
-import { appointments, charges, expenses, payments, services, patients, diaryEntries, messages, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
+import { appointments, charges, expenses, payments, services, patients, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
 import { assertPatientAccess, Conflict, Forbidden, Invalid, NotFound, requireNutritionist, requireStaff, type Actor } from "./context";
 
 // ───── Agenda ─────
@@ -12,31 +12,78 @@ export async function listAppointments(actor: Actor, from: Date, to: Date) {
     .orderBy(appointments.startsAt);
 }
 
-/** Agenda com prevenção de dupla reserva (inclui bloqueios). */
-export async function schedule(actor: Actor, a: { patientId?: string | null; serviceId?: string | null; kind: "consulta" | "retorno" | "bloqueio"; startsAt: Date; durationMin: number; modality?: string; notes?: string }, ignoreId?: string) {
+export type AppointmentKind = "consulta" | "previsao" | "livre" | "retorno" | "bloqueio";
+export type AppointmentStatus = "agendada" | "confirmada" | "realizada" | "cancelada" | "faltou";
+export interface AppointmentInput {
+  patientId?: string | null; serviceId?: string | null; kind: AppointmentKind; startsAt: Date; durationMin?: number;
+  modality?: string; notes?: string | null; status?: AppointmentStatus;
+  /** Ao transformar uma previsão de retorno em consulta: a previsão fica marcada como concluída. */
+  fromForecastId?: string | null;
+}
+
+/**
+ * Agenda com três tipos: consulta (paciente cadastrado), previsão de retorno (só a data, não ocupa
+ * horário) e livre (texto livre, ex.: paciente novo sem cadastro). Consultas e livres não podem se sobrepor.
+ */
+export async function schedule(actor: Actor, a: AppointmentInput, ignoreId?: string) {
   requireStaff(actor);
-  if (a.patientId) await assertPatientAccess(actor, a.patientId);
-  const endsAt = new Date(a.startsAt.getTime() + a.durationMin * 60000);
-  const clash = await db.query.appointments.findFirst({
-    where: and(eq(appointments.nutritionistId, actor.nutritionistId), ne(appointments.status, "cancelada"), lt(appointments.startsAt, endsAt), gt(appointments.endsAt, a.startsAt), ignoreId ? ne(appointments.id, ignoreId) : undefined),
-  });
-  if (clash) throw new Conflict("Horário já ocupado", { clashId: clash.id });
-  const values = { nutritionistId: actor.nutritionistId, patientId: a.patientId ?? null, serviceId: a.serviceId ?? null, kind: a.kind, startsAt: a.startsAt, endsAt, modality: a.modality ?? "presencial", notes: a.notes ?? null, videoRoom: a.modality === "online" ? crypto.randomUUID() : null };
-  if (ignoreId) {
-    const [row] = await db.update(appointments).set(values).where(and(eq(appointments.id, ignoreId), eq(appointments.nutritionistId, actor.nutritionistId))).returning();
-    return row;
+  const kind = a.kind;
+  if (!["consulta", "previsao", "livre", "retorno", "bloqueio"].includes(kind)) throw new Invalid("Tipo de agendamento inválido");
+  const needsPatient = kind === "consulta" || kind === "previsao" || kind === "retorno";
+  if (needsPatient && !a.patientId) throw new Invalid(kind === "previsao" ? "Escolha o paciente da previsão de retorno" : "Escolha o paciente (para quem não tem cadastro, use “Livre”)");
+  if (kind === "livre" && !a.notes?.trim()) throw new Invalid("Escreva o nome ou o motivo no agendamento livre");
+  if (!(a.startsAt instanceof Date) || Number.isNaN(a.startsAt.getTime())) throw new Invalid("Data inválida");
+  const patientId = needsPatient ? a.patientId! : null;
+  if (patientId) await assertPatientAccess(actor, patientId);
+  const allDay = kind === "previsao";
+  // Previsão guarda só o dia (meio-dia de Brasília, para não virar o dia em nenhum fuso).
+  const startsAt = allDay ? new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(a.startsAt)}T12:00:00-03:00`) : a.startsAt;
+  const durationMin = allDay ? 0 : Math.max(5, Number(a.durationMin) || 60);
+  const endsAt = new Date(startsAt.getTime() + durationMin * 60000);
+  if (!allDay && a.status !== "cancelada") {
+    const clash = await db.query.appointments.findFirst({
+      where: and(eq(appointments.nutritionistId, actor.nutritionistId), ne(appointments.status, "cancelada"), eq(appointments.allDay, false), lt(appointments.startsAt, endsAt), gt(appointments.endsAt, startsAt), ignoreId ? ne(appointments.id, ignoreId) : undefined),
+    });
+    if (clash) throw new Conflict("Horário já ocupado", { clashId: clash.id });
   }
-  const [row] = await db.insert(appointments).values(values).returning();
+  const values = {
+    nutritionistId: actor.nutritionistId, patientId, serviceId: a.serviceId ?? null, kind, allDay, startsAt, endsAt,
+    modality: allDay ? "presencial" : a.modality ?? "presencial", notes: a.notes?.trim() || null,
+    videoRoom: !allDay && a.modality === "online" ? crypto.randomUUID() : null,
+    ...(a.status ? { status: a.status } : {}),
+  };
+  let row;
+  if (ignoreId) {
+    [row] = await db.update(appointments).set(values).where(and(eq(appointments.id, ignoreId), eq(appointments.nutritionistId, actor.nutritionistId))).returning();
+    if (!row) throw new NotFound("Agendamento não encontrado");
+  } else {
+    [row] = await db.insert(appointments).values(values).returning();
+  }
+  if (a.fromForecastId) await db.update(appointments).set({ status: "realizada" }).where(and(eq(appointments.id, a.fromForecastId), eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao")));
   return row;
 }
-export async function setAppointmentStatus(actor: Actor, id: string, status: "agendada" | "confirmada" | "realizada" | "cancelada" | "faltou") {
+
+export async function deleteAppointment(actor: Actor, id: string) {
+  requireStaff(actor);
+  const [row] = await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.nutritionistId, actor.nutritionistId))).returning();
+  if (!row) throw new NotFound("Agendamento não encontrado");
+  return { ok: true };
+}
+
+/** Agendamentos de um paciente (para a ficha): próximos primeiro, depois os passados recentes. */
+export async function patientAppointments(actor: Actor, patientId: string) {
+  requireStaff(actor);
+  await assertPatientAccess(actor, patientId);
+  return db.select().from(appointments).where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.patientId, patientId))).orderBy(desc(appointments.startsAt)).limit(30);
+}
+export async function setAppointmentStatus(actor: Actor, id: string, status: AppointmentStatus) {
   requireStaff(actor);
   const [row] = await db.update(appointments).set({ status }).where(and(eq(appointments.id, id), eq(appointments.nutritionistId, actor.nutritionistId))).returning();
   if (!row) throw new NotFound();
   return row;
 }
 export async function nextAppointment(patientId: string) {
-  return db.query.appointments.findFirst({ where: and(eq(appointments.patientId, patientId), gt(appointments.startsAt, new Date()), ne(appointments.status, "cancelada")), orderBy: appointments.startsAt });
+  return db.query.appointments.findFirst({ where: and(eq(appointments.patientId, patientId), gt(appointments.startsAt, new Date()), ne(appointments.status, "cancelada"), eq(appointments.allDay, false)), orderBy: appointments.startsAt });
 }
 export async function listServices(actor: Actor) {
   requireStaff(actor);
@@ -113,14 +160,16 @@ export async function listQuestionnaires(actor: Actor, patientId: string) {
 // ───── Painel ─────
 export async function dashboard(actor: Actor) {
   requireStaff(actor);
-  const start = new Date(); start.setHours(0, 0, 0, 0);
+  // "Hoje" no fuso do consultório (o servidor roda em UTC)
+  const start = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())}T00:00:00-03:00`);
   const end = new Date(start.getTime() + 864e5);
-  const today = await listAppointments(actor, start, end);
-  const recentDiary = actor.role === "nutritionist"
-    ? await db.select({ e: diaryEntries, name: patients.fullName }).from(diaryEntries).innerJoin(patients, eq(patients.id, diaryEntries.patientId)).where(eq(patients.nutritionistId, actor.id)).orderBy(desc(diaryEntries.createdAt)).limit(8)
-    : [];
-  const recentMessages = await db.select({ m: messages, name: patients.fullName }).from(messages).innerJoin(patients, eq(patients.id, messages.patientId)).where(and(eq(patients.nutritionistId, actor.nutritionistId), ne(messages.authorId, actor.id))).orderBy(desc(messages.createdAt)).limit(8);
-  return { today, recentDiary, recentMessages };
+  const today = (await listAppointments(actor, start, end)).filter((r) => !r.a.allDay);
+  // Previsões de retorno da semana (de 7 dias atrás a 7 dias à frente) ainda sem consulta marcada
+  const forecasts = await db.select({ a: appointments, patientName: patients.fullName, mobile: patients.mobile }).from(appointments)
+    .leftJoin(patients, eq(patients.id, appointments.patientId))
+    .where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao"), ne(appointments.status, "realizada"), ne(appointments.status, "cancelada"), gte(appointments.startsAt, new Date(start.getTime() - 7 * 864e5)), lt(appointments.startsAt, new Date(start.getTime() + 8 * 864e5))))
+    .orderBy(appointments.startsAt);
+  return { today, forecasts };
 }
 
 export async function auditTrail(actor: Actor, patientId: string) {

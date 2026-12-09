@@ -1,7 +1,7 @@
 "use client";
 /** Aba Consultas: um cartão por consulta com resumo, anamnese, avaliação física, meta e plano alimentar juntos. */
 import { useEffect, useState } from "react";
-import { CalendarCheck, ClipboardList, FileText, NotebookText, Pencil, Plus, Ruler, Target, Trash2, UtensilsCrossed } from "lucide-react";
+import { CalendarCheck, CalendarHeart, ClipboardList, FileText, NotebookText, Pencil, Plus, Ruler, Target, Trash2, UtensilsCrossed } from "lucide-react";
 import { fmt, type Anamnesis } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { useConfirm } from "../ConfirmDialog";
@@ -43,7 +43,7 @@ function ConsultaForm({ initial, onSave, onCancel, submit }: { initial: { date: 
   );
 }
 
-export function Consultas({ patient, go }: { patient: PatientInfo; go: GoTo }) {
+export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; go: GoTo; onForecast: (consultDate: string) => void }) {
   const [items, setItems] = useState<Consultation[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -117,6 +117,7 @@ export function Consultas({ patient, go }: { patient: PatientInfo; go: GoTo }) {
             </div>
           ),
           actions: editing === c.id ? undefined : <>
+            <button className="btn mr-auto border-violet-200 text-violet-700 hover:bg-violet-50" data-testid="prever-retorno" onClick={() => onForecast(c.date)}><CalendarHeart size={14} /> Prever retorno</button>
             <button className="btn" onClick={() => setEditing(c.id)}><Pencil size={14} /> Editar consulta</button>
             <button className="btn-danger" onClick={() => confirm({
               title: `Apagar “${c.title}”?`, danger: true, confirmLabel: "Apagar consulta",

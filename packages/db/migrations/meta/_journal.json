@@ -22,6 +22,13 @@
       "when": 1796772531094,
       "tag": "0002_consultas",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796822765209,
+      "tag": "0003_agenda_tipos",
+      "breakpoints": true
     }
   ]
 }
