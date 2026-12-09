@@ -25,6 +25,10 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(graficos.getByText("-6,0 kg")).toBeVisible(); // 92,0 → 86,0
   await expect(graficos.getByText("% de gordura")).toBeVisible();
   await expect(graficos.getByText("-7,3 %")).toBeVisible(); // 22,6 → 15,3 (JP7)
+  await expect(graficos.getByText("Massa gorda")).toBeVisible();
+  const quadro = page.getByTestId("quadro-evolucao");
+  await expect(quadro.getByRole("row", { name: /^Abdômen/ })).toContainText("-11,0");
+  await expect(quadro.getByRole("row", { name: /^Soma de dobras/ })).toContainText("-56,0");
 
   // Altura vem da última avaliação, em metros com vírgula
   await expect(page.getByLabel("Altura (m)")).toHaveValue("1,78");
