@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FOOD_SOURCES, fmt, matchesQuery, recipeToFood, type RecipeDef, type HouseholdMeasure, type MealItem, type NutrientProfile, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { parseNum } from "@/lib/num";
-import { LabelFoodForm } from "./LabelFoodForm";
+import { MyFoodForm } from "./meals/MyFoodForm";
 
 export interface FoodRow {
   id: string; name: string; brand: string | null; sourceCode: string; sourceRef: string | null; preparation: string | null;
@@ -65,13 +65,9 @@ export function FoodPicker({ onPick, submitLabel = "Adicionar" }: { onPick: (ite
     <div className="space-y-2" data-testid="food-picker">
       <div className="flex gap-2">
         <input className="input" placeholder="Buscar alimento (ex.: arroz cozido, whey, aipim)" value={q} onChange={(e) => { setQ(e.target.value); setSel(null); }} aria-label="Buscar alimento" />
-        <button type="button" className="btn whitespace-nowrap" onClick={() => setShowLabel((s) => !s)}>Cadastrar pelo rótulo</button>
+        <button type="button" className="btn whitespace-nowrap" onClick={() => setShowLabel((s) => !s)}>Novo em Meus alimentos</button>
       </div>
-      {showLabel && (
-        <div className="rounded-md border border-brand-200 bg-brand-50 p-3">
-          <LabelFoodForm onSaved={(f) => { setShowLabel(false); choose(f); setQ(f.name); setRows([f]); }} onCancel={() => setShowLabel(false)} />
-        </div>
-      )}
+      {showLabel && <MyFoodForm level={3} onSaved={(f) => { setShowLabel(false); choose(f); setQ(f.name); setRows([f]); }} onClose={() => setShowLabel(false)} />}
       {!sel && rows.length > 0 && (
         <ul className="max-h-72 divide-y divide-navy-900/[0.06] overflow-auto card">
           {rows.map((f) => (

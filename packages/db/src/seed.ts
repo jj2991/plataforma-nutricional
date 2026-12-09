@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { db, pool } from "./client";
 import { foods, nutritionistSettings, users } from "./schema";
 import { importTaco } from "./import-taco";
+import { importIbge } from "./import-ibge";
 import { createUser } from "./services/auth";
 import { actorFromUser } from "./services/context";
 import * as library from "./services/library";
@@ -17,6 +18,7 @@ import { seedDemoPatient } from "./seed-demo";
 import { backfillConsultations } from "./services/consultations";
 
 await importTaco();
+console.log(`IBGE: ${(await importIbge()) || "já importado"}`);
 const existing = await db.query.users.findFirst({ where: eq(users.email, "nutri@porcao.dev") });
 if (existing) {
   console.log("Seed já aplicado (nutri@porcao.dev existe).");

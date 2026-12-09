@@ -66,7 +66,8 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   // Vírgula decimal: "2,5" g/kg não pode virar "25" nem perder a vírgula
   await page.getByLabel("Meta manual").check();
   const prot = page.getByLabel("Valor de Proteínas");
-  await prot.fill("");
+  await expect(prot).not.toHaveValue("");
+  await prot.selectText();
   await prot.pressSequentially("2,5");
   await expect(prot).toHaveValue("2,5");
   await expect(page.getByTestId("resolved-protein_g")).toContainText("2,50 g/kg");

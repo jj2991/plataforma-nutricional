@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { computeItems, recipeToFood, uid, duplicateItems, type MealItem, type Unit, type FoodSnapshot, type RecipeDef, mealItemInput, MEAL_CATEGORIES } from "@porcao/core";
 import { db } from "../client";
 import { mealTemplates, mealTemplateVersions, recipes, dayTemplates } from "../schema";
@@ -84,7 +84,7 @@ function isBuilt(x: ItemInput[] | MealItem[]): x is MealItem[] {
 
 async function ownTemplate(actor: Actor, id: string) {
   requireStaff(actor);
-  const t = await db.query.mealTemplates.findFirst({ where: and(eq(mealTemplates.id, id), eq(mealTemplates.ownerId, actor.nutritionistId)) });
+  const t = await db.query.mealTemplates.findFirst({ where: and(eq(mealTemplates.id, id), eq(mealTemplates.ownerId, actor.nutritionistId), isNull(mealTemplates.deletedAt)) });
   if (!t) throw new NotFound("Refeição não encontrada");
   return t;
 }
@@ -106,6 +106,14 @@ export async function updateTemplateMeta(actor: Actor, id: string, patch: Partia
 }
 
 /** Duplicar: quantidades independentes; multiplicador global é atalho opcional. */
+/** Excluir refeição salva (exclusão lógica). Dietas já montadas guardam cópia e não mudam. */
+export async function deleteTemplate(actor: Actor, id: string) {
+  await ownTemplate(actor, id);
+  await db.update(mealTemplates).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(mealTemplates.id, id));
+  await audit(actor, "delete", "meal_template", id, null, undefined);
+  return { ok: true };
+}
+
 export async function duplicateTemplate(actor: Actor, id: string, name: string, multiplier = 1, overrides: Record<string, number> = {}) {
   const t = await ownTemplate(actor, id);
   const v = await db.query.mealTemplateVersions.findFirst({ where: eq(mealTemplateVersions.id, t.currentVersionId!) });
@@ -119,7 +127,7 @@ export async function listTemplates(actor: Actor, opts: { includeArchived?: bool
     .select({ t: mealTemplates, v: mealTemplateVersions })
     .from(mealTemplates)
     .innerJoin(mealTemplateVersions, eq(mealTemplateVersions.id, mealTemplates.currentVersionId))
-    .where(and(eq(mealTemplates.ownerId, actor.nutritionistId), opts.includeArchived ? undefined : eq(mealTemplates.archived, false)))
+    .where(and(eq(mealTemplates.ownerId, actor.nutritionistId), isNull(mealTemplates.deletedAt), opts.includeArchived ? undefined : eq(mealTemplates.archived, false)))
     .orderBy(mealTemplates.category, mealTemplates.name);
   return rows.map(({ t, v }) => ({
     id: t.id, name: t.name, category: t.category as TemplateInput["category"], tags: t.tags, favorite: t.favorite, archived: t.archived,
@@ -143,27 +151,72 @@ export async function templateHistory(actor: Actor, id: string) {
 }
 
 // ───── Receitas ─────
-export async function createRecipe(actor: Actor, v: { name: string; ingredients: ItemInput[]; yieldGrams: number; portionGrams: number; portionLabel?: string; instructions?: string }) {
-  requireStaff(actor);
+type RecipeInput = { name: string; ingredients: ItemInput[] | MealItem[]; yieldGrams: number; portionGrams: number; portionLabel?: string; instructions?: string | null };
+async function recipeDef(actor: Actor, id: string, v: RecipeInput): Promise<RecipeDef> {
+  if (!v.name?.trim()) throw new Invalid("Dê um nome para a receita");
   if (!(v.yieldGrams > 0) || !(v.portionGrams > 0)) throw new Invalid("Informe rendimento e porção em gramas");
-  const ingredients = await buildItems(actor, v.ingredients);
-  const id = crypto.randomUUID();
-  const definition: RecipeDef = { id, name: v.name, ingredients, yieldGrams: v.yieldGrams, portionGrams: v.portionGrams, portionLabel: v.portionLabel, instructions: v.instructions ?? null };
-  const [r] = await db.insert(recipes).values({ id, ownerId: actor.nutritionistId, name: v.name, definition }).returning();
+  if (!v.ingredients?.length) throw new Invalid("Adicione ao menos um ingrediente");
+  const ingredients = isBuilt(v.ingredients) ? v.ingredients : await buildItems(actor, v.ingredients);
+  return { id, name: v.name.trim(), ingredients, yieldGrams: v.yieldGrams, portionGrams: v.portionGrams, portionLabel: v.portionLabel, instructions: v.instructions ?? null };
+}
+async function ownRecipe(actor: Actor, id: string) {
+  requireStaff(actor);
+  const r = await db.query.recipes.findFirst({ where: and(eq(recipes.id, id), eq(recipes.ownerId, actor.nutritionistId)) });
+  if (!r) throw new NotFound();
   return r;
+}
+export async function createRecipe(actor: Actor, v: RecipeInput & { favorite?: boolean }) {
+  requireStaff(actor);
+  const id = crypto.randomUUID();
+  const definition = await recipeDef(actor, id, v);
+  const [r] = await db.insert(recipes).values({ id, ownerId: actor.nutritionistId, name: definition.name, definition, favorite: !!v.favorite }).returning();
+  return r;
+}
+/** Editar receita: dietas e refeições que já usam a receita guardam cópia e não mudam. */
+export async function updateRecipe(actor: Actor, id: string, v: RecipeInput) {
+  await ownRecipe(actor, id);
+  const definition = await recipeDef(actor, id, v);
+  const [r] = await db.update(recipes).set({ name: definition.name, definition, updatedAt: new Date() }).where(eq(recipes.id, id)).returning();
+  return r;
+}
+export async function patchRecipe(actor: Actor, id: string, patch: { favorite?: boolean; archived?: boolean }) {
+  await ownRecipe(actor, id);
+  const set: Partial<typeof recipes.$inferInsert> = { updatedAt: new Date() };
+  if (patch.favorite !== undefined) set.favorite = !!patch.favorite;
+  if (patch.archived !== undefined) set.archived = !!patch.archived;
+  const [r] = await db.update(recipes).set(set).where(eq(recipes.id, id)).returning();
+  return r;
+}
+export async function duplicateRecipe(actor: Actor, id: string, name?: string) {
+  const r = await ownRecipe(actor, id);
+  return createRecipe(actor, { ...r.definition, name: name?.trim() || `${r.name} (cópia)`, ingredients: duplicateItems(r.definition.ingredients) });
 }
 export async function listRecipes(actor: Actor) {
   requireStaff(actor);
-  return db.select().from(recipes).where(and(eq(recipes.ownerId, actor.nutritionistId), eq(recipes.archived, false))).orderBy(recipes.name);
+  return db.select().from(recipes).where(and(eq(recipes.ownerId, actor.nutritionistId), eq(recipes.archived, false))).orderBy(desc(recipes.favorite), recipes.name);
 }
 
-// ───── Modelos de dia ─────
+// ───── Modelos de dia (cardápios) ─────
 export async function saveDayTemplate(actor: Actor, name: string, document: import("@porcao/core").PlanDocument) {
   requireStaff(actor);
-  const [d] = await db.insert(dayTemplates).values({ ownerId: actor.nutritionistId, name, document }).returning();
+  if (!name?.trim()) throw new Invalid("Dê um nome para o cardápio");
+  const [d] = await db.insert(dayTemplates).values({ ownerId: actor.nutritionistId, name: name.trim(), document }).returning();
   return d;
+}
+export async function updateDayTemplate(actor: Actor, id: string, name: string, document: import("@porcao/core").PlanDocument) {
+  requireStaff(actor);
+  if (!name?.trim()) throw new Invalid("Dê um nome para o cardápio");
+  const [d] = await db.update(dayTemplates).set({ name: name.trim(), document }).where(and(eq(dayTemplates.id, id), eq(dayTemplates.ownerId, actor.nutritionistId))).returning();
+  if (!d) throw new NotFound();
+  return d;
+}
+export async function deleteDayTemplate(actor: Actor, id: string) {
+  requireStaff(actor);
+  const [d] = await db.update(dayTemplates).set({ archived: true }).where(and(eq(dayTemplates.id, id), eq(dayTemplates.ownerId, actor.nutritionistId))).returning();
+  if (!d) throw new NotFound();
+  return { ok: true };
 }
 export async function listDayTemplates(actor: Actor) {
   requireStaff(actor);
-  return db.select().from(dayTemplates).where(and(eq(dayTemplates.ownerId, actor.nutritionistId), eq(dayTemplates.archived, false)));
+  return db.select().from(dayTemplates).where(and(eq(dayTemplates.ownerId, actor.nutritionistId), eq(dayTemplates.archived, false))).orderBy(dayTemplates.name);
 }

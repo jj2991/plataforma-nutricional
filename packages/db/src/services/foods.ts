@@ -88,25 +88,23 @@ export interface LabelInput {
   groupName?: string;
 }
 
-/** Cadastro pelo rótulo: salva por porção do rótulo e já fica disponível para uso. */
-export async function createLabelFood(actor: Actor, v: LabelInput) {
-  requireStaff(actor);
-  if (!v.name.trim()) throw new Invalid("Informe o nome do produto");
+function labelValues(actor: Actor, v: LabelInput) {
+  if (!v.name?.trim()) throw new Invalid("Informe a descrição do alimento");
   if (!(v.portionGrams > 0)) throw new Invalid("Informe a porção em gramas");
   for (const k of ["energy_kcal", "protein_g", "carbohydrate_g", "lipids_g"] as const)
-    if (v.nutrients[k] === undefined) throw new Invalid(`Informe ${k} (deixe em branco = desconhecido, 0 = zero)`);
+    if (v.nutrients[k] === undefined || v.nutrients[k] === null) throw new Invalid("Preencha calorias, proteínas, carboidratos e lipídios (use 0 se for zero)");
   const nutrients: NutrientProfile = {};
   for (const [k, val] of Object.entries(v.nutrients)) nutrients[k as NutrientKey] = val === null || val === undefined || Number.isNaN(val) ? null : Number(val);
   const measures = [
-    { label: v.portionLabel || "porção do rótulo", grams: v.portionGrams, source: "Rótulo" },
-    ...(v.householdMeasures ?? []).map((m) => ({ ...m, source: "Rótulo" })),
+    { label: v.portionLabel || "porção", grams: v.portionGrams, source: "Meus alimentos" },
+    ...(v.householdMeasures ?? []).filter((m) => m.label?.trim() && m.grams > 0).map((m) => ({ label: m.label.trim(), grams: m.grams, source: "Meus alimentos" })),
   ];
-  const [row] = await db.insert(foods).values({
+  return {
     sourceCode: "ROTULO",
     ownerId: actor.nutritionistId,
     name: v.name.trim(),
     brand: v.brand?.trim() || null,
-    groupName: v.groupName ?? "Industrializados",
+    groupName: v.groupName?.trim() || "Meus alimentos",
     preparation: null,
     basisGrams: v.portionGrams,
     gramsPerMl: v.gramsPerMl ?? null,
@@ -114,11 +112,42 @@ export async function createLabelFood(actor: Actor, v: LabelInput) {
     measures,
     ingredients: v.ingredients?.length ? v.ingredients : null,
     allergens: v.allergens?.length ? v.allergens : null,
-    searchText: normalize([v.name, v.brand, v.groupName, "rotulo industrializado"].filter(Boolean).join(" ")),
-  }).returning();
+    searchText: normalize([v.name, v.brand, v.groupName, "meus alimentos rotulo"].filter(Boolean).join(" ")),
+  };
+}
+
+/** Meus alimentos (cadastro próprio, ex.: pelo rótulo): valores por porção, já disponível para uso. */
+export async function createLabelFood(actor: Actor, v: LabelInput) {
+  requireStaff(actor);
+  const [row] = await db.insert(foods).values(labelValues(actor, v)).returning();
   await db.update(foodSources).set({ importedCount: sql`${foodSources.importedCount} + 1` }).where(eq(foodSources.code, "ROTULO"));
   await audit(actor, "create", "food", row.id, null, { source: "ROTULO" });
   return row;
+}
+
+async function ownFood(actor: Actor, id: string) {
+  requireStaff(actor);
+  const f = await db.query.foods.findFirst({ where: and(eq(foods.id, id), eq(foods.ownerId, actor.nutritionistId), eq(foods.archived, false)) });
+  if (!f) throw new NotFound("Alimento não encontrado");
+  return f;
+}
+/** Editar um alimento meu: nova revisão; dietas já montadas guardam cópia e não mudam. */
+export async function updateLabelFood(actor: Actor, id: string, v: LabelInput) {
+  const f = await ownFood(actor, id);
+  const [row] = await db.update(foods).set({ ...labelValues(actor, v), revision: f.revision + 1, updatedAt: new Date() }).where(eq(foods.id, id)).returning();
+  await audit(actor, "update", "food", id, null, { revision: row.revision });
+  return row;
+}
+export async function deleteLabelFood(actor: Actor, id: string) {
+  await ownFood(actor, id);
+  await db.update(foods).set({ archived: true, updatedAt: new Date() }).where(eq(foods.id, id));
+  await db.update(foodSources).set({ importedCount: sql`greatest(${foodSources.importedCount} - 1, 0)` }).where(eq(foodSources.code, "ROTULO"));
+  await audit(actor, "delete", "food", id, null, undefined);
+  return { ok: true };
+}
+export async function listMyFoods(actor: Actor) {
+  requireStaff(actor);
+  return db.select().from(foods).where(and(eq(foods.ownerId, actor.nutritionistId), eq(foods.archived, false))).orderBy(foods.name);
 }
 
 /** Atualizar um alimento cria nova revisão; dietas existentes guardam snapshot e não mudam. */

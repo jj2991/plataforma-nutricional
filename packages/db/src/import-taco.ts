@@ -16,7 +16,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const tacoData = JSON.parse(readFileSync(path.join(root, "data/taco-foods.json"), "utf8"));
 const house = JSON.parse(readFileSync(path.join(root, "data/taco-household.json"), "utf8"));
 
-const KEYS = ["energy_kcal", "protein_g", "carbohydrate_g", "lipids_g", "dietary_fiber_g", "sodium_mg", "calcium_mg", "iron_mg", "potassium_mg", "magnesium_mg", "zinc_mg", "vitamin_c_mg", "cholesterol_mg"] as const;
+const KEYS = ["energy_kcal", "protein_g", "carbohydrate_g", "lipids_g", "dietary_fiber_g", "sodium_mg", "calcium_mg", "iron_mg", "potassium_mg", "magnesium_mg", "zinc_mg", "vitamin_c_mg", "cholesterol_mg", "copper_mg", "manganese_mg", "phosphorus_mg", "niacin_mg", "pyridoxine_mg", "riboflavin_mg", "thiamine_mg", "retinol_mcg"] as const;
 // Densidade aproximada para permitir ml (documentada): bebidas ≈ 1,0 g/ml; leite ≈ 1,03 g/ml.
 function density(name: string, category: string): number | null {
   const n = normalize(name);
@@ -33,8 +33,8 @@ function synonymsFor(name: string): string {
 export async function importTaco() {
   await db.insert(foodSources).values([
     { code: "TACO", name: "TACO — Tabela Brasileira de Composição de Alimentos, 4ª ed. (NEPA/UNICAMP, 2011)", priority: 1, version: "4ª ed. 2011", status: "dados reais importados", license: "Reprodução permitida citando a fonte (texto da publicação)", url: "https://nepa.unicamp.br/publicacoes/tabela-taco-pdf/", notes: "Medidas caseiras: IBGE POF 2008-2009 (mapeamento de 204 alimentos)." },
-    { code: "TBCA", name: "TBCA — Tabela Brasileira de Composição de Alimentos (USP/FoRC)", priority: 2, version: "7.x", status: "aguardando importação", license: "Uso conforme termos do site tbca.net.br; não há download em lote público — solicitar à FoRC/USP", url: "https://www.tbca.net.br/" },
-    { code: "IBGE", name: "IBGE — Tabelas de Composição Nutricional dos Alimentos Consumidos no Brasil (POF 2008-2009)", priority: 2, version: "2011", status: "aguardando importação", license: "Reuso permitido citando a fonte", url: "https://biblioteca.ibge.gov.br/visualizacao/livros/liv50002.pdf" },
+    { code: "TBCA", name: "TBCA — Tabela Brasileira de Composição de Alimentos (USP/FoRC)", priority: 2, version: "7.x", status: "aguardando autorização", license: "Dados sob licença CC BY-NC-ND (sem uso comercial nem modificação): incorporar exige autorização da FoRC/USP", url: "https://www.tbca.net.br/" },
+    { code: "IBGE", name: "IBGE — Tabelas de Composição Nutricional dos Alimentos Consumidos no Brasil (POF 2008-2009)", priority: 2, version: "2011", status: "dados reais importados", license: "Reuso permitido citando a fonte (IBGE)", url: "https://biblioteca.ibge.gov.br/visualizacao/livros/liv50002.pdf" },
     { code: "FATSECRET", name: "FatSecret Platform API (produtos de marca)", priority: 3, version: "API v4", status: "aguardando credencial", license: "Dados do Brasil exigem edição Premier (paga); Basic/Premier Free só EUA e exigem atribuição", url: "https://platform.fatsecret.com/api-editions" },
     { code: "ROTULO", name: "Cadastro próprio pelo rótulo", priority: 4, version: null, status: "disponível", license: "Dados do próprio nutricionista" },
   ]).onConflictDoUpdate({ target: foodSources.code, set: { status: sql`excluded.status`, notes: sql`excluded.notes`, license: sql`excluded.license` } });
@@ -47,6 +47,7 @@ export async function importTaco() {
   for (const f of tacoData.foods) {
     const nutrients: NutrientProfile = {};
     for (const k of KEYS) nutrients[k] = (f.nutrients[k] ?? null) as NutrientValue;
+    nutrients.vitamin_a_mcg = (f.nutrients.rae_mcg ?? null) as NutrientValue;
     const row = {
       sourceCode: "TACO",
       sourceRef: String(f.id),

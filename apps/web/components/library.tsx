@@ -23,8 +23,6 @@ export function MealCard({ t, all, actions, flags, unknown, onPreview, selected 
           </div>
           <div className="mt-0.5 flex flex-wrap gap-1">
             <span className="chip">{MEAL_CATEGORIES[t.category as MealCategory] ?? t.category}</span>
-            {t.tags.map((tag) => <span key={tag} className="chip bg-brand-50 text-brand-800">{tag}</span>)}
-            {t.groupName && <span className="chip">grupo: {t.groupName}</span>}
             <span className="chip">v{t.currentVersion.versionNumber}</span>
           </div>
         </div>

@@ -20,7 +20,9 @@ test("telas do painel abrem sem erros", async ({ page }) => {
   }
   await page.goto("/alimentos?aba=alimentos");
   await expect(page.locator('[data-code="TACO"]')).toContainText("dados reais importados");
-  await expect(page.locator('[data-code="FATSECRET"]')).toContainText("aguardando credencial");
+  await expect(page.locator('[data-code="IBGE"]')).toContainText("dados reais importados");
+  await expect(page.locator('[data-code="IBGE"]')).toContainText("1971 itens");
+  await expect(page.locator('[data-code="TBCA"]')).toContainText("aguardando autorização");
   expect(errors).toEqual([]);
 });
 

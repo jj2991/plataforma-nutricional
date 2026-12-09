@@ -266,6 +266,17 @@ function reId(d: DayPlan): DayPlan {
   return { ...d, id: uid("d_"), slots: d.slots.map(reIdSlot) };
 }
 
+/** Cardápio da biblioteca → novo dia do plano (cópia com novos ids). */
+export function appendDayFrom(doc: PlanDocument, src: DayPlan, name: string): { doc: PlanDocument; dayId: string } {
+  const day = reId({ ...clone(src), name, weekdays: [] });
+  return { doc: { ...doc, days: [...doc.days, day] }, dayId: day.id };
+}
+
+/** Cardápio da biblioteca → substitui as refeições de um dia do plano (mantém nome e dias da semana). */
+export function replaceDaySlots(doc: PlanDocument, dayId: string, src: DayPlan): PlanDocument {
+  return mapDay(doc, dayId, (d) => ({ ...d, slots: clone(src.slots).map(reIdSlot) }));
+}
+
 /** Copia um plano inteiro (plano anterior ou modelo de dia) com novos ids. */
 export function clonePlan(doc: PlanDocument): PlanDocument {
   return { ...clone(doc), days: doc.days.map((d) => reId(clone(d))) };

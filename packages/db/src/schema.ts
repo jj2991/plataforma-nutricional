@@ -229,6 +229,7 @@ export const recipes = pgTable("recipes", {
   ownerId: text("owner_id").notNull(),
   name: text("name").notNull(),
   definition: jsonb("definition").$type<RecipeDef>().notNull(),
+  favorite: boolean("favorite").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -247,6 +248,8 @@ export const mealTemplates = pgTable("meal_templates", {
   notes: text("notes"),
   preparation: text("preparation"),
   currentVersionId: text("current_version_id"),
+  /** exclusão lógica: some das listas; dietas guardam cópia e não mudam */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index("meal_templates_owner_idx").on(t.ownerId)]);

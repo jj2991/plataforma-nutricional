@@ -1,7 +1,7 @@
 "use client";
 /**
  * TELA PRIORITÁRIA — MONTAR DIETA
- * A. Biblioteca de refeições  B. Dia alimentar do paciente  C. Resumo nutricional
+ * A. Minha biblioteca (cardápios, refeições, receitas)  B. Dia alimentar do paciente  C. Resumo nutricional
  * Toda alteração passa pelas operações puras de @porcao/core (editor.ts) e o motor
  * recalcula o dia a partir dos itens. Desfazer = voltar ao documento anterior.
  */
@@ -127,10 +127,33 @@ export function DietBuilder(p: Props) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<MealCategory | "">("");
   const [fav, setFav] = useState(false);
-  const [tag, setTag] = useState("");
-  const tags = useMemo(() => [...new Set(templates.flatMap((t) => t.tags))].sort(), [templates]);
+  const [libTab, setLibTab] = useState<"cardapios" | "refeicoes" | "receitas">("refeicoes");
+  const [menus, setMenus] = useState<{ id: string; name: string; document: PlanDocument }[] | null>(null);
+  const [recipes, setRecipes] = useState<{ id: string; name: string; favorite: boolean; definition: E.RecipeDef }[] | null>(null);
+  useEffect(() => {
+    if (libTab === "cardapios" && !menus) api<{ id: string; name: string; document: PlanDocument }[]>("/day-templates").then(setMenus).catch(() => setMenus([]));
+    if (libTab === "receitas" && !recipes) api<{ id: string; name: string; favorite: boolean; definition: E.RecipeDef }[]>("/recipes").then(setRecipes).catch(() => setRecipes([]));
+  }, [libTab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (slot) setCat(slot.category === "outro" ? "" : slot.category); }, [slotId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const libShown = useMemo(() => E.filterLibrary(templates, { query: q, category: cat, favoritesOnly: fav, tags: tag ? [tag] : [] }), [templates, q, cat, fav, tag]);
+  const libShown = useMemo(() => E.filterLibrary(templates, { query: q, category: cat, favoritesOnly: fav, tags: [] }), [templates, q, cat, fav]);
+  const menusShown = (menus ?? []).filter((m) => E.matchesQuery(m.name, q));
+  const recipesShown = (recipes ?? []).filter((r) => (!fav || r.favorite) && E.matchesQuery(r.name, q));
+
+  function useMenu(m: { name: string; document: PlanDocument }, mode: "replace" | "new") {
+    const src = m.document.days[0];
+    if (!src || !day) return;
+    if (mode === "replace") { apply(`Carregar cardápio ${m.name}`, (d) => E.replaceDaySlots(d, day.id, src)); flash(`Cardápio “${m.name}” carregado em ${day.name}`); }
+    else { let id = ""; apply(`Novo dia ${m.name}`, (d) => { const r = E.appendDayFrom(d, src, m.name); id = r.dayId; return r.doc; }); setTimeout(() => id && setDayId(id), 0); flash(`Cardápio “${m.name}” adicionado como novo dia`); }
+  }
+  async function useRecipe(r: { id: string; name: string; definition: E.RecipeDef }) {
+    if (!day || !slot) return flash("Selecione um horário no dia");
+    try {
+      const [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: `recipe:${r.id}`, quantity: 1, unit: "porcao", measureLabel: r.definition.portionLabel ?? "porção" }] } });
+      const ref = E.referenceOption(slot);
+      apply(`Receita ${r.name}`, (d) => (ref ? E.addItem(d, day.id, slot.id, ref.id, item) : E.replaceReference(d, day.id, slot.id, E.newAdHocOption(r.name, [item]))));
+      flash(`${r.name} (1 ${r.definition.portionLabel ?? "porção"}) adicionada em ${slot.label}`);
+    } catch (e) { flash((e as Error).message); }
+  }
 
   function nextEmptySlot(after: string, d: PlanDocument) {
     const dd = d.days.find((x) => x.id === dayId);
@@ -218,39 +241,81 @@ export function DietBuilder(p: Props) {
   if (!day) return <div className="p-6">Plano sem cardápio. <button className="btn" onClick={() => apply("Novo cardápio", (d) => E.addDay(d, "Dia").doc)}>Criar cardápio</button></div>;
 
   const libraryPanel = (
-    <section className="flex min-h-0 flex-col" aria-label="Biblioteca de refeições">
+    <section className="flex min-h-0 flex-col" aria-label="Minha biblioteca">
       <div className="space-y-2 border-b border-navy-900/10 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">A. Biblioteca de refeições</h2>
-          <a className="btn-ghost" href="/alimentos?aba=refeicoes" target="_blank">Gerenciar</a>
+          <h2 className="text-sm font-semibold">A. Minha biblioteca</h2>
+          <a className="btn-ghost" href={`/alimentos?aba=${libTab}`} target="_blank">Gerenciar</a>
         </div>
-        <input className="input" placeholder="Buscar refeição ou alimento" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar na biblioteca" />
-        <div className="flex flex-wrap gap-1">
-          <select className="input w-auto py-1 text-xs" value={cat} onChange={(e) => setCat(e.target.value as MealCategory | "")} aria-label="Tipo de refeição">
-            <option value="">Todos os tipos</option>
-            {Object.entries(E.MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <select className="input w-auto py-1 text-xs" value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag"><option value="">Tags</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>
-          <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} /> Favoritas</label>
+        <div className="segmented flex" role="tablist" aria-label="Minha biblioteca">
+          {([["cardapios", "Cardápios"], ["refeicoes", "Refeições"], ["receitas", "Receitas"]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={libTab === k} className={`flex-1 px-2 text-xs ${libTab === k ? "tab-active" : "tab"}`} onClick={() => setLibTab(k)}>{l}</button>
+          ))}
         </div>
-        <div className="text-xs text-slate-500">Destino: <b className="text-brand-800">{slot ? `${slot.label} · ${slot.time}` : "selecione um horário"}</b></div>
+        <input className="input" placeholder={libTab === "cardapios" ? "Buscar cardápio" : libTab === "receitas" ? "Buscar receita" : "Buscar refeição ou alimento"} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar na biblioteca" />
+        {libTab !== "cardapios" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {libTab === "refeicoes" && <select className="input w-auto py-1 text-xs" value={cat} onChange={(e) => setCat(e.target.value as MealCategory | "")} aria-label="Tipo de refeição">
+              <option value="">Tipos de refeições</option>
+              {Object.entries(E.MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>}
+            <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} /> Favoritas</label>
+          </div>
+        )}
+        <div className="text-xs text-slate-500">{libTab === "cardapios" ? <>Dia atual: <b className="text-brand-800">{day.name}</b></> : <>Destino: <b className="text-brand-800">{slot ? `${slot.label} · ${slot.time}` : "selecione um horário"}</b></>}</div>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-        {libShown.map((t) => {
-          const r = restrictionOf(t.currentVersion.items, t.name);
-          return (
-            <MealCard key={t.id} t={t} all={templates} flags={r.flags} unknown={r.unknown.map((u) => `${u.itemName}: ${u.reason}`)} onPreview={() => setPreview(t)}
-              actions={slot && slotRef ? <>
-                <button className="btn-ghost bg-brand-50 text-brand-800" onClick={() => useTemplate(t, "set")} data-action="trocar">Trocar refeição</button>
-                <button className="btn-ghost" onClick={() => useTemplate(t, "alternative")} data-action="alternativa">Oferecer alternativa</button>
-                <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
-              </> : <>
-                <button className="btn-ghost bg-brand-700 text-white hover:bg-brand-800" onClick={() => useTemplate(t, "set")} disabled={!slot} data-action="adicionar">Adicionar{slot ? ` ao ${slot.label.toLowerCase()}` : ""}</button>
-                <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
-              </>} />
-          );
-        })}
-        {!libShown.length && <p className="text-sm text-slate-500">Nenhuma refeição para este filtro.</p>}
+        {libTab === "refeicoes" && <>
+          {libShown.map((t) => {
+            const r = restrictionOf(t.currentVersion.items, t.name);
+            return (
+              <MealCard key={t.id} t={t} all={templates} flags={r.flags} unknown={r.unknown.map((u) => `${u.itemName}: ${u.reason}`)} onPreview={() => setPreview(t)}
+                actions={slot && slotRef ? <>
+                  <button className="btn-ghost bg-brand-50 text-brand-800" onClick={() => useTemplate(t, "set")} data-action="trocar">Trocar refeição</button>
+                  <button className="btn-ghost" onClick={() => useTemplate(t, "alternative")} data-action="alternativa">Oferecer alternativa</button>
+                  <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
+                </> : <>
+                  <button className="btn-ghost bg-brand-700 text-white hover:bg-brand-800" onClick={() => useTemplate(t, "set")} disabled={!slot} data-action="adicionar">Adicionar{slot ? ` ao ${slot.label.toLowerCase()}` : ""}</button>
+                  <button className="btn-ghost" onClick={() => setPreview(t)}>Ver composição</button>
+                </>} />
+            );
+          })}
+          {!libShown.length && <p className="text-sm text-slate-500">Nenhuma refeição para este filtro.</p>}
+        </>}
+        {libTab === "cardapios" && <>
+          {menusShown.map((m) => {
+            const d0 = m.document.days[0];
+            const t = d0 ? E.computeDay(d0, {}) : null;
+            return (
+              <div key={m.id} className="card p-3" data-testid="biblioteca-cardapio" data-name={m.name}>
+                <div className="text-sm font-semibold">{m.name}</div>
+                {t && <div className="num text-[11px] text-slate-600">{E.fmt(t.energy_kcal.value)} kcal · <span className="text-ptn">P {E.fmt(t.protein_g.value, 1)}</span> · <span className="text-cho">C {E.fmt(t.carbohydrate_g.value, 1)}</span> · <span className="text-lip">L {E.fmt(t.lipids_g.value, 1)}</span></div>}
+                <div className="mt-0.5 text-[11px] text-slate-500">{d0?.slots.map((s) => `${s.time} ${s.label}`).join(" · ")}</div>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  <button className="btn-ghost bg-brand-700 text-white hover:bg-brand-800" onClick={() => useMenu(m, "replace")}>Carregar neste dia</button>
+                  <button className="btn-ghost" onClick={() => useMenu(m, "new")}>Adicionar como novo dia</button>
+                </div>
+              </div>
+            );
+          })}
+          {menus && !menusShown.length && <p className="text-sm text-slate-500">Nenhum cardápio salvo. Crie em Alimentos › Cardápios ou use “Salvar dia como modelo”.</p>}
+        </>}
+        {libTab === "receitas" && <>
+          {recipesShown.map((r) => {
+            const f = E.recipeToFood(r.definition);
+            const portion = r.definition.portionGrams / f.basisGrams;
+            const kc = f.nutrients.energy_kcal, pt = f.nutrients.protein_g, ch = f.nutrients.carbohydrate_g, lp = f.nutrients.lipids_g;
+            const v = (x: E.NutrientValue | undefined, d = 1) => (typeof x === "number" ? E.fmt(x * portion, d) : "—");
+            return (
+              <div key={r.id} className="card p-3" data-testid="biblioteca-receita" data-name={r.name}>
+                <div className="text-sm font-semibold">{r.favorite ? "★ " : ""}{r.name}</div>
+                <div className="num text-[11px] text-slate-600">1 {r.definition.portionLabel ?? "porção"} ({E.fmt(r.definition.portionGrams)} g): {v(kc, 0)} kcal · <span className="text-ptn">P {v(pt)}</span> · <span className="text-cho">C {v(ch)}</span> · <span className="text-lip">L {v(lp)}</span></div>
+                <button className="btn-ghost mt-2 bg-brand-700 text-white hover:bg-brand-800" disabled={!slot} onClick={() => useRecipe(r)}>Adicionar{slot ? ` ao ${slot.label.toLowerCase()}` : ""}</button>
+              </div>
+            );
+          })}
+          {recipes && !recipesShown.length && <p className="text-sm text-slate-500">Nenhuma receita. Crie em Alimentos › Receitas.</p>}
+        </>}
       </div>
     </section>
   );
@@ -353,7 +418,7 @@ export function DietBuilder(p: Props) {
       )}
       {/* Abas no celular/tablet */}
       <div className="no-print flex justify-center border-b border-navy-900/10 bg-white/55 p-2 backdrop-blur-xl lg:hidden"><div className="segmented w-full">
-        {(["biblioteca", "dia", "resumo"] as const).map((t) => <button key={t} className={`flex-1 ${mobileTab === t ? "tab-active" : "tab"}`} onClick={() => setMobileTab(t)}>{t === "biblioteca" ? "Biblioteca" : t === "dia" ? "Dia" : "Resumo"}</button>)}
+        {(["biblioteca", "dia", "resumo"] as const).map((t) => <button key={t} className={`flex-1 ${mobileTab === t ? "tab-active" : "tab"}`} onClick={() => setMobileTab(t)}>{t === "biblioteca" ? "Minha biblioteca" : t === "dia" ? "Dia" : "Resumo"}</button>)}
       </div></div>
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(280px,1fr)_minmax(380px,1.6fr)_minmax(340px,1.05fr)]">
         <div className={`min-h-0 border-r border-navy-900/10 bg-slate-50 ${mobileTab === "biblioteca" ? "flex" : "hidden"} flex-col lg:flex`}>{libraryPanel}</div>

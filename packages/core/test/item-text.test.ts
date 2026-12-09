@@ -27,3 +27,20 @@ describe("descrição para o paciente", () => {
     expect(doc.days[0].slots[0].options[0].name).toBe("Almoço 2");
   });
 });
+
+import { appendDayFrom, replaceDaySlots } from "../src";
+describe("cardápio da biblioteca no plano", () => {
+  it("adiciona como novo dia e substitui as refeições com ids novos", () => {
+    let src = addDay(emptyPlan(), "Modelo"); const sd = src.dayId; src = { ...src, doc: addSlot(src.doc, sd, "cafe", "07:00").doc };
+    const tpl = src.doc.days[0];
+    const base = addDay(emptyPlan(), "Dia de treino");
+    const a = appendDayFrom(base.doc, tpl, "Cardápio X");
+    expect(a.doc.days).toHaveLength(2);
+    expect(a.doc.days[1].name).toBe("Cardápio X");
+    expect(a.doc.days[1].slots[0].id).not.toBe(tpl.slots[0].id);
+    const r = replaceDaySlots(base.doc, base.dayId, tpl);
+    expect(r.days[0].name).toBe("Dia de treino");
+    expect(r.days[0].slots).toHaveLength(1);
+    expect(r.days[0].slots[0].id).not.toBe(tpl.slots[0].id);
+  });
+});

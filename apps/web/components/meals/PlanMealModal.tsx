@@ -14,8 +14,8 @@ export interface PlanMealDraft { time: string; category: MealCategory; label: st
 
 const newId = () => `it_${Math.random().toString(36).slice(2, 10)}`;
 
-export function PlanMealModal({ initial, editing, templates, onClose, onSave, onTemplateSaved }: {
-  initial: PlanMealDraft; editing?: boolean; templates: MealTemplateSummary[];
+export function PlanMealModal({ initial, editing, templates, onClose, onSave, onTemplateSaved, level = 0 }: {
+  initial: PlanMealDraft; editing?: boolean; templates: MealTemplateSummary[]; level?: number;
   onClose: () => void; onSave: (d: PlanMealDraft) => void; onTemplateSaved?: (t: MealTemplateSummary) => void;
 }) {
   const [d, setD] = useState(initial);
@@ -50,7 +50,7 @@ export function PlanMealModal({ initial, editing, templates, onClose, onSave, on
   }
 
   return (
-    <Sheet wide title={editing ? "Editar refeição" : "Adicionar refeição"} onClose={onClose} testId="refeicao-plano" footer={<>
+    <Sheet wide level={level} title={editing ? "Editar refeição" : "Adicionar refeição"} onClose={onClose} testId="refeicao-plano" footer={<>
       {err && <span className="mr-auto text-sm font-medium text-over" role="alert">{err}</span>}
       <button className="btn" onClick={onClose}>Cancelar</button>
       <button className="btn-primary" onClick={save}>{editing ? "Salvar alterações" : "Salvar refeição"}</button>
@@ -82,7 +82,7 @@ export function PlanMealModal({ initial, editing, templates, onClose, onSave, on
           </select></div>
         <div><label className="label" htmlFor="pm-desc">Descrição</label><input id="pm-desc" className="input" value={d.label} onChange={(e) => setD({ ...d, label: e.target.value })} placeholder="Ex.: Colação" /></div>
       </div>
-      <div><span className="label">Alimentos selecionados</span><MealItemsTable items={d.items} onChange={(items) => setD({ ...d, items })} /></div>
+      <div><span className="label">Alimentos selecionados</span><MealItemsTable level={level + 1} items={d.items} onChange={(items) => setD({ ...d, items })} /></div>
       <div><label className="label" htmlFor="pm-obs">Observação</label><textarea id="pm-obs" className="input" rows={2} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Ex.: Carne sem gordura; suco com a fruta nas quantidades descritas" /></div>
     </Sheet>
   );

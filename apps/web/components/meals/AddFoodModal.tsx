@@ -8,11 +8,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { computeItem, defaultItemNote, fmt, FOOD_SOURCES, matchesQuery, recipeToFood, type FoodSnapshot, type MealItem, type RecipeDef, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { NumberInput } from "@/components/NumberInput";
-import { LabelFoodForm } from "@/components/LabelFoodForm";
+import { MyFoodForm } from "./MyFoodForm";
 import type { FoodRow } from "@/components/FoodPicker";
 import { Sheet } from "./Sheet";
 
-const TABLES: [string, string][] = [["TACO", "TACO"], ["TBCA", "TBCA"], ["IBGE", "IBGE"], ["ROTULO", "Meus alimentos"], ["RECEITA", "Receitas"]];
+const TABLES: [string, string][] = [["TACO", "TACO"], ["IBGE", "IBGE"], ["ROTULO", "Meus alimentos"], ["RECEITA", "Receitas"]];
 
 const snapOf = (f: FoodRow): FoodSnapshot => ({ foodId: f.id, name: f.name, brand: f.brand, source: f.sourceCode as FoodSnapshot["source"], sourceRef: f.sourceRef, preparation: f.preparation, basisGrams: f.basisGrams, gramsPerMl: f.gramsPerMl, nutrients: f.nutrients, measures: f.measures });
 
@@ -114,8 +114,8 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
             </ul>
           )}
           {!food && q.trim().length >= 2 && rows.length === 0 && <p className="mt-1 text-xs text-slate-500">Nada encontrado nas tabelas marcadas.</p>}
-          <button type="button" className="btn-ghost mt-1" onClick={() => setShowLabel((s) => !s)}>+ Adicionar alimento não encontrado (cadastrar pelo rótulo)</button>
-          {showLabel && <div className="rounded-xl border border-brand-200 bg-brand-50 p-3"><LabelFoodForm onSaved={(f) => { setShowLabel(false); choose(f); setQ(f.name); }} onCancel={() => setShowLabel(false)} /></div>}
+          <button type="button" className="btn-ghost mt-1" onClick={() => setShowLabel((s) => !s)}>+ Alimento não encontrado? Cadastrar em Meus alimentos</button>
+          {showLabel && <MyFoodForm level={level + 1} onSaved={(f) => { setShowLabel(false); choose(f); setQ(f.name); }} onClose={() => setShowLabel(false)} />}
         </div>
       )}
 
@@ -131,7 +131,7 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
               </select></div>
             <div><label className="label" htmlFor="af-qtd">Quantidade</label><NumberInput id="af-qtd" value={qty} onValue={setQty} /></div>
           </div>
-          {preview && !preview.error && <div className="num text-xs text-slate-600">PTN <b>{fmt(preview.totals.protein_g.value, 1)} g</b> · CHO <b>{fmt(preview.totals.carbohydrate_g.value, 1)} g</b> · LIP <b>{fmt(preview.totals.lipids_g.value, 1)} g</b> · <b>{fmt(preview.totals.energy_kcal.value)} kcal</b>{preview.grams !== null && unit !== "g" ? ` · ${fmt(preview.grams)} g` : ""}</div>}
+          {preview && !preview.error && <div className="num text-xs text-slate-600"><span className="text-ptn">PTN <b>{fmt(preview.totals.protein_g.value, 1)} g</b></span> · <span className="text-cho">CHO <b>{fmt(preview.totals.carbohydrate_g.value, 1)} g</b></span> · <span className="text-lip">LIP <b>{fmt(preview.totals.lipids_g.value, 1)} g</b></span> · <b>{fmt(preview.totals.energy_kcal.value)} kcal</b>{preview.grams !== null && unit !== "g" ? ` · ${fmt(preview.grams)} g` : ""}</div>}
           <div>
             <label className="label" htmlFor="af-desc">Descrição para o paciente</label>
             <textarea id="af-desc" className="input" rows={3} value={note} onChange={(e) => { setNote(e.target.value); setTouched(true); }} placeholder="Ex.: Batata inglesa (50 g) OU Batata doce (30 g) OU Aipim (20 g)" />

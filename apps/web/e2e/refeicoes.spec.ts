@@ -27,7 +27,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await page.getByRole("button", { name: "Nova refeição" }).click();
   const pop = page.getByTestId("refeicao-popup");
   await pop.getByLabel("Descrição da refeição").fill(nome);
-  await pop.getByLabel("Horário").selectOption({ label: "Lanche da manhã" });
+  await pop.getByLabel("Tipo").selectOption({ label: "Lanche da manhã" });
   await pop.getByRole("button", { name: "Adicionar alimento" }).click();
   const af = page.getByTestId("adicionar-alimento");
   await af.getByLabel("Lista de alimentos").fill("batata inglesa cozida");

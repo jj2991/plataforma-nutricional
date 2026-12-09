@@ -99,6 +99,9 @@ export const ROUTES: Record<string, Handler> = {
   "GET /foods/sources": async () => foodsSvc.listSources(),
   "GET /foods/:id/equivalents": async ({ actor, params }) => foodsSvc.equivalentFoods(actor, params.id),
   "POST /foods/label": async ({ actor, body }) => foodsSvc.createLabelFood(actor, body),
+  "GET /foods/mine": async ({ actor }) => foodsSvc.listMyFoods(actor),
+  "PUT /foods/mine/:id": async ({ actor, params, body }) => foodsSvc.updateLabelFood(actor, params.id, body),
+  "DELETE /foods/mine/:id": async ({ actor, params }) => foodsSvc.deleteLabelFood(actor, params.id),
 
   // Biblioteca
   "GET /library": async ({ actor, query }) => library.listTemplates(actor, { includeArchived: query.get("archived") === "1" }),
@@ -106,12 +109,18 @@ export const ROUTES: Record<string, Handler> = {
   "PATCH /library/:id": async ({ actor, params, body }) => library.updateTemplateMeta(actor, params.id, body),
   "POST /library/:id/versions": async ({ actor, params, body }) => library.updateTemplateItems(actor, params.id, body.items),
   "GET /library/:id/versions": async ({ actor, params }) => library.templateHistory(actor, params.id),
+  "DELETE /library/:id": async ({ actor, params }) => library.deleteTemplate(actor, params.id),
   "POST /library/:id/duplicate": async ({ actor, params, body }) => library.duplicateTemplate(actor, params.id, body.name, body.multiplier ?? 1, body.overrides ?? {}),
   "POST /library/items": async ({ actor, body }) => library.buildItems(actor, body.items),
   "GET /recipes": async ({ actor }) => library.listRecipes(actor),
   "POST /recipes": async ({ actor, body }) => library.createRecipe(actor, body),
+  "PUT /recipes/:id": async ({ actor, params, body }) => library.updateRecipe(actor, params.id, body),
+  "PATCH /recipes/:id": async ({ actor, params, body }) => library.patchRecipe(actor, params.id, body),
+  "POST /recipes/:id/duplicate": async ({ actor, params, body }) => library.duplicateRecipe(actor, params.id, body?.name),
   "GET /day-templates": async ({ actor }) => library.listDayTemplates(actor),
   "POST /day-templates": async ({ actor, body }) => library.saveDayTemplate(actor, body.name, body.document),
+  "PUT /day-templates/:id": async ({ actor, params, body }) => library.updateDayTemplate(actor, params.id, body.name, body.document),
+  "DELETE /day-templates/:id": async ({ actor, params }) => library.deleteDayTemplate(actor, params.id),
 
   // Planos
   "GET /plans/:id": async ({ actor, params }) => plans.getPlan(actor, params.id),

@@ -1,15 +1,16 @@
 "use client";
 import { useState } from "react";
-import { computeItems, type MealItem } from "@porcao/core";
+import { computeItems, type MealItem, type RecipeDef } from "@porcao/core";
 import { api } from "@/lib/api-client";
-import { parseNum } from "@/lib/num";
+import { numToInput, parseNum } from "@/lib/num";
 import { ItemsEditor } from "./library";
 import { MacroLine } from "./Nutrition";
 
 /** Receita: ingredientes + rendimento (peso pronto) + porção. Vira um "alimento" usável nas refeições. */
-export function RecipeForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => void }) {
-  const [name, setName] = useState(""); const [items, setItems] = useState<MealItem[]>([]);
-  const [yieldG, setYield] = useState(""); const [portion, setPortion] = useState(""); const [portionLabel, setPL] = useState("porção"); const [instructions, setInstr] = useState("");
+export function RecipeForm({ initial, onSaved, onCancel }: { initial?: { id: string; definition: RecipeDef }; onSaved: () => void; onCancel: () => void }) {
+  const d = initial?.definition;
+  const [name, setName] = useState(d?.name ?? ""); const [items, setItems] = useState<MealItem[]>(d?.ingredients ?? []);
+  const [yieldG, setYield] = useState(numToInput(d?.yieldGrams)); const [portion, setPortion] = useState(numToInput(d?.portionGrams)); const [portionLabel, setPL] = useState(d?.portionLabel ?? "porção"); const [instructions, setInstr] = useState(d?.instructions ?? "");
   const [err, setErr] = useState("");
   return (
     <div className="space-y-2">
@@ -27,7 +28,9 @@ export function RecipeForm({ onSaved, onCancel }: { onSaved: () => void; onCance
       <div className="flex gap-2">
         <button className="btn-primary" onClick={async () => {
           try {
-            await api("/recipes", { body: { name, yieldGrams: parseNum(yieldG), portionGrams: parseNum(portion), portionLabel, instructions, ingredients: items.map((i) => ({ foodId: i.food.foodId, quantity: i.quantity, unit: i.unit, measureLabel: i.measure?.label, measureGrams: i.measure?.grams })) } });
+            const body = { name, yieldGrams: parseNum(yieldG), portionGrams: parseNum(portion), portionLabel, instructions, ingredients: items };
+            if (initial) await api(`/recipes/${initial.id}`, { method: "PUT", body });
+            else await api("/recipes", { body });
             onSaved();
           } catch (e) { setErr((e as Error).message); }
         }}>Salvar receita</button>
