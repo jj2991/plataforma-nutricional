@@ -152,7 +152,7 @@ export function PlanoResumo({ days }: { days: DietDay[] }) {
       {days.map((d) => (
         <div key={d.name} className="rounded-xl bg-white/60 p-2" data-testid="rs-plano-dia">
           {days.length > 1 && <div className="mb-1 text-xs font-semibold text-slate-600">{d.name}</div>}
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             <Stat label="Calorias" value={d.kcal} unit="kcal" digits={0} strong />
             <Stat label="Proteína" value={d.protein} unit="g" digits={0} />
             <Stat label="Carboidrato" value={d.carb} unit="g" digits={0} />
