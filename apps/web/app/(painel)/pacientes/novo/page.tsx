@@ -14,7 +14,7 @@ export default function NovoPaciente() {
   const mobileOk = v.ddi === "55" ? !!normalizeMobile(v.mobile) : !!normalizeIntlMobile(fullMobile);
   const hints: Record<string, string> = {
     birthDate: v.birthDate.length === 10 ? (bd ? `${ageOn(bd)} anos` : "Data inválida") : "dd/mm/aaaa",
-    mobile: v.mobile ? (mobileOk ? "✓" : v.ddi === "55" ? "Informe DDD + 9 dígitos" : "Número incompleto") : v.ddi === "55" ? "Ex.: (11) 98765-4321" : "Número sem o código do país",
+    mobile: v.mobile ? (mobileOk ? "✓ Celular válido" : v.ddi === "55" ? "Informe DDD + 9 dígitos" : "Número incompleto") : v.ddi === "55" ? "Ex.: (11) 98765-4321" : "Número sem o código do país",
     cpf: v.cpf ? (v.cpf.length === 14 ? (isValidCpf(v.cpf) ? "✓ CPF válido" : "CPF inválido") : "000.000.000-00") : "000.000.000-00",
   };
   async function submit(e: React.FormEvent) {

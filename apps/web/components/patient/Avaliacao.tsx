@@ -99,10 +99,10 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
             </select></div>
           <div>
             <div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Pregas cutâneas (mm){protocol ? <span className="ml-1 normal-case text-brand-700">· destacadas as {used.size} usadas em {protocol.label}</span> : null}</div>
-            <div className="grid grid-cols-3 gap-2 md:grid-cols-5 xl:grid-cols-9">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
               {SKINFOLD_ORDER.map((k) => (
-                <div key={k} className={used.has(k) ? "rounded-xl bg-brand-50 p-1 ring-1 ring-brand-500" : "p-1"}>
-                  <label className="label" htmlFor={`sk-${k}`}>{SKINFOLD_SITES[k]}</label>
+                <div key={k} className={`flex flex-col justify-end rounded-xl p-1.5 ${used.has(k) ? "bg-brand-50 ring-1 ring-brand-500" : ""}`}>
+                  <label className="label whitespace-nowrap" htmlFor={`sk-${k}`}>{SKINFOLD_SITES[k]}</label>
                   <input id={`sk-${k}`} className="input px-2" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} />
                 </div>
               ))}
