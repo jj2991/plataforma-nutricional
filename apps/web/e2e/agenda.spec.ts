@@ -119,7 +119,7 @@ test("painel inicial: clicar na agenda de hoje abre o popup; link para a agenda"
   await expect(hoje.getByText("Teste do painel")).toHaveCount(0);
 });
 
-test("agenda: apenas horários agendados esconde horas e dias vazios", async ({ page }) => {
+test("agenda: apenas horários agendados esconde só as horas vazias", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);
   const d = new Date(Date.now() + (3000 + Math.floor(Math.random() * 3000)) * 864e5); d.setDate(d.getDate() + ((3 - d.getDay() + 7) % 7));
@@ -140,7 +140,7 @@ test("agenda: apenas horários agendados esconde horas e dias vazios", async ({ 
     await expect(grade.getByText("10:00", { exact: true })).toBeVisible();
     await expect(grade.getByText("15:00", { exact: true })).toBeVisible();
     await expect(grade.getByText("12:00", { exact: true })).toHaveCount(0);
-    await expect(grade.getByTestId("previsoes-do-dia")).toHaveCount(1); // só a quarta com agendamentos
+    await expect(grade.getByTestId("previsoes-do-dia")).toHaveCount(7); // os dias da semana continuam; só as horas vazias somem
     const b = page.locator('[data-testid="bloco-agenda"]', { hasText: "Teste compacto B" });
     await expect(b).toBeVisible();
     // Preferência lembrada ao recarregar

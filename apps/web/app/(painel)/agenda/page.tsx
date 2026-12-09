@@ -34,7 +34,7 @@ export default function Agenda() {
   const allDays = useMemo(() => { const out: Date[] = []; for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; }, [from, to]);
   const byDay = (d: Date) => rows.filter((r) => ymd(new Date(r.a.startsAt)) === ymd(d));
   // Semana: só os dias de atendimento (Configurações › Agenda), mais qualquer dia que tenha algo marcado.
-  const days = view === "semana" ? allDays.filter((d) => byDay(d).length > 0 || (!onlyBooked && cfg.days.includes(d.getDay()))) : allDays;
+  const days = view === "semana" ? allDays.filter((d) => byDay(d).length > 0 || cfg.days.includes(d.getDay())) : allDays;
   // Grade: horário de atendimento configurado; se algo foi marcado fora dele, a grade se estende até ali.
   const timed = rows.filter((r) => !r.a.allDay && days.some((d) => ymd(d) === ymd(new Date(r.a.startsAt))));
   const minH = Math.min(cfg.startHour, ...timed.map((r) => new Date(r.a.startsAt).getHours()));
