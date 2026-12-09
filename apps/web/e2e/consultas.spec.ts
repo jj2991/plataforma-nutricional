@@ -1,4 +1,4 @@
-/** Consultas: criar, completar pelo cartão, editar e apagar; arquivar e apagar paciente. Usa um paciente próprio. */
+/** Resumo automático por data, editar avaliação, financeiro, apagar dia; arquivar e apagar paciente. Usa um paciente próprio. */
 import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -17,36 +17,59 @@ async function login(page: Page) {
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
 }
 
-test("nova consulta, completar pelo cartão, editar, apagar; arquivar e apagar paciente", async ({ page }) => {
+test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; arquivar e apagar paciente", async ({ page }) => {
   await login(page);
   const nome = `Teste Consultas ${stamp}`;
   const p = await (await page.request.post("/api/v1/patients", { data: { fullName: nome, birthDate: "1992-05-10", email: `consultas.${stamp}@exemplo.dev`, mobile: "21987650000", cpf: gerarCpf(stamp), sex: "F" } })).json();
   await page.goto(`/pacientes/${p.id}`);
 
-  // Nova consulta
-  await page.getByRole("button", { name: "Nova consulta" }).click();
-  const form = page.getByTestId("form-consulta");
-  await form.getByLabel("Data").fill("2026-11-20");
-  await form.getByLabel("Resumo da consulta").fill("Primeiro atendimento: objetivo hipertrofia.");
-  await form.getByRole("button", { name: "Criar consulta" }).click();
-  const card = page.getByTestId("consulta").first();
-  await expect(card.getByText("Consulta inicial")).toBeVisible();
-  await expect(card.getByTestId("secao-resumo")).toContainText("objetivo hipertrofia");
+  // Resumo vazio: não precisa criar consulta, ele se monta pelas datas dos registros
+  await expect(page.getByRole("button", { name: "Nova consulta" })).toHaveCount(0);
+  await expect(page.getByTestId("linha-do-tempo")).toContainText("se monta sozinho");
 
-  // Adicionar avaliação a partir do cartão: abre a aba já com a data da consulta
-  await card.getByRole("button", { name: "Avaliação", exact: true }).click();
-  await expect(page.getByTestId("avaliacao-form").getByLabel("Data", { exact: true })).toHaveValue("2026-11-20");
+  // 1ª avaliação (20/11) feita direto na aba
+  await page.getByRole("button", { name: "Avaliação física", exact: true }).click();
+  const av = page.getByTestId("avaliacao-form");
+  await av.getByLabel("Data", { exact: true }).fill("2026-11-20");
   await page.getByLabel("Peso (kg)").fill("61,5");
   await page.getByLabel("Fórmula utilizada").selectOption("");
   await page.getByRole("button", { name: "Salvar avaliação" }).click();
   await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
+
   // Editar a avaliação: o mesmo registro muda, sem criar outro
   await page.getByTestId("linha-avaliacao").getByRole("button", { name: "Editar" }).click();
   await page.getByLabel("Peso (kg)").fill("62");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
   await page.getByRole("button", { name: "Resumo", exact: true }).click();
-  await expect(page.getByTestId("consulta").first().getByTestId("rs-peso")).toContainText("62,0 kg");
+  await expect(page.getByTestId("consulta")).toHaveCount(1);
+  const card = page.getByTestId("consulta").first();
+  await expect(card.getByText("Consulta inicial")).toBeVisible();
+  await expect(card.getByTestId("rs-peso")).toContainText("62,0 kg");
+
+  // 2ª avaliação em outra data: vira outro cartão, sem copiar a primeira
+  await page.getByRole("button", { name: "Avaliação física", exact: true }).click();
+  if (!(await page.getByTestId("avaliacao-form").isVisible())) await page.getByRole("button", { name: "Nova avaliação" }).click();
+  await page.getByTestId("avaliacao-form").getByLabel("Data", { exact: true }).fill("2026-12-04");
+  await page.getByLabel("Peso (kg)").fill("60");
+  await page.getByRole("button", { name: "Salvar avaliação" }).click();
+  await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(2);
+  await page.getByRole("button", { name: "Resumo", exact: true }).click();
+  await expect(page.getByTestId("consulta")).toHaveCount(2);
+  const novo = page.getByTestId("consulta").first();
+  await expect(novo.getByText("Retorno 1")).toBeVisible();
+  await expect(novo.getByTestId("rs-peso")).toContainText("60,0 kg");
+  await expect(novo.getByTestId("secao-anamnese")).toHaveCount(0);
+  await expect(novo).toContainText("Nada registrado");
+
+  // Texto do dia é opcional: editar resumo salva título e anotação
+  await novo.getByRole("button", { name: "Editar resumo" }).click();
+  await page.getByTestId("form-consulta").getByLabel("Título").fill("Retorno de dezembro");
+  await page.getByTestId("form-consulta").getByLabel("Resumo da consulta").fill("Boa adesão ao plano.");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page.getByTestId("consulta").first().getByText("Retorno de dezembro")).toBeVisible();
+  await expect(page.getByTestId("consulta").first().getByTestId("secao-resumo")).toContainText("Boa adesão");
+  await expect(page.getByTestId("consulta")).toHaveCount(2);
 
   // Financeiro: cobrança e pagamento parcial
   await page.getByRole("button", { name: "Financeiro", exact: true }).click();
@@ -65,25 +88,19 @@ test("nova consulta, completar pelo cartão, editar, apagar; arquivar e apagar p
   await expect(page.getByTestId("cobranca").getByTestId("saldo")).toContainText("150,00");
   await expect(page.getByTestId("fin-recebido")).toContainText("100,00");
   await expect(page.getByTestId("cobranca")).toContainText("Parcial");
+
+  // Apagar um dia pede confirmação; cancelar não apaga
   await page.getByRole("button", { name: "Resumo", exact: true }).click();
-
-  // Editar
-  await page.getByRole("button", { name: "Editar consulta" }).click();
-  await page.getByTestId("form-consulta").getByLabel("Título").fill("Avaliação de entrada");
-  await page.getByRole("button", { name: "Salvar alterações" }).click();
-  await expect(page.getByTestId("consulta").first().getByText("Avaliação de entrada")).toBeVisible();
-
-  // Apagar pede confirmação; cancelar não apaga
   await page.getByTestId("consulta").first().getByRole("button", { name: "Apagar" }).click();
   await expect(page.getByTestId("confirmar")).toContainText("avaliação física");
   await page.getByTestId("confirmar").getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByTestId("consulta")).toHaveCount(1);
+  await expect(page.getByTestId("consulta")).toHaveCount(2);
   await page.getByTestId("consulta").first().getByRole("button", { name: "Apagar" }).click();
-  await page.getByRole("button", { name: "Apagar consulta" }).click();
-  await expect(page.getByTestId("consulta")).toHaveCount(0);
-  // A avaliação do dia saiu junto
+  await page.getByRole("button", { name: "Apagar dia" }).click();
+  await expect(page.getByTestId("consulta")).toHaveCount(1);
+  // A avaliação do dia saiu junto; a outra ficou
   await page.getByRole("button", { name: "Avaliação física", exact: true }).click();
-  await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(0);
+  await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
 
   // Arquivar (com confirmação) e reativar
   await page.getByTestId("arquivar-paciente").click();

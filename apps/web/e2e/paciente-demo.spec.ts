@@ -79,7 +79,7 @@ test("resumo com anamnese, avaliação, gasto energético e plano por data", asy
   await expect(page.getByRole("button", { name: "Resumo", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Consultas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Diário" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Nova consulta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nova consulta" })).toHaveCount(0);
   const consultas = page.getByTestId("consulta");
   await expect(consultas).toHaveCount(3);
   // A mais recente vem aberta, com tudo junto

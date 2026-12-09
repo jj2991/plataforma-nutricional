@@ -70,6 +70,7 @@ export const ROUTES: Record<string, Handler> = {
   "POST /patients/:id/consultations": async ({ actor, params, body }) => consultationsSvc.createConsultation(actor, params.id, body),
   "PUT /consultations/:id": async ({ actor, params, body }) => consultationsSvc.updateConsultation(actor, params.id, body),
   "DELETE /consultations/:id": async ({ actor, params }) => consultationsSvc.deleteConsultation(actor, params.id),
+  "DELETE /patients/:id/days/:date": async ({ actor, params }) => consultationsSvc.deleteDay(actor, params.id, params.date),
   "GET /patients/:id/records": async ({ actor, params }) => patientsSvc.timeline(actor, params.id),
   "POST /patients/:id/records": async ({ actor, params, body }) => patientsSvc.addRecord(actor, params.id, { ...body, occurredAt: body.occurredAt ? new Date(body.occurredAt) : undefined }),
   "GET /patients/:id/plans": async ({ actor, params }) => plans.listPlans(actor, params.id),

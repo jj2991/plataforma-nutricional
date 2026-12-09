@@ -12,7 +12,7 @@ import { AnamneseResumo, AvaliacaoResumo, GastoResumo, PlanoResumo, sign, type A
 const KIND_LABEL: Record<string, string> = { consulta: "Consulta", retorno: "Retorno", evolucao: "Evolução", nota: "Nota", recordatorio24h: "Recordatório 24 h", habitos: "Hábitos", exame: "Exame", orientacao: "Orientação", questionario: "Questionário", anexo: "Anexo" };
 
 export interface Consultation {
-  id: string; date: string; title: string; summary: string; private: boolean;
+  id: string; saved: boolean; date: string; title: string; summary: string; private: boolean;
   appointment: { kind: string; status: string; modality: string; startsAt: string } | null;
   notes: { id: string; kind: string; title: string; content: string; private: boolean }[];
   anamnesis: { id: string; changeNote: string | null; data: Anamnesis } | null;
@@ -22,7 +22,6 @@ export interface Consultation {
 }
 export type GoTo = (tab: string, newOn?: string) => void;
 
-const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dataBR = (d: string) => new Date(`${d}T12:00`).toLocaleDateString("pt-BR");
 
 function ConsultaForm({ initial, onSave, onCancel, submit }: { initial: { date: string; title: string; summary: string; private: boolean }; onSave: (v: typeof initial) => Promise<void>; onCancel?: () => void; submit: string }) {
@@ -38,14 +37,12 @@ function ConsultaForm({ initial, onSave, onCancel, submit }: { initial: { date: 
         <div className="flex gap-2">{onCancel && <button type="button" className="btn" onClick={onCancel}>Cancelar</button>}<button className="btn-primary">{submit}</button></div>
       </div>
       {err && <p className="text-sm text-red-600 md:col-span-2">{err}</p>}
-      {!onCancel && <p className="text-[11px] text-slate-500 md:col-span-2">Depois de criar, adicione anamnese, avaliação física, gasto energético e plano alimentar direto no cartão da consulta. Tudo registrado nesse dia entra nela.</p>}
     </form>
   );
 }
 
 export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; go: GoTo; onForecast: (consultDate: string) => void }) {
   const [items, setItems] = useState<Consultation[] | null>(null);
-  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
   const load = () => api<Consultation[]>(`/patients/${patient.id}/consultations`).then(setItems);
@@ -60,9 +57,8 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
     <>
       {dialog}
       <Timeline
-        title="Resumo" newLabel="Nova consulta" adding={adding} setAdding={setAdding} testId="linha-do-tempo"
-        form={<ConsultaForm initial={{ date: hoje(), title: "", summary: "", private: true }} submit="Criar consulta" onSave={async (v) => { await api(`/patients/${patient.id}/consultations`, { body: v }); setAdding(false); await load(); }} />}
-        empty="Nenhuma consulta registrada ainda. Clique em “Nova consulta” para começar."
+        title="Resumo" testId="linha-do-tempo"
+        empty="O resumo se monta sozinho: cada anamnese, avaliação física, gasto energético e plano alimentar entra na data em que foi feito. Comece pela aba Anamnese."
         items={items?.map((c) => ({
           key: c.id, date: c.date, title: c.title, testId: "consulta",
           chips: <>
@@ -74,13 +70,13 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
           </>,
           body: editing === c.id ? (
             <ConsultaForm initial={{ date: c.date, title: c.title, summary: c.summary, private: c.private }} submit="Salvar alterações" onCancel={() => setEditing(null)}
-              onSave={async (v) => { await api(`/consultations/${c.id}`, { method: "PUT", body: v }); setEditing(null); await load(); }} />
+              onSave={async (v) => { if (c.saved) await api(`/consultations/${c.id}`, { method: "PUT", body: v }); else await api(`/patients/${patient.id}/consultations`, { body: v }); setEditing(null); await load(); }} />
           ) : (
             <div className="grid gap-3 md:grid-cols-2 [&>*]:min-w-0">
-              <Section icon={<CalendarCheck size={16} />} title="Resumo da consulta" className="md:col-span-2" testId="secao-resumo">
+              <Section icon={<CalendarCheck size={16} />} title="Resumo do dia" className="md:col-span-2" testId="secao-resumo">
                 {c.appointment && <p className="mb-2 text-xs text-slate-500">{c.appointment.kind === "retorno" ? "Retorno" : "Consulta"} {c.appointment.modality} · {new Date(c.appointment.startsAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {c.appointment.status}</p>}
-                {c.summary ? <p className="whitespace-pre-wrap text-sm text-slate-800">{c.summary}</p> : <p className="text-sm text-slate-500">Sem resumo.</p>}
-                <div className="mt-1.5">{c.private ? <span className="chip">privado</span> : <span className="chip bg-brand-50 text-brand-800">compartilhado com o paciente</span>}</div>
+                {c.summary ? <p className="whitespace-pre-wrap text-sm text-slate-800">{c.summary}</p> : <p className="text-sm text-slate-500">Sem anotações. Use “Editar resumo” para escrever o que foi conversado (opcional).</p>}
+                {c.summary && <div className="mt-1.5">{c.private ? <span className="chip">privado</span> : <span className="chip bg-brand-50 text-brand-800">compartilhado com o paciente</span>}</div>}
                 {c.notes.map((n) => (
                   <div key={n.id} className="mt-2 border-t border-navy-900/[0.06] pt-2">
                     <div className="flex flex-wrap items-center gap-1.5 text-sm"><b>{n.title}</b><span className="chip">{KIND_LABEL[n.kind] ?? n.kind}</span></div>
@@ -118,12 +114,12 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
           ),
           actions: editing === c.id ? undefined : <>
             <button className="btn mr-auto border-violet-200 text-violet-700 hover:bg-violet-50" data-testid="prever-retorno" onClick={() => onForecast(c.date)}><CalendarHeart size={14} /> Prever retorno</button>
-            <button className="btn" onClick={() => setEditing(c.id)}><Pencil size={14} /> Editar consulta</button>
-            <button className="btn-danger" onClick={() => confirm({
-              title: `Apagar “${c.title}”?`, danger: true, confirmLabel: "Apagar consulta",
-              message: <>A consulta de {dataBR(c.date)} sai da linha do tempo, junto com a anamnese, a avaliação física, o gasto energético e as anotações registradas nesse dia.{c.diet ? <> A dieta v{c.diet.versionNumber} já foi enviada ao paciente e continua no histórico do plano alimentar.</> : null} Os dados ficam guardados no histórico de alterações.</>,
-              onConfirm: async () => { await api(`/consultations/${c.id}`, { method: "DELETE" }); await load(); },
-            })}><Trash2 size={14} /> Apagar</button>
+            <button className="btn" onClick={() => setEditing(c.id)}><Pencil size={14} /> Editar resumo</button>
+            {(c.saved || c.anamnesis || c.assessment || c.target || c.notes.length > 0) && <button className="btn-danger" onClick={() => confirm({
+              title: `Apagar o dia ${dataBR(c.date)}?`, danger: true, confirmLabel: "Apagar dia",
+              message: <>O dia {dataBR(c.date)} sai do resumo, junto com a anamnese, a avaliação física, o gasto energético e as anotações registradas nesse dia.{c.diet ? <> A dieta v{c.diet.versionNumber} já foi enviada ao paciente e continua no histórico do plano alimentar.</> : null} Os dados ficam guardados no histórico de alterações.</>,
+              onConfirm: async () => { await api(`/patients/${patient.id}/days/${c.date}`, { method: "DELETE" }); await load(); },
+            })}><Trash2 size={14} /> Apagar</button>}
           </>,
         })) ?? null}
       />

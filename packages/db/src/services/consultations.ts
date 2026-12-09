@@ -45,7 +45,17 @@ export async function consultations(actor: Actor, patientId: string) {
     patientData(patientId),
     db.select({ sex: patients.sex, birthDate: patients.birthDate }).from(patients).where(eq(patients.id, patientId)).limit(1),
   ]);
-  const out = rows.map((c) => {
+  // O resumo se monta sozinho: cada data com anamnese, avaliação, gasto energético, plano, anotação
+  // principal ou texto do dia vira um cartão. A linha em "consultations" só guarda título/texto do dia.
+  const days = new Set<string>(rows.map((c) => c.date));
+  for (const a of d.anams) days.add(dayOf(a.createdAt));
+  for (const a of d.evals) days.add(a.date);
+  for (const t of d.tgts) days.add(dayOf(t.createdAt));
+  for (const v of d.versions) days.add(v.validFrom);
+  for (const r of d.recs) if (MAIN_NOTE_KINDS.includes(r.kind)) days.add(dayOf(r.occurredAt));
+  const out = [...days].sort().map((date, idx) => {
+    const row = last(rows.filter((x) => x.date === date));
+    const c = row ?? { id: `dia:${date}`, date, title: "", summary: "", private: true, updatedAt: null };
     const appointment = last(d.appts.filter((a) => dayOf(a.startsAt) === c.date));
     const notes = d.recs.filter((r) => !AUTO_KINDS.has(r.kind) && dayOf(r.occurredAt) === c.date);
     const anam = last(d.anams.filter((a) => dayOf(a.createdAt) === c.date));
@@ -90,7 +100,7 @@ export async function consultations(actor: Actor, patientId: string) {
       }),
     } : null;
     return {
-      id: c.id, date: c.date, title: c.title, summary: c.summary, private: c.private, updatedAt: c.updatedAt,
+      id: c.id, saved: !!row, date: c.date, title: c.title || (idx === 0 ? "Consulta inicial" : `Retorno ${idx}`), summary: c.summary, private: c.private, updatedAt: c.updatedAt,
       appointment: appointment ? { kind: appointment.kind, status: appointment.status, modality: appointment.modality, startsAt: appointment.startsAt } : null,
       notes: notes.map((n) => ({ id: n.id, kind: n.kind, title: n.title, content: n.content, private: n.private, occurredAt: n.occurredAt })),
       anamnesis: anam ? { id: anam.id, changeNote: anam.changeNote, data: anam.data } : null,
@@ -111,6 +121,9 @@ export async function createConsultation(actor: Actor, patientId: string, input:
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   const v = clean(input);
+  // Um cartão por data: se o dia já tem texto salvo, atualiza em vez de duplicar.
+  const same = await db.query.consultations.findFirst({ where: and(eq(consultationsT.patientId, patientId), eq(consultationsT.date, v.date), isNull(consultationsT.deletedAt)) });
+  if (same) return updateConsultation(actor, same.id, { ...v, title: v.title || same.title });
   if (!v.title) {
     const n = (await db.select({ id: consultationsT.id }).from(consultationsT).where(and(eq(consultationsT.patientId, patientId), isNull(consultationsT.deletedAt)))).length;
     v.title = n === 0 ? "Consulta inicial" : `Retorno ${n}`;
@@ -137,27 +150,37 @@ export async function updateConsultation(actor: Actor, id: string, input: Consul
   return row;
 }
 
-/** Apaga a consulta e o que foi registrado nela (anamnese, avaliação, meta, anotações). Dieta publicada fica. */
-export async function deleteConsultation(actor: Actor, id: string) {
-  const c = await own(actor, id);
+/** Apaga o dia do resumo e o que foi registrado nele (anamnese, avaliação, gasto energético, anotações). Dieta publicada fica. */
+export async function deleteDay(actor: Actor, patientId: string, date: string) {
+  requireNutritionist(actor);
+  await assertPatientAccess(actor, patientId, { clinical: true });
+  if (!DATE_RE.test(date)) throw new Invalid("Data inválida");
   const now = new Date();
-  const d = await patientData(c.patientId);
-  const sameDay = (x: Date) => dayOf(x) === c.date;
+  const d = await patientData(patientId);
+  const sameDay = (x: Date) => dayOf(x) === date;
+  const rows = await db.select({ id: consultationsT.id }).from(consultationsT).where(and(eq(consultationsT.patientId, patientId), eq(consultationsT.date, date), isNull(consultationsT.deletedAt)));
   const ids = {
+    consultations: rows.map((r) => r.id),
     anamneses: d.anams.filter((a) => sameDay(a.createdAt)).map((a) => a.id),
-    assessments: d.evals.filter((a) => a.date === c.date).map((a) => a.id),
+    assessments: d.evals.filter((a) => a.date === date).map((a) => a.id),
     targets: d.tgts.filter((t) => sameDay(t.createdAt)).map((t) => t.id),
     records: d.recs.filter((r) => sameDay(r.occurredAt)).map((r) => r.id),
   };
   await db.transaction(async (tx) => {
-    await tx.update(consultationsT).set({ deletedAt: now }).where(eq(consultationsT.id, id));
+    for (const x of ids.consultations) await tx.update(consultationsT).set({ deletedAt: now }).where(eq(consultationsT.id, x));
     for (const x of ids.anamneses) await tx.update(anamneses).set({ deletedAt: now }).where(eq(anamneses.id, x));
     for (const x of ids.assessments) await tx.update(assessments).set({ deletedAt: now }).where(eq(assessments.id, x));
     for (const x of ids.targets) await tx.update(targets).set({ deletedAt: now }).where(eq(targets.id, x));
     for (const x of ids.records) await tx.update(records).set({ deletedAt: now }).where(eq(records.id, x));
   });
-  await audit(actor, "delete", "consultation", id, c.patientId, ids);
+  await audit(actor, "delete", "consultation", ids.consultations[0] ?? date, patientId, ids);
   return { ok: true, removed: ids };
+}
+
+/** Apaga pelo id da linha (rota antiga): apaga o dia inteiro. */
+export async function deleteConsultation(actor: Actor, id: string) {
+  const c = await own(actor, id);
+  return deleteDay(actor, c.patientId, c.date);
 }
 
 /**
