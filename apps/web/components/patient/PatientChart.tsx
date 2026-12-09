@@ -13,10 +13,10 @@ import { Consultas } from "./Consultas";
 import { Acesso } from "./Acesso";
 import { BeforeAfterLoader } from "../BeforeAfter";
 
-export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean }
+export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean; notes?: string | null }
 
 const TABS = [
-  ["consultas", "Consultas"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Metas"],
+  ["consultas", "Consultas"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Gasto energético"],
   ["planos", "Plano alimentar"], ["acesso", "Cadastro e acesso"],
 ] as const;
 /** Links antigos (?aba=resumo, ?aba=diario) caem em Consultas. */
@@ -52,6 +52,7 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
         <div>
           <h1 className="large-title" data-testid="patient-name">{patient.fullName}{patient.archived && <span className="chip ml-2">arquivado</span>}</h1>
           <p className="text-sm text-slate-500">{patient.age} anos · {patient.sex === "F" ? "feminino" : "masculino"} · {patient.mobile} · {patient.email} · CPF {patient.cpfMasked}</p>
+          {patient.notes && <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600" data-testid="obs-paciente"><b>Obs.:</b> {patient.notes}</p>}
           <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="agenda-paciente">
             {nextConsult && <button className={`chip ${KIND.consulta.chip}`} onClick={() => edit(nextConsult)}><CalendarClock size={12} className="mr-1" />Próxima consulta: {new Date(nextConsult.startsAt).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })} · {hm(new Date(nextConsult.startsAt))} · {statusLabel(nextConsult.kind, nextConsult.status).toLowerCase()}</button>}
             {forecast && <button className={`chip ${KIND.previsao.chip}`} onClick={() => edit(forecast)} data-testid="previsao-paciente"><CalendarHeart size={12} className="mr-1" />Previsão de retorno: {new Date(forecast.startsAt).toLocaleDateString("pt-BR")} · {statusLabel(forecast.kind, forecast.status).toLowerCase()}</button>}

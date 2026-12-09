@@ -45,7 +45,16 @@ export function normalizeMobile(input: string): string | null {
 }
 
 export function formatMobile(d: string): string {
+  if (d.startsWith("+")) return d; // número de outro país, guardado como +DDI…
   return d.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
+}
+
+/** Celular de outro país: "+351 912 345 678" → "+351912345678" (8 a 15 dígitos com o DDI). */
+export function normalizeIntlMobile(input: string): string | null {
+  if (!input.trim().startsWith("+")) return null;
+  const d = onlyDigits(input);
+  if (d.startsWith("55")) return null; // Brasil usa a validação com DDD
+  return d.length >= 8 && d.length <= 15 ? `+${d}` : null;
 }
 
 export function ageOn(birthDate: string, on: Date = new Date()): number {
@@ -83,8 +92,8 @@ export const patientSchema = z.object({
   }),
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
   mobile: z.string().transform((s, ctx) => {
-    const v = normalizeMobile(s);
-    if (!v) ctx.addIssue({ code: "custom", message: "Celular inválido: informe DDD + 9 dígitos" });
+    const v = normalizeIntlMobile(s) ?? normalizeMobile(s);
+    if (!v) ctx.addIssue({ code: "custom", message: s.trim().startsWith("+") && !onlyDigits(s).startsWith("55") ? "Celular inválido para o país escolhido" : "Celular inválido: informe DDD + 9 dígitos" });
     return v ?? "";
   }),
   cpf: z.string().transform((s, ctx) => {
@@ -93,6 +102,7 @@ export const patientSchema = z.object({
     return v;
   }),
   sex: z.enum(["M", "F"]),
+  notes: z.string().trim().max(4000).optional().default(""),
 });
 export type PatientInput = z.input<typeof patientSchema>;
 

@@ -1,93 +1,120 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CIRCUMFERENCES, JP7_REFERENCES, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, findSkinfoldProtocol, isSkinfoldProtocol, skinfoldBodyFat, fmt, bmiClass, type JP7Result, type SkinfoldResult } from "@porcao/core";
+import { ageOn, CIRCUMFERENCES, compositionSummary, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
 import { Trash2 } from "lucide-react";
 import { EvolutionCharts } from "./EvolutionCharts";
 import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { AssessmentView } from "./views";
-import { api, upload } from "@/lib/api-client";
+import { api } from "@/lib/api-client";
 import { parseNum } from "@/lib/num";
 import type { PatientInfo } from "./PatientChart";
 
-interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult } | null }
+interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult; weltman?: WeltmanResult } | null }
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
+const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.result?.weltman?.status === "completa" ? a.result.weltman.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
 const n = (s: string) => parseNum(s);
+const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m === "bioimpedancia" ? "Bioimpedância" : findSkinfoldProtocol(m ?? "")?.label ?? m ?? "sem composição");
 
 export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
   const [list, setList] = useState<Assessment[] | null>(null);
   const [adding, setAdding] = useState(!!newOn);
   const { confirm, dialog } = useConfirm();
-  const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightCm: "", method: "JP7", bfPct: "", device: "" });
-  const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string; point?: string }>>({});
+  const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightM: "", method: "JP3", bfPct: "", device: "" });
+  const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string }>>({});
   const [skin, setSkin] = useState<Record<string, string>>({});
   const [last, setLast] = useState<Assessment | null>(null);
-  const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then((l) => { setList(l); if (!l.length) setAdding(true); });
+  const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then((l) => {
+    setList(l); if (!l.length) setAdding(true);
+    // Altura copiada da última avaliação (e o protocolo também, para manter a comparação)
+    const prev = [...l].reverse().find((a) => a.heightCm);
+    setF((x) => ({ ...x, heightM: x.heightM || (prev?.heightCm ? maskHeight(String(Math.round(prev.heightCm))) : ""), method: l.at(-1)?.method && x.method === "JP3" ? l.at(-1)!.method! : x.method }));
+  });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const protocol = isSkinfoldProtocol(f.method) ? findSkinfoldProtocol(f.method)! : null;
-  // Prévia ao vivo do % de gordura enquanto as dobras são digitadas
-  const preview = useMemo(() => {
-    if (!protocol) return null;
-    const sk: Record<string, number | null> = {};
-    for (const k of protocol.sites[patient.sex]) sk[k] = n(skin[k] ?? "");
-    return skinfoldBodyFat({ protocol: protocol.id, sex: patient.sex, ageYears: patient.age, skinfolds: sk, weightKg: n(f.weightKg) });
-  }, [protocol, skin, f.weightKg, patient.sex, patient.age]);
+  const used = new Set<string>(protocol ? protocol.sites[patient.sex] : []);
+  const heightCm = n(f.heightM) ? n(f.heightM)! * 100 : null;
+  const skinNums = useMemo(() => Object.fromEntries(SKINFOLD_ORDER.map((k) => [k, n(skin[k] ?? "")])), [skin]);
+  // Resultado ao vivo enquanto digita
+  const live = useMemo(() => compositionSummary({ sex: patient.sex, ageYears: patient.age, weightKg: n(f.weightKg), heightCm, method: f.method, skinfolds: skinNums, abdomenCm: n(circ.abdomen?.value ?? ""), bioFatPct: n(f.bfPct) }),
+    [patient.sex, patient.age, f.weightKg, heightCm, f.method, skinNums, circ.abdomen?.value, f.bfPct]);
 
   async function save() {
     const circumferences: Assessment["circumferences"] = {};
-    for (const [k, v] of Object.entries(circ)) circumferences[k] = { right: n(v.right ?? ""), left: n(v.left ?? ""), value: n(v.value ?? ""), point: v.point || null };
+    for (const [k, v] of Object.entries(circ)) circumferences[k] = { right: n(v.right ?? ""), left: n(v.left ?? ""), value: n(v.value ?? "") };
     const skinfolds: Record<string, number | null> = {};
-    for (const k of protocol?.sites[patient.sex] ?? []) skinfolds[k] = n(skin[k] ?? "");
+    for (const k of SKINFOLD_ORDER) if (n(skin[k] ?? "") !== null) skinfolds[k] = n(skin[k] ?? "");
     const r = await api<Assessment>(`/patients/${patient.id}/assessments`, { body: {
-      date: f.date, weightKg: n(f.weightKg), heightCm: n(f.heightCm), method: f.method || null, circumferences,
-      skinfolds: protocol ? skinfolds : {}, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
+      date: f.date, weightKg: n(f.weightKg), heightCm, method: f.method || null, circumferences,
+      skinfolds, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
     } });
     setLast(r); setAdding(false); setSkin({}); setCirc({}); setF((x) => ({ ...x, weightKg: "", bfPct: "" })); load();
   }
 
+  const circRow = (k: string) => {
+    const c = CIRCUMFERENCES[k as keyof typeof CIRCUMFERENCES];
+    return (
+      <div key={k} className="grid grid-cols-[1fr_72px_72px] items-center gap-2 text-sm">
+        <span className="leading-tight">{c.label}</span>
+        {c.sided ? <>
+          <input className="input px-2 text-center" inputMode="decimal" placeholder="dir." aria-label={`${c.label} direito`} value={circ[k]?.right ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], right: e.target.value } })} />
+          <input className="input px-2 text-center" inputMode="decimal" placeholder="esq." aria-label={`${c.label} esquerdo`} value={circ[k]?.left ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], left: e.target.value } })} />
+        </> : <input className="input col-span-2 px-2 text-center" inputMode="decimal" placeholder="cm" aria-label={c.label} value={circ[k]?.value ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], value: e.target.value } })} />}
+      </div>
+    );
+  };
+  const group = (g: string) => Object.entries(CIRCUMFERENCES).filter(([, c]) => c.group === g).map(([k]) => circRow(k));
+
   const form = (
-      <div className="card space-y-3 p-4" data-testid="avaliacao-form">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-          <div><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
-          <div><label className="label" htmlFor="av-w">Peso (kg)</label><input id="av-w" className="input" inputMode="decimal" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value })} /></div>
-          <div><label className="label" htmlFor="av-h">Altura (cm)</label><input id="av-h" className="input" inputMode="decimal" value={f.heightCm} onChange={(e) => setF({ ...f, heightCm: e.target.value })} /></div>
-          <div className="col-span-2"><label className="label" htmlFor="av-m">Composição corporal</label>
+      <div className="space-y-3" data-testid="avaliacao-form">
+        <section className="card space-y-3 p-4">
+          <div className="grid grid-cols-3 gap-2">
+            <div><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+            <div><label className="label" htmlFor="av-w">Peso (kg)</label><input id="av-w" className="input" inputMode="decimal" placeholder="78,5" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value.replace(".", ",") })} /></div>
+            <div><label className="label" htmlFor="av-h">Altura (m)</label><input id="av-h" className="input" inputMode="numeric" placeholder="1,75" value={f.heightM} onChange={(e) => setF({ ...f, heightM: maskHeight(e.target.value) })} /></div>
+          </div>
+          <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2" data-testid="imc-peso-ideal">
+            <div className="rounded-xl bg-white/60 px-3 py-2">IMC: <b>{live.bmi ? `${fmt(live.bmi, 1)} kg/m²` : "—"}</b>{live.bmiClass ? <span className="text-slate-500"> · {live.bmiClass}</span> : null}</div>
+            <div className="rounded-xl bg-white/60 px-3 py-2">Peso ideal (IMC 18,5–24,9): <b>{live.idealWeight ? `${fmt(live.idealWeight.min, 1)} a ${fmt(live.idealWeight.max, 1)} kg` : "—"}</b></div>
+          </div>
+        </section>
+
+        <section className="card p-4">
+          <h3 className="mb-2 text-sm font-semibold">Circunferências (cm)</h3>
+          <div className="grid gap-x-8 gap-y-1.5 lg:grid-cols-3">
+            <div className="space-y-1.5"><div className="grid grid-cols-[1fr_72px_72px] gap-2 text-[11px] font-semibold uppercase text-slate-500"><span>Membros superiores</span><span className="text-center">Direito</span><span className="text-center">Esquerdo</span></div>{group("membros_sup")}</div>
+            <div className="space-y-1.5"><div className="text-[11px] font-semibold uppercase text-slate-500">Tronco</div>{group("tronco")}</div>
+            <div className="space-y-1.5"><div className="grid grid-cols-[1fr_72px_72px] gap-2 text-[11px] font-semibold uppercase text-slate-500"><span>Coxas</span><span className="text-center">Direita</span><span className="text-center">Esquerda</span></div>{group("membros_inf")}</div>
+          </div>
+        </section>
+
+        <section className="card space-y-3 p-4">
+          <h3 className="text-sm font-semibold">Composição corporal</h3>
+          <div className="max-w-md"><label className="label" htmlFor="av-m">Fórmula utilizada</label>
             <select id="av-m" className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-              <optgroup label="Dobras cutâneas">{[...SKINFOLD_PROTOCOLS].reverse().map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
+              <optgroup label="Dobras cutâneas">{SKINFOLD_PROTOCOLS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
+              <optgroup label="Circunferências"><option value="WELTMAN">{WELTMAN.label}</option></optgroup>
               <option value="bioimpedancia">Bioimpedância</option><option value="">Não avaliada</option>
             </select></div>
-        </div>
-        <details open>
-          <summary className="cursor-pointer text-sm font-semibold">Circunferências (cm)</summary>
-          <div className="mt-2 grid gap-x-6 gap-y-1.5 lg:grid-cols-2">
-            {Object.entries(CIRCUMFERENCES).map(([k, c]) => (
-              <div key={k} className="grid grid-cols-[96px_56px_56px_1fr] items-center gap-1.5 text-sm sm:grid-cols-[112px_64px_64px_1fr]">
-                <span className="leading-tight">{c.label}</span>
-                {c.sided ? <>
-                  <input className="input px-2 text-center" inputMode="decimal" placeholder="dir." aria-label={`${c.label} direito`} value={circ[k]?.right ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], right: e.target.value } })} />
-                  <input className="input px-2 text-center" inputMode="decimal" placeholder="esq." aria-label={`${c.label} esquerdo`} value={circ[k]?.left ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], left: e.target.value } })} />
-                </> : <><input className="input px-2 text-center" inputMode="decimal" placeholder="cm" aria-label={c.label} value={circ[k]?.value ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], value: e.target.value } })} /><span aria-hidden /></>}
-                <input className="input" placeholder={c.point} aria-label={`Ponto anatômico de ${c.label}`} title="Ponto anatômico medido" value={circ[k]?.point ?? ""} onChange={(e) => setCirc({ ...circ, [k]: { ...circ[k], point: e.target.value } })} />
-              </div>
-            ))}
-          </div>
-        </details>
-        {protocol && (
           <div>
-            <div className="text-sm font-semibold">Dobras cutâneas (mm) — {protocol.label}</div>
-            <p className="text-[11px] text-slate-500">Preencha só as {protocol.sites[patient.sex].length} dobras deste protocolo ({patient.sex === "F" ? "feminino" : "masculino"}).</p>
-            <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
-              {protocol.sites[patient.sex].map((k) => <div key={k}><label className="label" htmlFor={`sk-${k}`}>{SKINFOLD_SITES[k]}</label><input id={`sk-${k}`} className="input" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} /></div>)}
+            <div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Pregas cutâneas (mm){protocol ? <span className="ml-1 normal-case text-brand-700">· destacadas as {used.size} usadas em {protocol.label}</span> : null}</div>
+            <div className="grid grid-cols-3 gap-2 md:grid-cols-5 xl:grid-cols-9">
+              {SKINFOLD_ORDER.map((k) => (
+                <div key={k} className={used.has(k) ? "rounded-xl bg-brand-50 p-1 ring-1 ring-brand-500" : "p-1"}>
+                  <label className="label" htmlFor={`sk-${k}`}>{SKINFOLD_SITES[k]}</label>
+                  <input id={`sk-${k}`} className="input px-2" inputMode="decimal" value={skin[k] ?? ""} onChange={(e) => setSkin({ ...skin, [k]: e.target.value })} />
+                </div>
+              ))}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>
-            {preview?.status === "completa" && <p className="mt-1 text-sm">Prévia: <b>{fmt(preview.bodyFatPct, 1)}% de gordura</b> (Σ {fmt(preview.sumMm, 1)} mm){preview.outsideValidatedAge ? " · idade fora da faixa validada" : ""}</p>}
+            {protocol && <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>}
           </div>
-        )}
-        {f.method === "bioimpedancia" && (
-          <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" inputMode="decimal" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
-        )}
+          {f.method === "WELTMAN" && <p className="text-xs text-slate-600">Weltman usa a circunferência do <b>abdômen</b>, o peso{patient.sex === "F" ? " e a altura" : ""}: {WELTMAN.equation[patient.sex]}. {WELTMAN.population}.</p>}
+          {f.method === "bioimpedancia" && (
+            <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" inputMode="decimal" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
+          )}
+          <ResultGrid s={live} />
+        </section>
         <button className="btn-primary" onClick={save}>Salvar avaliação</button>
       </div>
   );
@@ -105,9 +132,10 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           const d = (x: number | null | undefined, y: number | null | undefined) => (x != null && y != null ? x - y : null);
           return {
             key: a.id, date: a.date, title: last?.id === a.id ? "Avaliação física (nova)" : "Avaliação física",
-            chips: <>{a.weightKg != null && <span className="chip">{fmt(a.weightKg, 1)} kg</span>}{fa != null && <span className="chip">{fmt(fa, 1)}% gordura</span>}<span className="chip">{findSkinfoldProtocol(a.method ?? "")?.label ?? a.method ?? "sem composição"}</span>{a.status === "parcial" && <span className="chip">parcial</span>}</>,
+            chips: <>{a.weightKg != null && <span className="chip">{fmt(a.weightKg, 1)} kg</span>}{fa != null && <span className="chip">{fmt(fa, 1)}% gordura</span>}<span className="chip">{methodName(a.method)}</span>{a.status === "parcial" && <span className="chip">parcial</span>}</>,
             body: <div className="space-y-3">
-              <AssessmentView a={{ status: a.status, method: findSkinfoldProtocol(a.method ?? "")?.label ?? a.method, weightKg: a.weightKg, bmi: a.result?.bmi ?? null, fatPct: fa, leanKg: lean, waistCm: a.circumferences.waist?.value ?? null, delta: prev ? { weightKg: d(a.weightKg, prev.weightKg), fatPct: d(fa, fp), leanKg: d(lean, leanP), waistCm: d(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null }} />
+              <AssessmentView a={{ status: a.status, method: methodName(a.method), weightKg: a.weightKg, bmi: a.result?.bmi ?? null, fatPct: fa, leanKg: lean, waistCm: a.circumferences.waist?.value ?? null, delta: prev ? { weightKg: d(a.weightKg, prev.weightKg), fatPct: d(fa, fp), leanKg: d(lean, leanP), waistCm: d(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null }} />
+              <ResultGrid s={summaryOf(a, patient)} />
               <ResultBox a={a} />
             </div>,
             actions: <button className="btn-danger" onClick={() => confirm({ title: "Apagar esta avaliação?", danger: true, confirmLabel: "Apagar", message: `A avaliação de ${new Date(a.date + "T12:00").toLocaleDateString("pt-BR")} sai da linha do tempo, dos gráficos e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/avaliacao/${a.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button>,
@@ -115,10 +143,31 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
         }) ?? null}
       />
       <Evolucao list={list ?? []} />
-      <Fotos patient={patient} />
     </div>
   );
 }
+
+/** Resultado: classificação pelo IMC, % e kg de massa gorda e magra, soma de dobras. */
+function ResultGrid({ s }: { s: CompositionSummary }) {
+  const cell = (label: string, value: string, id: string) => <div className="rounded-xl bg-white/70 px-3 py-2" data-testid={id}><div className="text-[11px] font-semibold uppercase text-slate-500">{label}</div><div className="num text-[15px] font-semibold text-navy-900">{value}</div></div>;
+  const v = (x: number | null, d: number, u: string) => (x === null ? "—" : `${fmt(x, d)}${u}`);
+  return (
+    <div data-testid="resultado-composicao">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {cell("Classificação IMC", s.bmiClass ?? "—", "res-imc")}
+        {cell("% Massa gorda", v(s.fatPct, 1, "%"), "res-pct-mg")}
+        {cell("% Massa magra", v(s.leanPct, 1, "%"), "res-pct-mm")}
+        {cell("Massa gorda", v(s.fatKg, 1, " kg"), "res-kg-mg")}
+        {cell("Massa magra", v(s.leanKg, 1, " kg"), "res-kg-mm")}
+        {cell("Soma de dobras", s.skinfoldSumMm === null ? "—" : `${fmt(s.skinfoldSumMm, 1)} mm`, "res-soma")}
+      </div>
+      {s.missing.length > 0 && <p className="mt-1 text-xs text-warn">Para calcular a composição ({s.methodLabel}) falta: {s.missing.join(", ")}.</p>}
+    </div>
+  );
+}
+const summaryOf = (a: Assessment, p: PatientInfo) => compositionSummary({ sex: p.sex, ageYears: ageOn(p.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null });
+/** Altura em metros com a vírgula automática: 175 → 1,75 */
+function maskHeight(s: string): string { const d = s.replace(/\D/g, "").slice(0, 3); return d.length <= 1 ? d : `${d[0]},${d.slice(1)}`; }
 
 function ResultBox({ a }: { a: Assessment }) {
   const r = a.result?.skinfold ?? (a.result?.jp7 ? { ...a.result.jp7, protocol: "JP7" as const } : undefined);
@@ -141,10 +190,10 @@ function ResultBox({ a }: { a: Assessment }) {
 
 function Evolucao({ list }: { list: Assessment[] }) {
   const pts = list.filter((a) => a.weightKg);
-  const fat = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
+  const fat = fatOf;
   return (
     <div className="card p-4">
-      <h3 className="mb-2 text-sm font-semibold">Evolução</h3>
+      <h3 className="mb-2 text-sm font-semibold">Evolução geral</h3>
       <EvolutionCharts points={pts.map((a) => ({ date: a.date, weightKg: a.weightKg, fatPct: fat(a), leanKg: a.weightKg && fat(a) !== null ? a.weightKg * (1 - fat(a)! / 100) : null, waistCm: a.circumferences.waist?.value ?? null }))} />
       <table className="num w-full text-sm">
         <thead><tr className="text-left text-xs text-slate-500"><th>Data</th><th>Peso</th><th>IMC</th><th>Cintura</th><th>% gordura</th><th>Massa magra</th><th>Método</th><th>Situação</th></tr></thead>
@@ -154,53 +203,12 @@ function Evolucao({ list }: { list: Assessment[] }) {
             return (
               <tr key={a.id} className="border-t border-navy-900/[0.06]">
                 <td>{new Date(a.date + "T12:00").toLocaleDateString("pt-BR")}</td><td>{fmt(a.weightKg, 1)} kg</td><td>{fmt(a.result?.bmi, 1)}</td><td>{fmt(a.circumferences.waist?.value, 1)}</td>
-                <td>{fmt(fat(a), 1)}%</td><td>{a.weightKg && fat(a) !== null ? `${fmt(a.weightKg * (1 - fat(a)! / 100), 1)} kg` : "—"}</td><td>{findSkinfoldProtocol(a.method ?? "")?.label ?? a.method ?? "—"}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
+                <td>{fmt(fat(a), 1)}%</td><td>{a.weightKg && fat(a) !== null ? `${fmt(a.weightKg * (1 - fat(a)! / 100), 1)} kg` : "—"}</td><td>{methodName(a.method)}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠ mudou</span>}</td><td>{a.status}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function Fotos({ patient }: { patient: PatientInfo }) {
-  const [photos, setPhotos] = useState<{ id: string; fileId: string; position: string; takenOn: string }[]>([]);
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  const [pos, setPos] = useState("frente"); const [date, setDate] = useState(new Date().toISOString().slice(0, 10)); const [consent, setConsent] = useState(false);
-  const [cmp, setCmp] = useState<{ a?: string; b?: string }>({});
-  const load = async () => {
-    const ps = await api(`/patients/${patient.id}/photos`); setPhotos(ps);
-    const u: Record<string, string> = {};
-    for (const p of ps) u[p.fileId] = (await api(`/files/${p.fileId}/url`)).url;
-    setUrls(u);
-  };
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const positions = [...new Set(photos.map((p) => p.position))];
-  const byPos = (p: string) => photos.filter((x) => x.position === p);
-  return (
-    <div className="card space-y-2 p-4">
-      <h3 className="text-sm font-semibold">Fotos de evolução</h3>
-      <div className="flex flex-wrap items-end gap-2 text-sm">
-        <div><label className="label" htmlFor="ph-pos">Posição</label><input id="ph-pos" list="posicoes" className="input w-36" value={pos} onChange={(e) => setPos(e.target.value)} /><datalist id="posicoes"><option>frente</option><option>perfil</option><option>costas</option></datalist></div>
-        <div><label className="label" htmlFor="ph-date">Data</label><input id="ph-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-        <label className="flex items-center gap-1"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Paciente autorizou o registro</label>
-        <label className="btn">Enviar foto<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const up = await upload(file, patient.id); await api(`/patients/${patient.id}/photos`, { body: { fileId: up.id, position: pos, takenOn: date, consent } }); load(); }} /></label>
-      </div>
-      {positions.map((p) => (
-        <div key={p}>
-          <div className="text-xs font-semibold uppercase text-slate-500">{p}</div>
-          <div className="flex gap-2 overflow-x-auto">{byPos(p).map((x) => (
-            <button key={x.id} className={`shrink-0 rounded border-2 ${cmp.a === x.id || cmp.b === x.id ? "border-brand-600" : "border-transparent"}`} onClick={() => setCmp((c) => (!c.a || c.b ? { a: x.id } : { ...c, b: x.id }))}>
-              {urls[x.fileId] && <img src={urls[x.fileId]} alt={`${p} ${x.takenOn}`} className="h-28 w-auto rounded" />}<div className="text-[11px]">{new Date(x.takenOn + "T12:00").toLocaleDateString("pt-BR")}</div>
-            </button>
-          ))}</div>
-        </div>
-      ))}
-      {cmp.a && cmp.b && (() => { const A = photos.find((x) => x.id === cmp.a)!, B = photos.find((x) => x.id === cmp.b)!; return A.position !== B.position ? <p className="text-sm text-warn">Compare fotos da mesma posição.</p> : (
-        <div className="grid grid-cols-2 gap-2">{[A, B].map((x) => <figure key={x.id}><img src={urls[x.fileId]} alt="" className="w-full rounded" /><figcaption className="text-center text-xs">{new Date(x.takenOn + "T12:00").toLocaleDateString("pt-BR")}</figcaption></figure>)}</div>
-      ); })()}
-      <p className="text-[11px] text-slate-500">Fotos ficam em armazenamento privado e são exibidas por links temporários. Avaliação automatizada por imagem: nenhum fornecedor validado integrado.</p>
     </div>
   );
 }

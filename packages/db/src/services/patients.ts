@@ -1,5 +1,5 @@
 import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
-import { ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
+import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, targets, users } from "../schema";
 import { assertPatientAccess, audit, Conflict, Invalid, requireNutritionist, requireStaff, type Actor } from "./context";
@@ -24,6 +24,7 @@ export function publicPatient(p: PatientRow) {
     mobile: formatMobile(p.mobile),
     cpfMasked: maskCpf(decrypt(p.cpfEncrypted)),
     sex: p.sex,
+    notes: p.notes,
     archived: p.archived,
     hasAccount: !!p.userId,
     createdAt: p.createdAt,
@@ -40,7 +41,7 @@ export async function createPatient(actor: Actor, input: PatientInput) {
   if (dup) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
   const [p] = await db.insert(patients).values({
     nutritionistId: actor.nutritionistId, fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
-    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, consentDataAt: new Date(),
+    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, consentDataAt: new Date(),
   }).returning();
   await audit(actor, "create", "patient", p.id, p.id);
   return publicPatient(p);
@@ -161,9 +162,16 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
     result.skinfold = r;
     if (a.method === "JP7") result.jp7 = jacksonPollock7({ sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
     if (r.status === "parcial") status = "parcial";
+  } else if (a.method === "WELTMAN") {
+    const abd = (a.circumferences as Record<string, { value?: number | null }> | undefined)?.abdomen?.value ?? null;
+    const r = weltman({ sex: p.sex, abdomenCm: abd, weightKg: a.weightKg, heightCm: a.heightCm });
+    result.weltman = r;
+    if (r.status === "parcial") status = "parcial";
   } else if (a.method === "bioimpedancia") {
     if (a.bioimpedance?.bodyFatPct === undefined) status = "parcial";
   }
+  const sum = skinfoldSum((a.skinfolds ?? {}) as SkinfoldValues);
+  if (sum.count) result.skinfoldSum = sum;
   if (!a.weightKg) status = "parcial";
   const [row] = await db.insert(assessments).values({
     patientId, date: a.date, weightKg: a.weightKg ?? null, heightCm: a.heightCm ?? null, circumferences: a.circumferences ?? {},

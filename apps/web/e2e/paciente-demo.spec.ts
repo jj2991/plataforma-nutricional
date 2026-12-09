@@ -26,29 +26,46 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(graficos.getByText("% de gordura")).toBeVisible();
   await expect(graficos.getByText("-7,3 %")).toBeVisible(); // 22,6 → 15,3 (JP7)
 
-  // Petroski masculino pede só subescapular, tríceps, suprailíaca e panturrilha
-  await page.getByLabel("Composição corporal").selectOption("PETROSKI4");
-  for (const k of ["Subescapular", "Tríceps", "Suprailíaca", "Panturrilha medial"]) await expect(page.getByLabel(k, { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Peitoral", { exact: true })).toHaveCount(0);
-  for (const [k, v] of [["Subescapular", "15"], ["Tríceps", "10"], ["Suprailíaca", "20"], ["Panturrilha medial", "8"]]) await page.getByLabel(k, { exact: true }).fill(v);
-  await expect(page.getByText(/Prévia: .*% de gordura/)).toBeVisible();
+  // Altura vem da última avaliação, em metros com vírgula
+  await expect(page.getByLabel("Altura (m)")).toHaveValue("1,78");
+  // As 9 dobras ficam sempre visíveis; a fórmula destaca as que usa
+  await page.getByLabel("Fórmula utilizada").selectOption("PETROSKI4");
+  for (const k of ["Bíceps", "Abdominal", "Tríceps", "Supra-ilíaca", "Axilar média", "Subescapular", "Tórax", "Coxa", "Panturrilha medial"]) await expect(page.getByLabel(k, { exact: true })).toBeVisible();
+  for (const [k, v] of [["Subescapular", "15"], ["Tríceps", "10"], ["Supra-ilíaca", "20"], ["Panturrilha medial", "8"]]) await page.getByLabel(k, { exact: true }).fill(v);
+  await page.getByLabel("Peso (kg)").fill("86");
+  const res = page.getByTestId("avaliacao-form").getByTestId("resultado-composicao");
+  await expect(res.getByTestId("res-soma")).toContainText("53,0 mm");
+  await expect(res.getByTestId("res-pct-mg")).toContainText("%");
+  await expect(res.getByTestId("res-kg-mm")).toContainText("kg");
+  await expect(res.getByTestId("res-imc")).not.toContainText("—");
+  await expect(page.getByTestId("imc-peso-ideal")).toContainText("27,1"); // 86 / 1,78²
+  // Weltman usa abdômen e peso
+  await page.getByLabel("Fórmula utilizada").selectOption("WELTMAN");
+  await page.getByLabel("Abdômen", { exact: true }).fill("90");
+  // homem: 0,31457·90 − 0,10969·86 + 10,8336 = 29,7
+  await expect(res.getByTestId("res-pct-mg")).toContainText("29,7%");
+  await expect(page.getByRole("heading", { name: /Fotos/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Metas", exact: true }).click();
-  await page.getByRole("button", { name: "Nova meta" }).click();
+  await page.getByRole("button", { name: "Gasto energético", exact: true }).click();
+  await page.getByRole("button", { name: "Novo cálculo" }).click();
+  await expect(page.getByLabel("Peso atual (kg)")).toHaveValue("86");
+  await expect(page.getByLabel("Altura (m)")).toHaveValue("1,78");
   await page.getByLabel("Calcular por fórmula").check();
+  await expect(page.getByLabel("Valor de Proteínas")).toHaveCount(0); // macros só na meta manual
   await page.getByLabel("Fórmula", { exact: true }).selectOption("mifflin_st_jeor");
   await page.getByText("Pouca", { exact: true }).click();
   // Mifflin, homem 33 anos, 86 kg, 178 cm: 10·86 + 6,25·178 − 5·33 + 5 = 1812,5 → × 1,375 = 2492,2
   await expect(page.getByTestId("resultado-energia")).toContainText("1.813 kcal");
   await expect(page.getByTestId("get")).toHaveText("2.492 kcal");
+  await page.getByLabel("Fórmula", { exact: true }).selectOption("eer_iom_2023");
+  await expect(page.getByTestId("resultado-energia")).toContainText("—");
   // Vírgula decimal: "2,5" g/kg não pode virar "25" nem perder a vírgula
+  await page.getByLabel("Meta manual").check();
   const prot = page.getByLabel("Valor de Proteínas");
   await prot.fill("");
   await prot.pressSequentially("2,5");
   await expect(prot).toHaveValue("2,5");
   await expect(page.getByTestId("resolved-protein_g")).toContainText("2,50 g/kg");
-  await page.getByLabel("Fórmula", { exact: true }).selectOption("eer_iom_2023");
-  await expect(page.getByTestId("resultado-energia")).toContainText("—");
 });
 
 test("consultas com anamnese, avaliação, meta e plano juntos", async ({ page }) => {
@@ -76,7 +93,7 @@ test("consultas com anamnese, avaliação, meta e plano juntos", async ({ page }
   // Cada aba tem a sua linha do tempo
   await page.getByRole("button", { name: "Anamnese", exact: true }).click();
   await expect(page.getByTestId("linha-anamnese").getByTestId("item-linha-do-tempo")).toHaveCount(2);
-  await page.getByRole("button", { name: "Metas", exact: true }).click();
+  await page.getByRole("button", { name: "Gasto energético", exact: true }).click();
   await expect(page.getByTestId("linha-metas").getByTestId("item-linha-do-tempo")).toHaveCount(3);
   await page.getByRole("button", { name: "Plano alimentar", exact: true }).click();
   await expect(page.getByTestId("linha-planos").getByTestId("item-linha-do-tempo")).toHaveCount(3);

@@ -85,6 +85,6 @@ describe("protocolos de dobras", () => {
   it("pede só as dobras do protocolo e avisa as que faltam", () => {
     expect(SKINFOLD_PROTOCOLS.find((p) => p.id === "GUEDES3")!.sites.F).toEqual(["thigh", "suprailiac", "subscapular"]);
     const r = skinfoldBodyFat({ protocol: "PETROSKI4", sex: "F", ageYears: 30, skinfolds: { midaxillary: 10, thigh: 20 } });
-    expect(r.status).toBe("parcial"); if (r.status === "parcial") expect(r.missing).toEqual(["Suprailíaca", "Panturrilha medial"]);
+    expect(r.status).toBe("parcial"); if (r.status === "parcial") expect(r.missing).toEqual(["Supra-ilíaca", "Panturrilha medial"]);
   });
 });

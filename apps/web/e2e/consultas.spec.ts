@@ -37,7 +37,7 @@ test("nova consulta, completar pelo cartão, editar, apagar; arquivar e apagar p
   await card.getByRole("button", { name: "Avaliação", exact: true }).click();
   await expect(page.getByTestId("avaliacao-form").getByLabel("Data", { exact: true })).toHaveValue("2026-11-20");
   await page.getByLabel("Peso (kg)").fill("61,5");
-  await page.getByLabel("Composição corporal").selectOption("");
+  await page.getByLabel("Fórmula utilizada").selectOption("");
   await page.getByRole("button", { name: "Salvar avaliação" }).click();
   await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
   await page.getByRole("button", { name: "Consultas", exact: true }).click();

@@ -22,12 +22,13 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
   const [fid, setFid] = useState("harris_benedict_1919");
   const [adj, setAdj] = useState("0"); const [ffm, setFfm] = useState("");
   const [weight, setWeight] = useState<{ kg: string; date: string | null; note: string }>({ kg: "", date: null, note: "peso atual" });
-  const [height, setHeight] = useState<number | null>(null);
+  const [heightM, setHeightM] = useState("");
+  const height = heightM ? (parseNum(heightM) ?? 0) * 100 || null : null;
   const [macros, setMacros] = useState<TargetInput["macros"]>({ protein_g: { mode: "g_per_kg", value: 2 } });
   const [saved, setSaved] = useState<{ createdAt: string; energy: { method: string; bmrKcal?: number; teeKcal?: number; targetKcal: number; formulaId?: string } } | null>(null);
   const [msg, setMsg] = useState("");
   useEffect(() => {
-    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); setHeight(a.heightCm); } });
+    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm)))); });
     api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setMethod(t.energy.method); setKcal(String(Math.round(t.input.energyKcal))); } });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -51,18 +52,21 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
         : { method, formulaId: fid, ...energyOpts, params, input };
       const t = await api(`/patients/${patient.id}/target`, { body: { ...body, date } });
       setSaved(t); setKcal(String(Math.round(t.input.energyKcal))); setMethod("manual" === t.energy.method ? "manual" : "formula");
-      onSaved(`Meta salva: ${fmt(t.input.energyKcal)} kcal`);
+      onSaved(`Salvo: meta de ${fmt(t.input.energyKcal)} kcal`);
     } catch (e) { setMsg((e as Error).message); }
   }
   const setMacro = (k: MacroKey, mode: MacroMode, value: number) => setMacros({ ...macros, [k]: { mode, value } });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={`grid gap-4 ${method === "manual" ? "lg:grid-cols-2" : "mx-auto max-w-2xl"}`}>
       <div className="card space-y-3 p-4" data-testid="metas">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Energia</h3>
-          <label className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500" htmlFor="mt-date">Data<input id="mt-date" type="date" className="input w-[165px] py-1.5 normal-case tracking-normal" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <h3 className="text-sm font-semibold">Gasto energético</h3>
+        <div className="grid grid-cols-3 gap-2" data-testid="dados-base">
+          <div><label className="label" htmlFor="mt-date">Data</label><input id="mt-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div><label className="label" htmlFor="mt-w">Peso atual (kg)</label><input id="mt-w" className="input" inputMode="decimal" value={weight.kg} onChange={(e) => setWeight({ ...weight, kg: e.target.value, date: null })} /></div>
+          <div><label className="label" htmlFor="mt-h">Altura (m)</label><input id="mt-h" className="input" inputMode="numeric" placeholder="1,75" value={heightM} onChange={(e) => setHeightM(maskHeight(e.target.value))} /></div>
         </div>
+        <p className="-mt-1 text-[11px] text-slate-500">{weight.date ? `Peso e altura da última avaliação (${new Date(weight.date + "T12:00").toLocaleDateString("pt-BR")}).` : "Peso informado manualmente."}</p>
         <div className="flex gap-3 text-sm">
           <label className="flex items-center gap-1"><input type="radio" checked={method === "manual"} onChange={() => setMethod("manual")} /> Meta manual</label>
           <label className="flex items-center gap-1"><input type="radio" checked={method === "formula"} onChange={() => setMethod("formula")} /> Calcular por fórmula</label>
@@ -111,7 +115,7 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
               <div><label className="label" htmlFor="mt-adj">Ajuste (kcal)</label><input id="mt-adj" className="input" placeholder="ex.: -300" value={adj} onChange={(e) => setAdj(e.target.value)} /></div>
               {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} /></div>}
             </div>
-            <p className="text-[11px] text-slate-500">Dados usados: {patient.sex === "F" ? "feminino" : "masculino"}, {patient.age} anos, {weight.kg || "?"} kg, {height ?? "?"} cm.</p>
+            <p className="text-[11px] text-slate-500">Dados usados: {patient.sex === "F" ? "feminino" : "masculino"}, {patient.age} anos, {weight.kg || "?"} kg, {heightM || "?"} m.</p>
             <div className="rounded-2xl bg-white/60 p-3" data-testid="resultado-energia">
               <div className="label">Resultado</div>
               {calc?.ok ? (
@@ -126,14 +130,10 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
             </div>
           </div>
         )}
-        <div className="grid grid-cols-[130px_1fr] items-end gap-2">
-          <div><label className="label" htmlFor="mt-w">Peso ref. (kg)</label><input id="mt-w" className="input" inputMode="decimal" value={weight.kg} onChange={(e) => setWeight({ ...weight, kg: e.target.value, date: null })} /></div>
-          <div><label className="label" htmlFor="mt-wn">Qual peso</label><input id="mt-wn" className="input" value={weight.note} onChange={(e) => setWeight({ ...weight, note: e.target.value })} /></div>
-        </div>
-        <p className="text-[11px] text-slate-500">{weight.date ? `Peso da avaliação de ${new Date(weight.date + "T12:00").toLocaleDateString("pt-BR")}.` : "Peso informado manualmente."}</p>
+        {method === "formula" && <div><button className="btn-primary" onClick={save}>Salvar gasto energético</button> {msg && <span className="text-sm">{msg}</span>}</div>}
         {saved && <div className="rounded-2xl bg-white/50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
       </div>
-      <div className="card space-y-3 p-4">
+      {method === "manual" && <div className="card space-y-3 p-4">
         <h3 className="text-sm font-semibold">Macronutrientes</h3>
         {MACRO_KEYS.map((k) => {
           const m = macros[k];
@@ -157,7 +157,7 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
         )}
         <p className="text-[11px] text-slate-500">Conversão 4 kcal/g (proteínas e carboidratos) e 9 kcal/g (lipídios). Editar um macro não altera os outros.</p>
         <button className="btn-primary" onClick={save}>Salvar meta</button> {msg && <span className="text-sm">{msg}</span>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -177,7 +177,7 @@ export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string
     <>
       {dialog}
       {msg && <p className="mx-auto mb-2 max-w-4xl rounded-2xl bg-brand-50 p-2 text-sm text-brand-800">{msg}</p>}
-      <Timeline title="Metas" newLabel="Nova meta" adding={adding} setAdding={setAdding} testId="linha-metas"
+      <Timeline title="Gasto energético" newLabel="Novo cálculo" adding={adding} setAdding={setAdding} testId="linha-metas"
         form={<MetaForm patient={patient} date={newOn ?? hojeSP()} onSaved={(m) => { setMsg(m); setAdding(false); load(); }} />}
         empty="Nenhuma meta registrada."
         items={list?.map((t) => {
@@ -194,3 +194,5 @@ export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string
     </>
   );
 }
+
+function maskHeight(s: string): string { const d = s.replace(/\D/g, "").slice(0, 3); return d.length <= 1 ? d : `${d[0]},${d.slice(1)}`; }

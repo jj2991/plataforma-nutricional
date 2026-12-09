@@ -54,7 +54,7 @@ export function DashboardAgenda({ today, forecasts, canOpenPatient }: { today: R
                 {r.a.status === "confirmada" && <span className={`chip ${KIND.previsao.chip}`}>avisado</span>}
               </button>
               <span className="flex gap-1">
-                {tel && <a className="btn-ghost" href={`https://wa.me/55${tel.replace(/^55/, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+                {tel && <a className="btn-ghost" href={`https://wa.me/${(r.mobile ?? "").startsWith("+") ? tel : `55${tel.replace(/^55/, "")}`}`} target="_blank" rel="noreferrer">WhatsApp</a>}
                 {r.a.patientId && canOpenPatient && <Link className="btn-ghost" href={`/pacientes/${r.a.patientId}`}>Abrir</Link>}
               </span>
             </div>

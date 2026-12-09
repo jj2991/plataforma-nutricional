@@ -5,12 +5,12 @@
 import type { Sex } from "./energy";
 
 export const JP7_SITES = {
-  chest: "Peitoral",
+  chest: "Tórax",
   midaxillary: "Axilar média",
   triceps: "Tríceps",
   subscapular: "Subescapular",
   abdominal: "Abdominal",
-  suprailiac: "Suprailíaca",
+  suprailiac: "Supra-ilíaca",
   thigh: "Coxa",
 } as const;
 export type JP7Site = keyof typeof JP7_SITES;
@@ -100,9 +100,18 @@ export const SKINFOLD_SITES = {
   calf: "Panturrilha medial",
 } as const;
 export type SkinfoldSite = keyof typeof SKINFOLD_SITES;
+/** Ordem em que o nutricionista mede (tela de avaliação). */
+export const SKINFOLD_ORDER: SkinfoldSite[] = ["biceps", "abdominal", "triceps", "suprailiac", "midaxillary", "subscapular", "chest", "thigh", "calf"];
+
+/** Soma de todas as dobras preenchidas (independe do protocolo). */
+export function skinfoldSum(v: SkinfoldValues): { sumMm: number; count: number } {
+  let sum = 0, count = 0;
+  for (const k of SKINFOLD_ORDER) { const x = v[k]; if (typeof x === "number" && x > 0) { sum += x; count++; } }
+  return { sumMm: sum, count };
+}
 export type SkinfoldValues = Partial<Record<SkinfoldSite, number | null>>;
 
-export type SkinfoldProtocolId = "JP7" | "GUEDES3" | "DURNIN4" | "FAULKNER4" | "PETROSKI4";
+export type SkinfoldProtocolId = "JP7" | "JP3" | "GUEDES3" | "DURNIN4" | "FAULKNER4" | "PETROSKI4";
 
 export interface SkinfoldProtocol {
   id: SkinfoldProtocolId;
@@ -131,6 +140,20 @@ export function durninCoefficients(sex: Sex, age: number): { c: number; m: numbe
 }
 
 export const SKINFOLD_PROTOCOLS: SkinfoldProtocol[] = [
+  {
+    id: "JP3", label: "3 dobras: Jackson & Pollock",
+    sites: { M: ["chest", "abdominal", "thigh"], F: ["triceps", "suprailiac", "thigh"] },
+    equation: {
+      M: "DC = 1,10938 − 0,0008267·Σ + 0,0000016·Σ² − 0,0002574·idade (TX + AB + CX)",
+      F: "DC = 1,0994921 − 0,0009929·Σ + 0,0000023·Σ² − 0,0001392·idade (TR + SI + CX)",
+    },
+    source: "Jackson AS, Pollock ML. Generalized equations for predicting body density of men. Br J Nutr. 1978;40(3):497-504. Jackson AS, Pollock ML, Ward A. Generalized equations for predicting body density of women. Med Sci Sports Exerc. 1980;12(3):175-81.",
+    population: "Homens 18–61 e mulheres 18–55 anos, população geral norte-americana",
+    ageRange: { M: [18, 61], F: [18, 55] },
+    compute: (sex, age, S) => (sex === "M"
+      ? 1.10938 - 0.0008267 * S + 0.0000016 * S * S - 0.0002574 * age
+      : 1.0994921 - 0.0009929 * S + 0.0000023 * S * S - 0.0001392 * age),
+  },
   {
     id: "GUEDES3", label: "3 dobras: Guedes (brasileiro)",
     sites: { M: ["triceps", "suprailiac", "abdominal"], F: ["thigh", "suprailiac", "subscapular"] },
@@ -234,6 +257,40 @@ export function bmi(weightKg: number, heightCm: number): number {
   return weightKg / (m * m);
 }
 
+/** Faixa de peso com IMC de eutrofia (OMS, 18,5 a 24,9 kg/m²) para a altura. */
+export function idealWeightRange(heightCm: number): { min: number; max: number } {
+  const m2 = (heightCm / 100) ** 2;
+  return { min: 18.5 * m2, max: 24.9 * m2 };
+}
+
+/**
+ * Weltman: % de gordura por circunferência abdominal, peso e altura (sem dobras).
+ * Homens: Weltman et al., Hum Biol 1987. Mulheres: Weltman et al., Am J Clin Nutr 1988 (referências completas em WELTMAN.source).
+ */
+export const WELTMAN = {
+  label: "Weltman (circunferência abdominal)",
+  equation: {
+    M: "%G = 0,31457·abdômen − 0,10969·peso + 10,8336",
+    F: "%G = 0,11077·abdômen − 0,17666·altura + 0,14354·peso + 51,03301",
+  },
+  source: "Weltman A, Seip RL, Tran ZV. Practical assessment of body composition in adult obese males. Hum Biol. 1987;59(3):523-35. Weltman A, Levine S, Seip RL, Tran ZV. Accurate assessment of body composition in obese females. Am J Clin Nutr. 1988;48(5):1179-83.",
+  population: "Adultos com obesidade (homens 24–68 anos; mulheres 20–60 anos)",
+} as const;
+export type WeltmanResult =
+  | { status: "parcial"; missing: string[] }
+  | { status: "completa"; bodyFatPct: number; equation: string; source: string; population: string; fatMassKg: number; leanMassKg: number };
+export function weltman(input: { sex: Sex; abdomenCm?: number | null; weightKg?: number | null; heightCm?: number | null }): WeltmanResult {
+  const missing: string[] = [];
+  if (!(input.abdomenCm && input.abdomenCm > 0)) missing.push("Circunferência do abdômen");
+  if (!(input.weightKg && input.weightKg > 0)) missing.push("Peso");
+  if (input.sex === "F" && !(input.heightCm && input.heightCm > 0)) missing.push("Altura");
+  if (missing.length) return { status: "parcial", missing };
+  const a = input.abdomenCm!, w = input.weightKg!, h = input.heightCm ?? 0;
+  const pct = input.sex === "M" ? 0.31457 * a - 0.10969 * w + 10.8336 : 0.11077 * a - 0.17666 * h + 0.14354 * w + 51.03301;
+  const fat = (w * pct) / 100;
+  return { status: "completa", bodyFatPct: pct, equation: WELTMAN.equation[input.sex], source: WELTMAN.source, population: WELTMAN.population, fatMassKg: fat, leanMassKg: w - fat };
+}
+
 export function bmiClass(v: number): string {
   if (v < 18.5) return "Baixo peso";
   if (v < 25) return "Eutrofia";
@@ -243,18 +300,21 @@ export function bmiClass(v: number): string {
   return "Obesidade grau III";
 }
 
-/** Circunferências: lado direito/esquerdo quando aplicável e ponto anatômico. */
+/** Circunferências na ordem em que o nutricionista mede (lado direito/esquerdo quando aplicável). */
 export const CIRCUMFERENCES = {
-  arm_relaxed: { label: "Braço relaxado", sided: true, point: "Ponto médio acrômio-olécrano" },
-  arm_flexed: { label: "Braço contraído", sided: true, point: "Maior perímetro em flexão" },
-  forearm: { label: "Antebraço", sided: true, point: "Maior perímetro" },
-  thigh_proximal: { label: "Coxa proximal", sided: true, point: "Abaixo da prega glútea" },
-  thigh_medial: { label: "Coxa medial", sided: true, point: "Ponto médio trocânter-patela" },
-  calf: { label: "Panturrilha", sided: true, point: "Maior perímetro" },
-  chest: { label: "Tórax", sided: false, point: "Linha mamilar" },
-  waist: { label: "Cintura", sided: false, point: "Menor perímetro entre costela e crista ilíaca" },
-  abdomen: { label: "Abdômen", sided: false, point: "Cicatriz umbilical" },
-  hip: { label: "Quadril", sided: false, point: "Maior protuberância glútea" },
+  arm_relaxed: { label: "Braço relaxado", sided: true, group: "membros_sup" },
+  arm_flexed: { label: "Braço contraído", sided: true, group: "membros_sup" },
+  forearm: { label: "Antebraço", sided: true, group: "membros_sup" },
+  wrist: { label: "Punho", sided: true, group: "membros_sup" },
+  neck: { label: "Pescoço", sided: false, group: "tronco" },
+  shoulder: { label: "Ombro", sided: false, group: "tronco" },
+  chest: { label: "Peitoral", sided: false, group: "tronco" },
+  waist: { label: "Cintura", sided: false, group: "tronco" },
+  abdomen: { label: "Abdômen", sided: false, group: "tronco" },
+  hip: { label: "Quadril", sided: false, group: "tronco" },
+  thigh_proximal: { label: "Coxa proximal", sided: true, group: "membros_inf" },
+  thigh_medial: { label: "Coxa média", sided: true, group: "membros_inf" },
+  thigh_distal: { label: "Coxa distal", sided: true, group: "membros_inf" },
 } as const;
 export type CircumferenceKey = keyof typeof CIRCUMFERENCES;
 export interface CircumferenceValue {
@@ -271,4 +331,48 @@ export function waistHipRatio(waist?: number | null, hip?: number | null): numbe
 /** Sinaliza quando a comparação entre duas avaliações mistura métodos diferentes. */
 export function methodChanged(a: { method?: string | null }, b: { method?: string | null }): boolean {
   return (a.method ?? "") !== (b.method ?? "");
+}
+
+/** Resumo da avaliação mostrado ao nutricionista (tela e linha do tempo). */
+export interface CompositionSummary {
+  bmi: number | null;
+  bmiClass: string | null;
+  idealWeight: { min: number; max: number } | null;
+  fatPct: number | null;
+  leanPct: number | null;
+  fatKg: number | null;
+  leanKg: number | null;
+  skinfoldSumMm: number | null;
+  skinfoldCount: number;
+  methodLabel: string;
+  missing: string[];
+}
+
+export function compositionSummary(input: {
+  sex: Sex; ageYears: number; weightKg?: number | null; heightCm?: number | null; method?: string | null;
+  skinfolds?: SkinfoldValues; abdomenCm?: number | null; bioFatPct?: number | null;
+}): CompositionSummary {
+  const w = input.weightKg ?? null, h = input.heightCm ?? null;
+  const b = w && h ? bmi(w, h) : null;
+  const sum = skinfoldSum(input.skinfolds ?? {});
+  let fatPct: number | null = null; let missing: string[] = []; let methodLabel = "Não avaliada";
+  const m = input.method ?? "";
+  if (isSkinfoldProtocol(m)) {
+    const r = skinfoldBodyFat({ protocol: m, sex: input.sex, ageYears: input.ageYears, skinfolds: input.skinfolds ?? {}, weightKg: w });
+    methodLabel = findSkinfoldProtocol(m)!.label;
+    if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
+  } else if (m === "WELTMAN") {
+    const r = weltman({ sex: input.sex, abdomenCm: input.abdomenCm, weightKg: w, heightCm: h });
+    methodLabel = WELTMAN.label;
+    if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
+  } else if (m === "bioimpedancia") {
+    methodLabel = "Bioimpedância";
+    if (typeof input.bioFatPct === "number") fatPct = input.bioFatPct; else missing = ["% de gordura do aparelho"];
+  }
+  const fatKg = fatPct !== null && w ? (w * fatPct) / 100 : null;
+  return {
+    bmi: b, bmiClass: b ? bmiClass(b) : null, idealWeight: h ? idealWeightRange(h) : null,
+    fatPct, leanPct: fatPct !== null ? 100 - fatPct : null, fatKg, leanKg: fatKg !== null && w ? w - fatKg : null,
+    skinfoldSumMm: sum.count ? sum.sumMm : null, skinfoldCount: sum.count, methodLabel, missing,
+  };
 }

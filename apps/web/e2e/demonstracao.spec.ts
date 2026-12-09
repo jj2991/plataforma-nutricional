@@ -113,10 +113,15 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await login(page, NUTRI_USER, NUTRI_PASSWORD);
     await page.goto("/pacientes/novo");
     await page.getByLabel("1. Nome completo").fill(PACIENTE);
-    await page.getByLabel("2. Data de nascimento").fill("15/03/1996");
+    await page.getByLabel("2. Data de nascimento").pressSequentially("15031996");
+    await expect(page.getByLabel("2. Data de nascimento")).toHaveValue("15/03/1996");
     await page.getByLabel("3. E-mail").fill(EMAIL);
-    await page.getByLabel("4. Celular com DDD").fill("+55 (21) 99876-5432");
-    await page.getByLabel("5. CPF").fill(CPF.replace(/\D/g, ""));
+    await expect(page.getByLabel("País (DDI)")).toHaveValue("55");
+    await page.getByLabel("4. Celular").pressSequentially("21998765432");
+    await expect(page.getByLabel("4. Celular")).toHaveValue("(21) 99876-5432");
+    await page.getByLabel("5. CPF").pressSequentially(CPF.replace(/\D/g, ""));
+    await expect(page.getByLabel("5. CPF")).toHaveValue(CPF);
+    await page.getByLabel("Observação").fill("Atleta de corrida (fictício)");
     await page.getByLabel("Sexo").selectOption("M");
     await expect(page.getByText("✓ CPF válido")).toBeVisible();
     await page.getByRole("button", { name: "Salvar e ir para a anamnese" }).click();
@@ -140,11 +145,13 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await expect(page.getByTestId("linha-anamnese").getByText("Anamnese inicial")).toBeVisible();
     await page.getByRole("button", { name: "Avaliação física", exact: true }).click();
     await page.getByLabel("Peso (kg)").fill("80");
-    await page.getByLabel("Altura (cm)").fill("180");
+    await page.getByLabel("Altura (m)").fill("180");
+    await expect(page.getByLabel("Altura (m)")).toHaveValue("1,80");
     await page.getByLabel("Cintura", { exact: true }).fill("82");
     await page.getByLabel("Braço contraído direito").fill("38");
     await page.getByLabel("Braço contraído esquerdo").fill("37,5");
-    const dobras: Record<string, string> = { Peitoral: "10", "Axilar média": "12", Tríceps: "12", Subescapular: "16", Abdominal: "22", Suprailíaca: "14", Coxa: "14" };
+    await page.getByLabel("Fórmula utilizada").selectOption("JP7");
+    const dobras: Record<string, string> = { Tórax: "10", "Axilar média": "12", Tríceps: "12", Subescapular: "16", Abdominal: "22", "Supra-ilíaca": "14", Coxa: "14" };
     for (const [k, v] of Object.entries(dobras)) await page.getByLabel(k, { exact: true }).fill(v);
     await page.getByRole("button", { name: "Salvar avaliação" }).click();
     // JP7 homem, 30 anos, ΣD=100: DC = 1,112 − 0,00043499·100 + 0,00000055·100² − 0,00028826·30 = 1,0653532 → Siri 14,6%
@@ -155,14 +162,15 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   });
 
   await test.step("2. Meta manual de calorias e proteína em g/kg", async () => {
-    await page.getByRole("button", { name: "Metas", exact: true }).click();
+    await page.getByRole("button", { name: "Gasto energético", exact: true }).click();
+    await expect(page.getByLabel("Altura (m)")).toHaveValue("1,80");
     await page.getByLabel("Meta calórica prescrita (kcal/dia)").fill("2000");
-    await expect(page.getByLabel("Peso ref. (kg)")).toHaveValue("80");
+    await expect(page.getByLabel("Peso atual (kg)")).toHaveValue("80");
     await page.getByLabel("Modo de Proteínas").selectOption("g_per_kg");
     await page.getByLabel("Valor de Proteínas").fill("2");
     await expect(page.getByTestId("resolved-protein_g")).toHaveText(/160,0 g\/dia · 2,00 g\/kg · 640 kcal · 32,0% da meta/);
     await page.getByRole("button", { name: "Salvar meta" }).click();
-    await expect(page.getByText("Meta salva: 2.000 kcal")).toBeVisible();
+    await expect(page.getByText("Salvo: meta de 2.000 kcal")).toBeVisible();
     await shot(page, "02-metas");
     log("Meta manual 2.000 kcal; proteína 2 g/kg × 80 kg = 160 g/dia, 640 kcal, 32% da meta");
   });

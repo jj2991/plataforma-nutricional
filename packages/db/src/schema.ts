@@ -85,6 +85,7 @@ export const patients = pgTable("patients", {
   cpfEncrypted: text("cpf_encrypted").notNull(),
   cpfHash: text("cpf_hash").notNull(), // HMAC para detectar duplicidade sem decifrar
   sex: text("sex", { enum: ["M", "F"] }).notNull(),
+  notes: text("notes"),
   archived: boolean("archived").notNull().default(false),
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),
   consentPhotosAt: timestamp("consent_photos_at", { withTimezone: true }),
