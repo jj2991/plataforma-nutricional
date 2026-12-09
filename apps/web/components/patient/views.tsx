@@ -80,3 +80,86 @@ export function DietView({ days }: { days: DietDay[] }) {
     </>
   );
 }
+
+/* ---------- Resumo (aba Resumo): só o essencial de cada passo do dia ---------- */
+
+const joinNonEmpty = (xs: (string | null | undefined)[], sep = " · ") => xs.map((x) => (x ?? "").trim()).filter(Boolean).join(sep);
+
+/** Anamnese em poucas linhas: objetivo, treino, saúde e restrições. */
+export function AnamneseResumo({ data }: { data: Anamnesis }) {
+  const rows: [string, string][] = [
+    ["Objetivo", data.objective],
+    ["Treino", data.exercise.filter((x) => x.modality).map((x) => `${x.modality}${x.frequencyPerWeek ? ` ${x.frequencyPerWeek}x/sem` : ""}`).join(", ")],
+    ["Saúde", joinNonEmpty([data.conditions, data.medications])],
+    ["Suplementos", data.supplements],
+    ["Restrições", joinNonEmpty([data.allergies.join(", "), data.intolerances.join(", ")], "; ")],
+  ];
+  const shown = rows.filter(([, v]) => v && v.trim());
+  if (!shown.length) return <p className="text-sm text-slate-500">Anamnese registrada, sem campos preenchidos.</p>;
+  return (
+    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[110px_1fr]" data-testid="resumo-anamnese">
+      {shown.map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold text-slate-500">{k}</dt><dd className="line-clamp-2 text-slate-800">{v}</dd></div>)}
+    </dl>
+  );
+}
+
+export type CompositionData = { bmi: number | null; bmiClass: string | null; fatPct: number | null; leanPct: number | null; fatKg: number | null; leanKg: number | null; skinfoldSumMm: number | null; methodLabel: string };
+/** Avaliação física: apenas as métricas do resultado. */
+export function AvaliacaoResumo({ weightKg, c, method }: { weightKg: number | null; c: CompositionData | null; method: string | null }) {
+  const cell = (label: string, value: string, id: string) => (
+    <div className="rounded-xl bg-white/70 p-2" data-testid={id}><div className="text-[11px] font-semibold text-slate-500">{label}</div><div className="num text-[15px] font-bold">{value}</div></div>
+  );
+  const v = (x: number | null | undefined, d: number, u: string) => (x == null ? "—" : `${fmt(x, d)}${u}`);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {cell("Peso", v(weightKg, 1, " kg"), "rs-peso")}
+        {cell("IMC", c?.bmi ? `${fmt(c.bmi, 1)}${c.bmiClass ? ` · ${c.bmiClass}` : ""}` : "—", "rs-imc")}
+        {cell("% Massa gorda", v(c?.fatPct, 1, "%"), "rs-pct-mg")}
+        {cell("% Massa magra", v(c?.leanPct, 1, "%"), "rs-pct-mm")}
+        {cell("Massa gorda", v(c?.fatKg, 1, " kg"), "rs-kg-mg")}
+        {cell("Massa magra", v(c?.leanKg, 1, " kg"), "rs-kg-mm")}
+        {cell("Soma de dobras", v(c?.skinfoldSumMm, 1, " mm"), "rs-soma")}
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">{c?.methodLabel && c.methodLabel !== "Não avaliada" ? c.methodLabel : method ?? "Sem composição corporal"}</p>
+    </>
+  );
+}
+
+/** Gasto energético: fórmula, nível de atividade e resultado. */
+export function GastoResumo({ t }: { t: TargetSummaryData & { activityLevel?: string | null } }) {
+  const manual = t.method === "manual";
+  return (
+    <>
+      <dl className="mb-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[130px_1fr]">
+        <dt className="font-semibold text-slate-500">Fórmula</dt><dd data-testid="rs-formula">{manual ? "Meta manual" : t.formula ?? "—"}</dd>
+        {!manual && <><dt className="font-semibold text-slate-500">Nível de atividade</dt><dd data-testid="rs-atividade">{t.activityLevel ? `${t.activityLevel}${t.activityFactor ? ` (× ${fmt(t.activityFactor, 3)})` : ""}` : t.activityFactor ? `× ${fmt(t.activityFactor, 3)}` : "—"}</dd></>}
+        {!!t.adjustmentKcal && <><dt className="font-semibold text-slate-500">Ajuste</dt><dd>{sign(t.adjustmentKcal, 0)} kcal</dd></>}
+      </dl>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="TMB" value={t.bmrKcal} unit="kcal" digits={0} />
+        <Stat label="GET" value={t.teeKcal} unit="kcal" digits={0} />
+        <Stat label="Meta" value={t.targetKcal} unit="kcal" digits={0} strong />
+      </div>
+    </>
+  );
+}
+
+/** Plano alimentar: calorias e macros de cada dia do plano. */
+export function PlanoResumo({ days }: { days: DietDay[] }) {
+  return (
+    <div className="grid gap-2">
+      {days.map((d) => (
+        <div key={d.name} className="rounded-xl bg-white/60 p-2" data-testid="rs-plano-dia">
+          {days.length > 1 && <div className="mb-1 text-xs font-semibold text-slate-600">{d.name}</div>}
+          <div className="grid grid-cols-4 gap-2">
+            <Stat label="Calorias" value={d.kcal} unit="kcal" digits={0} strong />
+            <Stat label="Proteína" value={d.protein} unit="g" digits={0} />
+            <Stat label="Carboidrato" value={d.carb} unit="g" digits={0} />
+            <Stat label="Gordura" value={d.fat} unit="g" digits={0} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -40,8 +40,32 @@ test("nova consulta, completar pelo cartão, editar, apagar; arquivar e apagar p
   await page.getByLabel("Fórmula utilizada").selectOption("");
   await page.getByRole("button", { name: "Salvar avaliação" }).click();
   await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
-  await page.getByRole("button", { name: "Consultas", exact: true }).click();
-  await expect(page.getByTestId("consulta").first().getByTestId("secao-avaliacao")).toContainText("61,5");
+  // Editar a avaliação: o mesmo registro muda, sem criar outro
+  await page.getByTestId("linha-avaliacao").getByRole("button", { name: "Editar" }).click();
+  await page.getByLabel("Peso (kg)").fill("62");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
+  await page.getByRole("button", { name: "Resumo", exact: true }).click();
+  await expect(page.getByTestId("consulta").first().getByTestId("rs-peso")).toContainText("62,0 kg");
+
+  // Financeiro: cobrança e pagamento parcial
+  await page.getByRole("button", { name: "Financeiro", exact: true }).click();
+  await page.getByRole("button", { name: "Nova cobrança" }).click();
+  const fc = page.getByTestId("form-cobranca");
+  await fc.getByLabel("Descrição").fill("Consulta de 20/11/2026");
+  await fc.getByLabel("Valor (R$)").fill("250");
+  await fc.getByRole("button", { name: "Salvar cobrança" }).click();
+  await expect(page.getByTestId("cobranca")).toHaveCount(1);
+  await expect(page.getByTestId("fin-aberto")).toContainText("250,00");
+  await page.getByTestId("cobranca").getByRole("button", { name: "Registrar pagamento" }).click();
+  const fp = page.getByTestId("form-pagamento");
+  await fp.getByLabel("Valor (R$)").fill("100");
+  await fp.getByLabel("Forma").selectOption("pix");
+  await fp.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByTestId("cobranca").getByTestId("saldo")).toContainText("150,00");
+  await expect(page.getByTestId("fin-recebido")).toContainText("100,00");
+  await expect(page.getByTestId("cobranca")).toContainText("Parcial");
+  await page.getByRole("button", { name: "Resumo", exact: true }).click();
 
   // Editar
   await page.getByRole("button", { name: "Editar consulta" }).click();

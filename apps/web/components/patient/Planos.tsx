@@ -65,7 +65,7 @@ export function Planos({ patient, newOn }: { patient: PatientInfo; newOn?: strin
             <p className="mb-2 text-xs text-slate-500">Publicada em {new Date(v.publishedAt).toLocaleString("pt-BR")} · vale a partir de {new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}. Versões publicadas não são apagadas: o paciente já recebeu.</p>
             <DietView days={ds} />
           </>,
-          actions: <><a className="btn" href={`/api/pdf/${v.id}`} target="_blank" rel="noreferrer"><FileText size={14} /> PDF</a><a className="btn" href={`/pacientes/${patient.id}/dieta/${v.planId}`}><PencilRuler size={14} /> Abrir montagem</a></>,
+          actions: <><a className="btn" href={`/api/pdf/${v.id}`} target="_blank" rel="noreferrer"><FileText size={14} /> PDF</a><a className="btn" href={`/pacientes/${patient.id}/dieta/${v.planId}`} title="Abre a montagem; ao publicar, o paciente recebe a nova versão"><PencilRuler size={14} /> Editar plano</a></>,
         };
       }) ?? null}
     />

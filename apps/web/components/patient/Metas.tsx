@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput } from "@porcao/core";
-import { Trash2 } from "lucide-react";
+import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput, type EnergyCalculation } from "@porcao/core";
+import { Pencil, Trash2 } from "lucide-react";
 import { findFormula } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { numToInput, parseNum } from "@/lib/num";
@@ -11,25 +11,26 @@ import { Timeline } from "./Timeline";
 import { TargetView } from "./views";
 import type { PatientInfo } from "./PatientChart";
 
-function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInfo; date: string; onSaved: (msg: string) => void }) {
-  const [date, setDate] = useState(initialDate);
+function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { patient: PatientInfo; date: string; onSaved: (msg: string) => void; edit?: SavedTarget; onCancel?: () => void }) {
+  const e0 = edit?.energy;
+  const [date, setDate] = useState(edit ? dayOf(edit.createdAt) : initialDate);
   const formulas = FORMULAS.filter((x) => !x.hidden);
-  const [level, setLevel] = useState<ActivityLevelId>("moderada");
-  const [useInjury, setUseInjury] = useState(false); const [injury, setInjury] = useState("1.2");
-  const [acts, setActs] = useState<(ActivityEntry & { key: number })[]>([]);
-  const [method, setMethod] = useState<"manual" | "formula">("manual");
-  const [kcal, setKcal] = useState("2000");
-  const [fid, setFid] = useState("harris_benedict_1919");
-  const [adj, setAdj] = useState("0"); const [ffm, setFfm] = useState("");
-  const [weight, setWeight] = useState<{ kg: string; date: string | null; note: string }>({ kg: "", date: null, note: "peso atual" });
+  const [level, setLevel] = useState<ActivityLevelId>(e0?.activityLevel ?? "moderada");
+  const [useInjury, setUseInjury] = useState(!!e0?.injuryFactor && e0.injuryFactor > 1); const [injury, setInjury] = useState(String(e0?.injuryFactor && e0.injuryFactor > 1 ? e0.injuryFactor : 1.2));
+  const [acts, setActs] = useState<(ActivityEntry & { key: number })[]>(() => (e0?.activities ?? []).map(({ kcalPerDay: _k, ...a }, i) => ({ ...a, key: i + 1 })));
+  const [method, setMethod] = useState<"manual" | "formula">(e0?.method ?? "manual");
+  const [kcal, setKcal] = useState(edit ? String(Math.round(edit.input.energyKcal)) : "2000");
+  const [fid, setFid] = useState(e0?.formulaId ?? "harris_benedict_1919");
+  const [adj, setAdj] = useState(e0?.adjustmentKcal ? numToInput(e0.adjustmentKcal) : "0"); const [ffm, setFfm] = useState(e0?.params?.fatFreeMassKg ? numToInput(e0.params.fatFreeMassKg) : "");
+  const [weight, setWeight] = useState<{ kg: string; date: string | null; note: string }>(edit ? { kg: numToInput(edit.input.referenceWeightKg), date: edit.input.referenceWeightDate ?? null, note: edit.input.referenceWeightNote ?? "peso atual" } : { kg: "", date: null, note: "peso atual" });
   const [heightM, setHeightM] = useState("");
   const height = heightM ? (parseNum(heightM) ?? 0) * 100 || null : null;
-  const [macros, setMacros] = useState<TargetInput["macros"]>({ protein_g: { mode: "g_per_kg", value: 2 } });
+  const [macros, setMacros] = useState<TargetInput["macros"]>(edit?.input.macros ?? { protein_g: { mode: "g_per_kg", value: 2 } });
   const [saved, setSaved] = useState<{ createdAt: string; energy: { method: string; bmrKcal?: number; teeKcal?: number; targetKcal: number; formulaId?: string } } | null>(null);
   const [msg, setMsg] = useState("");
   useEffect(() => {
-    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm)))); });
-    api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setMethod(t.energy.method); setKcal(String(Math.round(t.input.energyKcal))); } });
+    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a && !edit) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm)))); });
+    if (!edit) api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setMethod(t.energy.method); setKcal(String(Math.round(t.input.energyKcal))); } });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const f = formulas.find((x) => x.id === fid);
@@ -50,7 +51,7 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
       const body = method === "manual"
         ? { method, energyKcal: energy, input }
         : { method, formulaId: fid, ...energyOpts, params, input };
-      const t = await api(`/patients/${patient.id}/target`, { body: { ...body, date } });
+      const t = await api(`/patients/${patient.id}/target`, { body: { ...body, date, editId: edit?.id } });
       setSaved(t); setKcal(String(Math.round(t.input.energyKcal))); setMethod("manual" === t.energy.method ? "manual" : "formula");
       onSaved(`Salvo: meta de ${fmt(t.input.energyKcal)} kcal`);
     } catch (e) { setMsg((e as Error).message); }
@@ -130,7 +131,7 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
             </div>
           </div>
         )}
-        {method === "formula" && <div><button className="btn-primary" onClick={save}>Salvar gasto energético</button> {msg && <span className="text-sm">{msg}</span>}</div>}
+        {method === "formula" && <div className="flex flex-wrap items-center gap-2"><button className="btn-primary" onClick={save}>{edit ? "Salvar alterações" : "Salvar gasto energético"}</button>{onCancel && <button className="btn" onClick={onCancel}>Cancelar</button>} {msg && <span className="text-sm">{msg}</span>}</div>}
         {saved && <div className="rounded-2xl bg-white/50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
       </div>
       {method === "manual" && <div className="card space-y-3 p-4">
@@ -156,19 +157,22 @@ function MetaForm({ patient, date: initialDate, onSaved }: { patient: PatientInf
           </div>
         )}
         <p className="text-[11px] text-slate-500">Conversão 4 kcal/g (proteínas e carboidratos) e 9 kcal/g (lipídios). Editar um macro não altera os outros.</p>
-        <button className="btn-primary" onClick={save}>Salvar meta</button> {msg && <span className="text-sm">{msg}</span>}
+        <div className="flex flex-wrap items-center gap-2"><button className="btn-primary" onClick={save}>{edit ? "Salvar alterações" : "Salvar meta"}</button>{onCancel && <button className="btn" onClick={onCancel}>Cancelar</button>} {msg && <span className="text-sm">{msg}</span>}</div>
       </div>}
     </div>
   );
 }
 
-interface SavedTarget { id: string; createdAt: string; energy: { method: string; formulaId?: string; bmrKcal?: number; teeKcal?: number; activityFactor?: number; adjustmentKcal?: number; targetKcal: number }; input: TargetInput }
+interface SavedTarget { id: string; createdAt: string; energy: EnergyCalculation; input: TargetInput }
+const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 /** Linha do tempo das metas; "Nova meta" abre o cálculo (parte da meta anterior). */
 export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
   const [list, setList] = useState<SavedTarget[] | null>(null);
-  const [adding, setAdding] = useState(!!newOn);
+  const [adding, setAddingRaw] = useState(!!newOn);
+  const [editing, setEditing] = useState<string | null>(null);
+  const setAdding = (v: boolean) => { setAddingRaw(v); if (v) setEditing(null); };
   const [msg, setMsg] = useState("");
   const { confirm, dialog } = useConfirm();
   const load = () => api<SavedTarget[]>(`/patients/${patient.id}/targets`).then((l) => { setList(l); if (!l.length) setAdding(true); });
@@ -186,8 +190,8 @@ export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string
           return {
             key: t.id, date: t.createdAt, title: `Meta: ${fmt(e.targetKcal)} kcal`,
             chips: <><span className="chip">{e.method === "manual" ? "manual" : findFormula(e.formulaId ?? "")?.name ?? e.formulaId}</span>{Object.values(r.macros).map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label} {fmt(m.gPerKg, 1)} g/kg</span>)}</>,
-            body: <TargetView t={{ method: e.method, formula: e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
-            actions: <button className="btn-danger" onClick={() => confirm({ title: "Apagar esta meta?", danger: true, confirmLabel: "Apagar", message: `A meta de ${new Date(t.createdAt).toLocaleDateString("pt-BR")} sai da linha do tempo e da consulta desse dia. Dietas já publicadas não mudam.`, onConfirm: async () => { await api(`/clinical/meta/${t.id}`, { method: "DELETE" }); setMsg(""); await load(); } })}><Trash2 size={14} /> Apagar</button>,
+            body: editing === t.id ? <MetaForm key={t.id} patient={patient} date={dayOf(t.createdAt)} edit={t} onCancel={() => setEditing(null)} onSaved={(m) => { setMsg(m); setEditing(null); load(); }} /> : <TargetView t={{ method: e.method, formula: e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
+            actions: editing === t.id ? undefined : <><button className="btn" onClick={() => { setAddingRaw(false); setEditing(t.id); }}><Pencil size={14} /> Editar</button><button className="btn-danger" onClick={() => confirm({ title: "Apagar esta meta?", danger: true, confirmLabel: "Apagar", message: `A meta de ${new Date(t.createdAt).toLocaleDateString("pt-BR")} sai da linha do tempo e da consulta desse dia. Dietas já publicadas não mudam.`, onConfirm: async () => { await api(`/clinical/meta/${t.id}`, { method: "DELETE" }); setMsg(""); await load(); } })}><Trash2 size={14} /> Apagar</button></>,
           };
         }) ?? null}
       />

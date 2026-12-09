@@ -73,10 +73,11 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await expect(page.getByTestId("resolved-protein_g")).toContainText("2,50 g/kg");
 });
 
-test("consultas com anamnese, avaliação, meta e plano juntos", async ({ page }) => {
+test("resumo com anamnese, avaliação, gasto energético e plano por data", async ({ page }) => {
   await login(page, NUTRI_USER, NUTRI_PASSWORD);
   await abrirLucas(page, "consultas");
-  await expect(page.getByRole("button", { name: "Consultas", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resumo", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Consultas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Diário" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Nova consulta" })).toBeVisible();
   const consultas = page.getByTestId("consulta");
@@ -87,7 +88,11 @@ test("consultas com anamnese, avaliação, meta e plano juntos", async ({ page }
   await expect(ultima.getByTestId("secao-resumo")).toContainText("−6 kg desde o início");
   await expect(ultima.getByTestId("secao-anamnese")).toContainText("whey no pós-treino");
   await expect(ultima.getByTestId("secao-avaliacao")).toContainText("86");
+  await expect(ultima.getByTestId("secao-avaliacao").getByTestId("rs-pct-mg")).not.toContainText("—");
+  await expect(ultima.getByTestId("secao-avaliacao").getByTestId("rs-soma")).toBeVisible();
   await expect(ultima.getByTestId("secao-meta")).toContainText("2.292");
+  await expect(ultima.getByTestId("secao-meta").getByTestId("rs-formula")).not.toHaveText("");
+  await expect(ultima.getByTestId("secao-dieta").getByTestId("rs-plano-dia").first()).toContainText("Proteína");
   await expect(ultima.getByTestId("secao-dieta")).toContainText("versão 3");
   // A primeira consulta abre ao clicar
   const primeira = consultas.last();

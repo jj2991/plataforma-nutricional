@@ -1,4 +1,4 @@
-import { and, eq, gt, lt, ne, sql, gte, lte, desc } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, ne, sql, gte, lte, desc } from "drizzle-orm";
 import { db } from "../client";
 import { appointments, charges, expenses, payments, services, patients, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
 import { assertPatientAccess, Conflict, Forbidden, Invalid, NotFound, requireNutritionist, requireStaff, type Actor } from "./context";
@@ -102,11 +102,19 @@ function requireFinance(actor: Actor) {
 export async function createCharge(actor: Actor, c: { patientId?: string | null; appointmentId?: string | null; description: string; amountCents: number; sessionsIncluded?: number; dueDate?: string }) {
   requireFinance(actor);
   if (!(c.amountCents > 0)) throw new Invalid("Valor inválido");
+  if (!c.description?.trim()) throw new Invalid("Informe a descrição");
+  if (c.patientId) await assertPatientAccess(actor, c.patientId);
   const [row] = await db.insert(charges).values({ ...c, nutritionistId: actor.nutritionistId, sessionsIncluded: c.sessionsIncluded ?? 1 }).returning();
   return row;
 }
 export async function registerPayment(actor: Actor, p: { chargeId?: string | null; amountCents: number; method: string; receivedOn: string }) {
   requireFinance(actor);
+  if (!Number.isFinite(p.amountCents) || p.amountCents === 0) throw new Invalid("Valor inválido");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.receivedOn ?? "")) throw new Invalid("Data inválida");
+  if (p.chargeId) {
+    const c = await db.query.charges.findFirst({ where: and(eq(charges.id, p.chargeId), eq(charges.nutritionistId, actor.nutritionistId)) });
+    if (!c) throw new NotFound();
+  }
   const [row] = await db.insert(payments).values({ ...p, nutritionistId: actor.nutritionistId }).returning();
   return row;
 }
@@ -131,6 +139,22 @@ export async function financeReport(actor: Actor, from: string, to: string) {
       return { ...c, paidCents: paid, balanceCents: c.amountCents - paid };
     }),
   };
+}
+
+/** Financeiro de um paciente: cobranças (com pagamentos de cada uma) e totais. */
+export async function patientFinance(actor: Actor, patientId: string) {
+  requireFinance(actor);
+  await assertPatientAccess(actor, patientId);
+  const list = await db.select().from(charges).where(and(eq(charges.nutritionistId, actor.nutritionistId), eq(charges.patientId, patientId))).orderBy(desc(charges.createdAt));
+  const ids = list.map((c) => c.id);
+  const pays = ids.length ? await db.select().from(payments).where(inArray(payments.chargeId, ids)).orderBy(asc(payments.receivedOn), asc(payments.createdAt)) : [];
+  const cobrancas = list.map((c) => {
+    const ps = pays.filter((p) => p.chargeId === c.id);
+    const paid = ps.reduce((s, p) => s + p.amountCents, 0);
+    return { ...c, payments: ps, paidCents: paid, balanceCents: c.amountCents - paid };
+  });
+  const sum = (k: "amountCents" | "paidCents" | "balanceCents") => cobrancas.reduce((s, c) => s + Math.max(0, c[k]), 0);
+  return { cobradoCents: sum("amountCents"), recebidoCents: cobrancas.reduce((s, c) => s + c.paidCents, 0), emAbertoCents: sum("balanceCents"), cobrancas };
 }
 
 // ───── Questionário pré-consulta ─────

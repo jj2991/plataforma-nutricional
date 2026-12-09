@@ -23,7 +23,7 @@ export function MealItemsTable({ items, onChange, level = 1 }: { items: MealItem
       <div className="overflow-x-auto rounded-2xl border border-navy-900/[0.06] bg-white/70">
         <table className="num w-full min-w-[640px] text-sm" data-testid="tabela-refeicao">
           <thead><tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <th className="w-7" /><th className="px-2 py-2">Alimento</th><th className="px-2 py-2 text-right text-ptn">Proteínas</th><th className="px-2 py-2 text-right text-cho">Carboidratos</th><th className="px-2 py-2 text-right text-lip">Lipídeos</th><th className="px-2 py-2 text-right">Calorias</th><th className="px-2 py-2 text-right">Quantidade</th><th className="w-16" />
+            <th className="w-7" /><th className="px-2 py-2">Alimento</th><th className="px-2 py-2 text-right">Proteínas</th><th className="px-2 py-2 text-right">Carboidratos</th><th className="px-2 py-2 text-right">Lipídeos</th><th className="px-2 py-2 text-right">Calorias</th><th className="px-2 py-2 text-right">Quantidade</th><th className="w-16" />
           </tr></thead>
           <tbody>
             {items.map((i) => {
@@ -45,9 +45,9 @@ export function MealItemsTable({ items, onChange, level = 1 }: { items: MealItem
                     <div className="whitespace-pre-line font-medium text-navy-900">{t.text}</div>
                     {i.note && <div className="text-[11px] text-slate-500">base do cálculo: {i.food.name} · {describeQuantity(i)}</div>}
                   </td>
-                  <td className="px-2 py-2 text-right text-ptn">{fmt(r.totals.protein_g.value, 1)} g</td>
-                  <td className="px-2 py-2 text-right text-cho">{fmt(r.totals.carbohydrate_g.value, 1)} g</td>
-                  <td className="px-2 py-2 text-right text-lip">{fmt(r.totals.lipids_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.protein_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.carbohydrate_g.value, 1)} g</td>
+                  <td className="px-2 py-2 text-right">{fmt(r.totals.lipids_g.value, 1)} g</td>
                   <td className="px-2 py-2 text-right">{fmt(r.totals.energy_kcal.value)} kcal</td>
                   <td className="px-2 py-2 text-right">{r.grams !== null ? `${fmt(r.grams, 1)} g` : "—"}</td>
                   <td className="whitespace-nowrap px-1 py-1.5 text-right">
@@ -61,7 +61,7 @@ export function MealItemsTable({ items, onChange, level = 1 }: { items: MealItem
           </tbody>
           {items.length > 0 && <tfoot><tr className="border-t-2 border-navy-900/10 font-semibold" data-testid="total-refeicao">
             <td /><td className="px-2 py-2 text-xs uppercase text-slate-500">Total</td>
-            <td className="px-2 py-2 text-right text-ptn">{fmt(tot.protein_g.value, 1)} g</td><td className="px-2 py-2 text-right text-cho">{fmt(tot.carbohydrate_g.value, 1)} g</td><td className="px-2 py-2 text-right text-lip">{fmt(tot.lipids_g.value, 1)} g</td>
+            <td className="px-2 py-2 text-right">{fmt(tot.protein_g.value, 1)} g</td><td className="px-2 py-2 text-right">{fmt(tot.carbohydrate_g.value, 1)} g</td><td className="px-2 py-2 text-right">{fmt(tot.lipids_g.value, 1)} g</td>
             <td className="px-2 py-2 text-right">{fmt(tot.energy_kcal.value)} kcal</td><td className="px-2 py-2 text-right">{fmt(items.reduce((s, i) => s + (computeItem(i).grams ?? 0), 0), 1)} g</td><td />
           </tr></tfoot>}
         </table>

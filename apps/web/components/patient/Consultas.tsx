@@ -1,5 +1,5 @@
 "use client";
-/** Aba Consultas: um cartão por consulta com resumo, anamnese, avaliação física, meta e plano alimentar juntos. */
+/** Aba Resumo: um cartão por data com o resumo de cada passo (anamnese, avaliação física, gasto energético e plano alimentar). */
 import { useEffect, useState } from "react";
 import { CalendarCheck, CalendarHeart, ClipboardList, FileText, NotebookText, Pencil, Plus, Ruler, Target, Trash2, UtensilsCrossed } from "lucide-react";
 import { fmt, type Anamnesis } from "@porcao/core";
@@ -7,7 +7,7 @@ import { api } from "@/lib/api-client";
 import { useConfirm } from "../ConfirmDialog";
 import type { PatientInfo } from "./PatientChart";
 import { Section, Timeline } from "./Timeline";
-import { AnamneseView, AssessmentView, DietView, TargetView, sign, type AssessmentSummaryData, type DietDay, type TargetSummaryData } from "./views";
+import { AnamneseResumo, AvaliacaoResumo, GastoResumo, PlanoResumo, sign, type AssessmentSummaryData, type CompositionData, type DietDay, type TargetSummaryData } from "./views";
 
 const KIND_LABEL: Record<string, string> = { consulta: "Consulta", retorno: "Retorno", evolucao: "Evolução", nota: "Nota", recordatorio24h: "Recordatório 24 h", habitos: "Hábitos", exame: "Exame", orientacao: "Orientação", questionario: "Questionário", anexo: "Anexo" };
 
@@ -16,8 +16,8 @@ export interface Consultation {
   appointment: { kind: string; status: string; modality: string; startsAt: string } | null;
   notes: { id: string; kind: string; title: string; content: string; private: boolean }[];
   anamnesis: { id: string; changeNote: string | null; data: Anamnesis } | null;
-  assessment: (AssessmentSummaryData & { id: string }) | null;
-  target: (TargetSummaryData & { id: string }) | null;
+  assessment: (AssessmentSummaryData & { id: string; composition: CompositionData | null }) | null;
+  target: (TargetSummaryData & { id: string; activityLevel: string | null }) | null;
   diet: { id: string; planId: string; versionNumber: number; validFrom: string; days: DietDay[] } | null;
 }
 export type GoTo = (tab: string, newOn?: string) => void;
@@ -38,7 +38,7 @@ function ConsultaForm({ initial, onSave, onCancel, submit }: { initial: { date: 
         <div className="flex gap-2">{onCancel && <button type="button" className="btn" onClick={onCancel}>Cancelar</button>}<button className="btn-primary">{submit}</button></div>
       </div>
       {err && <p className="text-sm text-red-600 md:col-span-2">{err}</p>}
-      {!onCancel && <p className="text-[11px] text-slate-500 md:col-span-2">Depois de criar, adicione anamnese, avaliação física, meta e plano alimentar direto no cartão da consulta. Tudo registrado nesse dia entra nela.</p>}
+      {!onCancel && <p className="text-[11px] text-slate-500 md:col-span-2">Depois de criar, adicione anamnese, avaliação física, gasto energético e plano alimentar direto no cartão da consulta. Tudo registrado nesse dia entra nela.</p>}
     </form>
   );
 }
@@ -60,7 +60,7 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
     <>
       {dialog}
       <Timeline
-        title="Consultas" newLabel="Nova consulta" adding={adding} setAdding={setAdding} testId="linha-do-tempo"
+        title="Resumo" newLabel="Nova consulta" adding={adding} setAdding={setAdding} testId="linha-do-tempo"
         form={<ConsultaForm initial={{ date: hoje(), title: "", summary: "", private: true }} submit="Criar consulta" onSave={async (v) => { await api(`/patients/${patient.id}/consultations`, { body: v }); setAdding(false); await load(); }} />}
         empty="Nenhuma consulta registrada ainda. Clique em “Nova consulta” para começar."
         items={items?.map((c) => ({
@@ -90,30 +90,30 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
               </Section>
 
               {c.anamnesis ? (
-                <Section icon={<NotebookText size={16} />} title={c.anamnesis.changeNote ? "Anamnese (revisão)" : "Anamnese"} className="md:col-span-2" testId="secao-anamnese" action={<button className="btn-ghost" onClick={() => go("anamnese")}>Ver histórico</button>}>
+                <Section icon={<NotebookText size={16} />} title={c.anamnesis.changeNote ? "Anamnese (revisão)" : "Anamnese"} className="md:col-span-2" testId="secao-anamnese" action={<button className="btn-ghost" onClick={() => go("anamnese")}>Ver completa</button>}>
                   {c.anamnesis.changeNote && <p className="mb-2 text-sm"><b>O que mudou:</b> {c.anamnesis.changeNote}</p>}
-                  <AnamneseView data={c.anamnesis.data} />
+                  <AnamneseResumo data={c.anamnesis.data} />
                 </Section>
               ) : <div className="md:col-span-2">{missing(<NotebookText size={16} />, "Anamnese", "anamnese", "Anamnese", c.date)}</div>}
 
               {c.assessment ? (
-                <Section icon={<Ruler size={16} />} title="Avaliação física" testId="secao-avaliacao" action={<button className="btn-ghost" onClick={() => go("avaliacao")}>Ver detalhes</button>}>
-                  <AssessmentView a={c.assessment} />
+                <Section icon={<Ruler size={16} />} title="Avaliação física" className="md:col-span-2" testId="secao-avaliacao" action={<button className="btn-ghost" onClick={() => go("avaliacao")}>Ver detalhes</button>}>
+                  <AvaliacaoResumo weightKg={c.assessment.weightKg} c={c.assessment.composition} method={c.assessment.method} />
                 </Section>
-              ) : missing(<Ruler size={16} />, "Avaliação física", "avaliacao", "Avaliação", c.date)}
+              ) : <div className="md:col-span-2">{missing(<Ruler size={16} />, "Avaliação física", "avaliacao", "Avaliação", c.date)}</div>}
 
               {c.target ? (
-                <Section icon={<Target size={16} />} title="Meta" testId="secao-meta" action={<button className="btn-ghost" onClick={() => go("metas")}>Ver metas</button>}>
-                  <TargetView t={c.target} />
+                <Section icon={<Target size={16} />} title="Gasto energético" testId="secao-meta" action={<button className="btn-ghost" onClick={() => go("metas")}>Ver detalhes</button>}>
+                  <GastoResumo t={c.target} />
                 </Section>
-              ) : missing(<Target size={16} />, "Meta", "metas", "Meta", c.date)}
+              ) : missing(<Target size={16} />, "Gasto energético", "metas", "Gasto energético", c.date)}
 
               {c.diet ? (
-                <Section icon={<ClipboardList size={16} />} title={`Plano alimentar — versão ${c.diet.versionNumber}`} className="md:col-span-2" testId="secao-dieta"
+                <Section icon={<ClipboardList size={16} />} title={`Plano alimentar — versão ${c.diet.versionNumber}`} testId="secao-dieta"
                   action={<div className="flex gap-1"><a className="btn-ghost" href={`/api/pdf/${c.diet.id}`} target="_blank" rel="noreferrer"><FileText size={14} /> PDF</a><a className="btn-ghost" href={`/pacientes/${patient.id}/dieta/${c.diet.planId}`}>Abrir plano</a></div>}>
-                  <DietView days={c.diet.days} />
+                  <PlanoResumo days={c.diet.days} />
                 </Section>
-              ) : <div className="md:col-span-2">{missing(<ClipboardList size={16} />, "Plano alimentar", "planos", "Plano alimentar", c.date)}</div>}
+              ) : missing(<ClipboardList size={16} />, "Plano alimentar", "planos", "Plano alimentar", c.date)}
             </div>
           ),
           actions: editing === c.id ? undefined : <>
@@ -121,7 +121,7 @@ export function Consultas({ patient, go, onForecast }: { patient: PatientInfo; g
             <button className="btn" onClick={() => setEditing(c.id)}><Pencil size={14} /> Editar consulta</button>
             <button className="btn-danger" onClick={() => confirm({
               title: `Apagar “${c.title}”?`, danger: true, confirmLabel: "Apagar consulta",
-              message: <>A consulta de {dataBR(c.date)} sai da linha do tempo, junto com a anamnese, a avaliação física, a meta e as anotações registradas nesse dia.{c.diet ? <> A dieta v{c.diet.versionNumber} já foi enviada ao paciente e continua no histórico do plano alimentar.</> : null} Os dados ficam guardados no histórico de alterações.</>,
+              message: <>A consulta de {dataBR(c.date)} sai da linha do tempo, junto com a anamnese, a avaliação física, o gasto energético e as anotações registradas nesse dia.{c.diet ? <> A dieta v{c.diet.versionNumber} já foi enviada ao paciente e continua no histórico do plano alimentar.</> : null} Os dados ficam guardados no histórico de alterações.</>,
               onConfirm: async () => { await api(`/consultations/${c.id}`, { method: "DELETE" }); await load(); },
             })}><Trash2 size={14} /> Apagar</button>
           </>,

@@ -5,7 +5,7 @@
  * apagadas (o paciente já recebeu); continuam no histórico do plano alimentar.
  */
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
-import { findFormula, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
+import { ageOn, compositionSummary, findActivityLevel, findFormula, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, appointments, assessments, consultations as consultationsT, patients, planVersions, records, targets } from "../schema";
 import { assertPatientAccess, audit, Invalid, NotFound, requireNutritionist, type Actor } from "./context";
@@ -40,9 +40,10 @@ const last = <T,>(xs: T[]) => xs[xs.length - 1];
 
 export async function consultations(actor: Actor, patientId: string) {
   await assertPatientAccess(actor, patientId, { clinical: true });
-  const [rows, d] = await Promise.all([
+  const [rows, d, [pt]] = await Promise.all([
     db.select().from(consultationsT).where(and(eq(consultationsT.patientId, patientId), isNull(consultationsT.deletedAt))).orderBy(asc(consultationsT.date), asc(consultationsT.createdAt)),
     patientData(patientId),
+    db.select({ sex: patients.sex, birthDate: patients.birthDate }).from(patients).where(eq(patients.id, patientId)).limit(1),
   ]);
   const out = rows.map((c) => {
     const appointment = last(d.appts.filter((a) => dayOf(a.startsAt) === c.date));
@@ -63,6 +64,7 @@ export async function consultations(actor: Actor, patientId: string) {
         id: a.id, status: a.status, method: findSkinfoldProtocol(a.method ?? "")?.label ?? a.method,
         weightKg: a.weightKg, heightCm: a.heightCm, bmi: (a.result as { bmi?: number } | null)?.bmi ?? null, fatPct: f, leanKg: lean,
         waistCm: a.circumferences.waist?.value ?? null, hipCm: a.circumferences.hip?.value ?? null,
+        composition: pt ? compositionSummary({ sex: pt.sex, ageYears: ageOn(pt.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }) : null,
         delta: prev ? { weightKg: dd(a.weightKg, prev.weightKg), fatPct: dd(f, pf), leanKg: dd(lean, prevLean), waistCm: dd(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null,
       };
     }
@@ -72,7 +74,8 @@ export async function consultations(actor: Actor, patientId: string) {
       const resolved = resolveTargets(tgt.input);
       target = {
         id: tgt.id, method: e.method, formula: e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null,
-        bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal,
+        bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null,
+        activityLevel: e.activityLevel ? findActivityLevel(e.activityLevel)?.label ?? e.activityLevel : null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal,
         macros: Object.values(resolved.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg, pct: m.pctOfTargetEnergy })),
       };
     }

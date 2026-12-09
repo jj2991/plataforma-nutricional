@@ -2,9 +2,10 @@
 /**
  * "Adicionar alimento" (como no Dietbox): tabelas para buscar, alimento, medida, quantidade e
  * "Descrição para o paciente", onde o nutricionista escreve as opções ("… OU …").
- * Em modo edição o alimento fica fixo e mudam só medida, quantidade e descrição.
+ * Em modo edição dá para mudar medida, quantidade e descrição, ou trocar o alimento ("Trocar alimento").
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Replace } from "lucide-react";
 import { computeItem, defaultItemNote, fmt, FOOD_SOURCES, matchesQuery, recipeToFood, type FoodSnapshot, type MealItem, type RecipeDef, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { NumberInput } from "@/components/NumberInput";
@@ -27,11 +28,14 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
   const [touched, setTouched] = useState(!!initial?.note);
   const [showLabel, setShowLabel] = useState(false);
   const [err, setErr] = useState("");
+  /** Editando um item e trocando o alimento: volta a mostrar a busca, mantendo quantidade e descrição. */
+  const [swapping, setSwapping] = useState(false);
+  const searching = !initial || swapping;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     clearTimeout(timer.current);
-    if (initial || q.trim().length < 2) { setRows([]); return; }
+    if (!searching || q.trim().length < 2) { setRows([]); return; }
     timer.current = setTimeout(async () => {
       const wantFoods = tables.some((t) => t !== "RECEITA");
       const [foods, recs] = await Promise.all([
@@ -44,7 +48,7 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
       });
       setRows([...rec, ...foods.filter((f) => tables.includes(f.sourceCode) || (f.sourceCode === "FATSECRET" && tables.includes("ROTULO")))]);
     }, 200);
-  }, [q, tables, initial]);
+  }, [q, tables, searching]);
 
   const unit: Unit = unitKey === "g" || unitKey === "ml" ? unitKey : food?.source === "ROTULO" ? "porcao" : "medida";
   const measure = unitKey.startsWith("m:") ? food?.measures?.find((m) => m.label === unitKey.slice(2)) ?? null : null;
@@ -56,8 +60,11 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
 
   function choose(f: FoodRow) {
     const s = snapOf(f);
-    setFood(s); setErr(""); setRows([]); setTouched(false);
-    if (f.sourceCode === "ROTULO" && f.measures[0]) { setUnitKey(`m:${f.measures[0].label}`); setQty(1); } else { setUnitKey("g"); setQty(100); }
+    setFood(s); setErr(""); setRows([]);
+    // Na troca, a descrição escrita pelo nutricionista fica; a automática acompanha o alimento novo.
+    if (!(swapping && touched)) setTouched(false);
+    if (f.sourceCode === "ROTULO" && f.measures[0]) { setUnitKey(`m:${f.measures[0].label}`); setQty(1); }
+    else { setUnitKey("g"); if (!(swapping && (unitKey === "g" || unitKey === "ml") && qty)) setQty(100); }
   }
 
   async function save(keepOpen: boolean) {
@@ -71,8 +78,11 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
       const auto = draft ? defaultItemNote(draft) : "";
       const custom = note.trim() && note.trim() !== auto ? note.trim() : null;
       let item: MealItem;
-      if (initial) item = { ...initial, quantity: qty, unit, measure, note: custom };
-      else [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: food.foodId, quantity: qty, unit, measureLabel: measure?.label ?? null, note: custom }] } });
+      if (initial && food.foodId === initial.food.foodId) item = { ...initial, quantity: qty, unit, measure, note: custom };
+      else if (initial) {
+        const [fresh] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: food.foodId, quantity: qty, unit, measureLabel: measure?.label ?? null, note: custom }] } });
+        item = { ...fresh, id: initial.id };
+      } else [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: food.foodId, quantity: qty, unit, measureLabel: measure?.label ?? null, note: custom }] } });
       if (computeItem(item).error) throw new Error(computeItem(item).error);
       onSave(item, keepOpen);
       if (keepOpen) { setFood(null); setQ(""); setNote(""); setTouched(false); setQty(100); setUnitKey("g"); }
@@ -86,7 +96,13 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
       {!initial && <button className="btn" onClick={() => save(true)}>Salvar e continuar</button>}
       <button className="btn-primary" onClick={() => save(false)}>Salvar</button>
     </>}>
-      {!initial && (
+      {swapping && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="trocando-alimento">
+          <span>Trocando <b>{initial?.food.name}</b>. Escolha o novo alimento; quantidade e descrição ficam.</span>
+          <button type="button" className="btn-ghost" onClick={() => { setSwapping(false); setFood(initial!.food); setUnitKey(initial!.unit === "g" || initial!.unit === "ml" ? initial!.unit : `m:${initial!.measure?.label}`); setQty(initial!.quantity); setQ(""); }}>Desfazer troca</button>
+        </div>
+      )}
+      {searching && (
         <div>
           <span className="label">Tabelas alimentares</span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -100,7 +116,7 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
         </div>
       )}
 
-      {!initial && (
+      {searching && (
         <div>
           <label className="label" htmlFor="af-busca">Lista de alimentos</label>
           <input id="af-busca" className="input" autoFocus placeholder="Digite ao menos 2 letras (ex.: batata cozida)" value={q} onChange={(e) => { setQ(e.target.value); setFood(null); }} />
@@ -121,7 +137,10 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
 
       {food && (
         <div className="space-y-3 rounded-2xl bg-white/70 p-3" data-testid="alimento-escolhido">
-          <div className="text-sm font-semibold">{food.name}{food.brand ? ` — ${food.brand}` : ""} <span className="font-normal text-slate-500">· {FOOD_SOURCES[food.source]?.label ?? food.source}{food.sourceRef ? ` #${String(food.sourceRef).replace(/^\D+#?\s*/, "")}` : ""}</span></div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-sm font-semibold">{food.name}{food.brand ? ` — ${food.brand}` : ""} <span className="font-normal text-slate-500">· {FOOD_SOURCES[food.source]?.label ?? food.source}{food.sourceRef ? ` #${String(food.sourceRef).replace(/^\D+#?\s*/, "")}` : ""}</span></div>
+            {initial && <button type="button" className="btn shrink-0" onClick={() => { setSwapping(true); setFood(null); setQ(""); setErr(""); }}><Replace size={14} /> Trocar alimento</button>}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="af-medida">Detalhes do alimento</label>
               <select id="af-medida" className="input" value={unitKey} onChange={(e) => setUnitKey(e.target.value)}>

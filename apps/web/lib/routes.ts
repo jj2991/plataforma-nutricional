@@ -42,7 +42,7 @@ export const ROUTES: Record<string, Handler> = {
   "POST /patients/:id/invite": async ({ actor, params }) => patientsSvc.invitePatient(actor, params.id),
   "POST /patients/:id/reveal-cpf": async ({ actor, params }) => ({ cpf: await patientsSvc.revealCpf(actor, params.id) }),
   "GET /patients/:id/anamnesis": async ({ actor, params }) => patientsSvc.anamnesisHistory(actor, params.id),
-  "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote, body.date || undefined),
+  "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote, body.date || undefined, body.editId || undefined),
   "GET /patients/:id/assessments": async ({ actor, params }) => patientsSvc.listAssessments(actor, params.id),
   "POST /patients/:id/assessments": async ({ actor, params, body }) => patientsSvc.saveAssessment(actor, params.id, body),
   "GET /patients/:id/photos": async ({ actor, params }) => patientsSvc.listPhotos(actor, params.id),
@@ -58,7 +58,7 @@ export const ROUTES: Record<string, Handler> = {
           adjustmentKcal: Number(body.adjustmentKcal ?? 0),
         })
       : manualEnergy(Number(body.energyKcal));
-    return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal }, body.date || undefined);
+    return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal }, body.date || undefined, body.editId || undefined);
   },
   "GET /patients/:id/targets": async ({ actor, params }) => patientsSvc.listTargets(actor, params.id),
   "DELETE /clinical/:kind/:id": async ({ actor, params }) => { await patientsSvc.deleteClinical(actor, params.kind as patientsSvc.ClinicalKind, params.id); return { ok: true }; },
@@ -178,6 +178,7 @@ export const ROUTES: Record<string, Handler> = {
   "POST /services": async ({ actor, body }) => clinic.createService(actor, body),
   "GET /finance": async ({ actor, query }) => clinic.financeReport(actor, query.get("from") ?? "2000-01-01", query.get("to") ?? today()),
   "POST /finance/charges": async ({ actor, body }) => clinic.createCharge(actor, body),
+  "GET /patients/:id/finance": async ({ actor, params }) => clinic.patientFinance(actor, params.id),
   "POST /finance/payments": async ({ actor, body }) => clinic.registerPayment(actor, body),
   "POST /finance/expenses": async ({ actor, body }) => clinic.addExpense(actor, body),
   "POST /questionnaires": async ({ actor, body }) => clinic.createQuestionnaire(actor, body.name, body.questions),

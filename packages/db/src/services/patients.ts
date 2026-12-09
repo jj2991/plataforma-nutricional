@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, targets, users } from "../schema";
@@ -105,11 +105,28 @@ export async function invitePatient(actor: Actor, id: string) {
 }
 
 // ───── Anamnese (histórico preservado) ─────
-export async function saveAnamnesis(actor: Actor, patientId: string, data: Partial<Anamnesis>, changeNote?: string, date?: string) {
+/** Editar um registro clínico: confere que é deste paciente e não foi apagado. */
+async function ownClinical(kind: "anamnese" | "avaliacao" | "meta", id: string, patientId: string) {
+  const t = kind === "anamnese" ? anamneses : kind === "avaliacao" ? assessments : targets;
+  const [row] = await db.select({ id: t.id }).from(t).where(and(eq(t.id, id), eq(t.patientId, patientId), isNull(t.deletedAt)));
+  if (!row) throw new Invalid("Registro não encontrado");
+}
+async function moveRecord(key: string, id: string, at: Date, title: string) {
+  await db.update(records).set({ occurredAt: at, title }).where(sql`${records.data}->>${key} = ${id}`);
+}
+
+export async function saveAnamnesis(actor: Actor, patientId: string, data: Partial<Anamnesis>, changeNote?: string, date?: string, editId?: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   const parsed = anamnesisSchema.parse(data);
   const at = date ? atNoon(date) : new Date();
+  if (editId) {
+    await ownClinical("anamnese", editId, patientId);
+    const [a] = await db.update(anamneses).set({ data: parsed, changeNote: changeNote ?? null, createdAt: at }).where(eq(anamneses.id, editId)).returning();
+    await moveRecord("anamnesisId", editId, at, changeNote ? `Anamnese revisada: ${changeNote}` : "Anamnese registrada");
+    await audit(actor, "update", "anamnese", editId, patientId);
+    return a;
+  }
   const [a] = await db.insert(anamneses).values({ patientId, data: parsed, changeNote: changeNote ?? null, authorId: actor.id, createdAt: at }).returning();
   await db.insert(records).values({ patientId, kind: "anamnese", title: changeNote ? `Anamnese revisada: ${changeNote}` : "Anamnese registrada", authorId: actor.id, data: { anamnesisId: a.id }, occurredAt: at });
   return a;
@@ -149,6 +166,8 @@ export interface AssessmentInput {
   bioimpedance?: { device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string } | null;
   notes?: string;
   sharedWithPatient?: boolean;
+  /** id da avaliação a editar (em vez de criar outra) */
+  editId?: string;
 }
 export async function saveAssessment(actor: Actor, patientId: string, a: AssessmentInput) {
   requireNutritionist(actor);
@@ -173,6 +192,17 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
   const sum = skinfoldSum((a.skinfolds ?? {}) as SkinfoldValues);
   if (sum.count) result.skinfoldSum = sum;
   if (!a.weightKg) status = "parcial";
+  if (a.editId) {
+    await ownClinical("avaliacao", a.editId, patientId);
+    const [row] = await db.update(assessments).set({
+      date: a.date, weightKg: a.weightKg ?? null, heightCm: a.heightCm ?? null, circumferences: a.circumferences ?? {},
+      method: a.method ?? null, skinfolds: (a.skinfolds ?? {}) as Record<string, number | null>, bioimpedance: a.bioimpedance ?? null, result, status,
+      notes: a.notes ?? null, ...(a.sharedWithPatient !== undefined ? { sharedWithPatient: a.sharedWithPatient } : {}),
+    }).where(eq(assessments.id, a.editId)).returning();
+    await moveRecord("assessmentId", a.editId, new Date(a.date), `Avaliação física (${status})`);
+    await audit(actor, "update", "avaliacao", a.editId, patientId);
+    return row;
+  }
   const [row] = await db.insert(assessments).values({
     patientId, date: a.date, weightKg: a.weightKg ?? null, heightCm: a.heightCm ?? null, circumferences: a.circumferences ?? {},
     method: a.method ?? null, skinfolds: (a.skinfolds ?? {}) as Record<string, number | null>, bioimpedance: a.bioimpedance ?? null, result, status,
@@ -191,13 +221,21 @@ export async function latestWeight(patientId: string) {
 }
 
 // ───── Metas ─────
-export async function saveTarget(actor: Actor, patientId: string, energy: EnergyCalculation, input: TargetInput, date?: string) {
+export async function saveTarget(actor: Actor, patientId: string, energy: EnergyCalculation, input: TargetInput, date?: string, editId?: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   const parsed = targetInputSchema.safeParse(input);
   if (!parsed.success) throw new Invalid("Meta inválida", parsed.error.flatten());
   if (Math.abs(energy.targetKcal - input.energyKcal) > 1e-6) throw new Invalid("A meta energética difere do cálculo registrado");
   const at = date ? atNoon(date) : new Date();
+  const title = `Meta: ${Math.round(input.energyKcal)} kcal (${energy.method === "manual" ? "manual" : energy.formulaId})`;
+  if (editId) {
+    await ownClinical("meta", editId, patientId);
+    const [t] = await db.update(targets).set({ energy, input, createdAt: at }).where(eq(targets.id, editId)).returning();
+    await moveRecord("targetId", editId, at, title);
+    await audit(actor, "update", "meta", editId, patientId);
+    return t;
+  }
   const [t] = await db.insert(targets).values({ patientId, energy, input, createdBy: actor.id, createdAt: at }).returning();
   await db.insert(records).values({ patientId, kind: "meta", title: `Meta: ${Math.round(input.energyKcal)} kcal (${energy.method === "manual" ? "manual" : energy.formulaId})`, authorId: actor.id, data: { targetId: t.id }, occurredAt: at });
   return t;

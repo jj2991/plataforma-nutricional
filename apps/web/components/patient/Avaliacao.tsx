@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ageOn, CIRCUMFERENCES, compositionSummary, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { EvolutionCharts } from "./EvolutionCharts";
 import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
@@ -18,19 +18,31 @@ const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m ==
 
 export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
   const [list, setList] = useState<Assessment[] | null>(null);
-  const [adding, setAdding] = useState(!!newOn);
+  const [adding, setAddingRaw] = useState(!!newOn);
+  const [editing, setEditing] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
   const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightM: "", method: "JP3", bfPct: "", device: "" });
   const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string }>>({});
   const [skin, setSkin] = useState<Record<string, string>>({});
   const [last, setLast] = useState<Assessment | null>(null);
   const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then((l) => {
-    setList(l); if (!l.length) setAdding(true);
+    setList(l); if (!l.length) setAddingRaw(true);
     // Altura copiada da última avaliação (e o protocolo também, para manter a comparação)
     const prev = [...l].reverse().find((a) => a.heightCm);
     setF((x) => ({ ...x, heightM: x.heightM || (prev?.heightCm ? maskHeight(String(Math.round(prev.heightCm))) : ""), method: l.at(-1)?.method && x.method === "JP3" ? l.at(-1)!.method! : x.method }));
   });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toIn = (x: number | null | undefined) => (x == null ? "" : String(Math.round(x * 100) / 100).replace(".", ","));
+  const setAdding = (v: boolean) => {
+    setAddingRaw(v);
+    if (v && editing) { setEditing(null); setSkin({}); setCirc({}); setF((x) => ({ ...x, date: newOn ?? hojeSP(), weightKg: "", bfPct: "", device: "" })); }
+  };
+  function startEdit(a: Assessment) {
+    setAddingRaw(false); setEditing(a.id);
+    setF({ date: a.date, weightKg: toIn(a.weightKg), heightM: a.heightCm ? maskHeight(String(Math.round(a.heightCm))) : "", method: a.method ?? "", bfPct: toIn(a.bioimpedance?.bodyFatPct), device: a.bioimpedance?.device ?? "" });
+    setCirc(Object.fromEntries(Object.entries(a.circumferences).map(([k, v]) => [k, { right: toIn(v.right), left: toIn(v.left), value: toIn(v.value) }])));
+    setSkin(Object.fromEntries(Object.entries(a.skinfolds).filter(([, v]) => v != null).map(([k, v]) => [k, toIn(v)])));
+  }
 
   const protocol = isSkinfoldProtocol(f.method) ? findSkinfoldProtocol(f.method)! : null;
   const used = new Set<string>(protocol ? protocol.sites[patient.sex] : []);
@@ -46,10 +58,10 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
     const skinfolds: Record<string, number | null> = {};
     for (const k of SKINFOLD_ORDER) if (n(skin[k] ?? "") !== null) skinfolds[k] = n(skin[k] ?? "");
     const r = await api<Assessment>(`/patients/${patient.id}/assessments`, { body: {
-      date: f.date, weightKg: n(f.weightKg), heightCm, method: f.method || null, circumferences,
+      editId: editing ?? undefined, date: f.date, weightKg: n(f.weightKg), heightCm, method: f.method || null, circumferences,
       skinfolds, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
     } });
-    setLast(r); setAdding(false); setSkin({}); setCirc({}); setF((x) => ({ ...x, weightKg: "", bfPct: "" })); load();
+    setLast(r); setAddingRaw(false); setEditing(null); setSkin({}); setCirc({}); setF((x) => ({ ...x, weightKg: "", bfPct: "" })); load();
   }
 
   const circRow = (k: string) => {
@@ -115,7 +127,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           )}
           <ResultGrid s={live} />
         </section>
-        <button className="btn-primary" onClick={save}>Salvar avaliação</button>
+        <div className="flex gap-2"><button className="btn-primary" onClick={save}>{editing ? "Salvar alterações" : "Salvar avaliação"}</button>{editing && <button className="btn" onClick={() => { setEditing(null); setSkin({}); setCirc({}); setF((x) => ({ ...x, date: hojeSP(), weightKg: "", bfPct: "" })); }}>Cancelar</button>}</div>
       </div>
   );
   const items = list ? [...list].reverse() : null;
@@ -133,12 +145,12 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           return {
             key: a.id, date: a.date, title: last?.id === a.id ? "Avaliação física (nova)" : "Avaliação física",
             chips: <>{a.weightKg != null && <span className="chip">{fmt(a.weightKg, 1)} kg</span>}{fa != null && <span className="chip">{fmt(fa, 1)}% gordura</span>}<span className="chip">{methodName(a.method)}</span>{a.status === "parcial" && <span className="chip">parcial</span>}</>,
-            body: <div className="space-y-3">
+            body: editing === a.id ? form : <div className="space-y-3">
               <AssessmentView a={{ status: a.status, method: methodName(a.method), weightKg: a.weightKg, bmi: a.result?.bmi ?? null, fatPct: fa, leanKg: lean, waistCm: a.circumferences.waist?.value ?? null, delta: prev ? { weightKg: d(a.weightKg, prev.weightKg), fatPct: d(fa, fp), leanKg: d(lean, leanP), waistCm: d(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null }} />
               <ResultGrid s={summaryOf(a, patient)} />
               <ResultBox a={a} />
             </div>,
-            actions: <button className="btn-danger" onClick={() => confirm({ title: "Apagar esta avaliação?", danger: true, confirmLabel: "Apagar", message: `A avaliação de ${new Date(a.date + "T12:00").toLocaleDateString("pt-BR")} sai da linha do tempo, dos gráficos e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/avaliacao/${a.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button>,
+            actions: editing === a.id ? undefined : <><button className="btn" onClick={() => startEdit(a)}><Pencil size={14} /> Editar</button><button className="btn-danger" onClick={() => confirm({ title: "Apagar esta avaliação?", danger: true, confirmLabel: "Apagar", message: `A avaliação de ${new Date(a.date + "T12:00").toLocaleDateString("pt-BR")} sai da linha do tempo, dos gráficos e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/avaliacao/${a.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button></>,
           };
         }) ?? null}
       />

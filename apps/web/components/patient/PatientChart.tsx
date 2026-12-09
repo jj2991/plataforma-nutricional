@@ -9,6 +9,7 @@ import { Anamnese } from "./Anamnese";
 import { Avaliacao } from "./Avaliacao";
 import { Metas } from "./Metas";
 import { Planos } from "./Planos";
+import { Financeiro } from "./Financeiro";
 import { Consultas } from "./Consultas";
 import { Acesso } from "./Acesso";
 import { BeforeAfterLoader } from "../BeforeAfter";
@@ -16,10 +17,10 @@ import { BeforeAfterLoader } from "../BeforeAfter";
 export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean; notes?: string | null }
 
 const TABS = [
-  ["consultas", "Consultas"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Gasto energético"],
-  ["planos", "Plano alimentar"], ["acesso", "Cadastro e acesso"],
+  ["consultas", "Resumo"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Gasto energético"],
+  ["planos", "Plano alimentar"], ["financeiro", "Financeiro"], ["acesso", "Cadastro e acesso"],
 ] as const;
-/** Links antigos (?aba=resumo, ?aba=diario) caem em Consultas. */
+/** Links antigos (?aba=resumo, ?aba=diario) caem no Resumo. */
 const normalize = (t: string) => (TABS.some(([k]) => k === t) ? t : "consultas");
 
 export function PatientChart({ patient, role, initialTab, initialNewOn }: { patient: PatientInfo; role: string; initialTab: string; initialNewOn?: string }) {
@@ -87,6 +88,7 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
       {tab === "avaliacao" && <Avaliacao key={`av-${newOn}`} patient={patient} newOn={newOn} />}
       {tab === "metas" && <Metas key={`mt-${newOn}`} patient={patient} newOn={newOn} />}
       {tab === "planos" && <Planos key={`pl-${newOn}`} patient={patient} newOn={newOn} />}
+      {tab === "financeiro" && <Financeiro patient={patient} />}
       {tab === "acesso" && <Acesso patient={patient} role={role} />}
     </div>
   );

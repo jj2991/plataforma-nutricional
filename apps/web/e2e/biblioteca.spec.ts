@@ -129,6 +129,16 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   await af.getByLabel("Quantidade").fill("40");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(pop.getByTestId("item-row").filter({ hasText: "Aveia" })).toContainText("40,0 g");
+  // Trocar alimento: mantém a quantidade e a posição
+  await pop.getByTestId("item-row").filter({ hasText: "Banana" }).getByText(/Banana/).first().click();
+  await af.getByRole("button", { name: "Trocar alimento" }).click();
+  await expect(af.getByTestId("trocando-alimento")).toBeVisible();
+  await af.getByLabel("Lista de alimentos").fill("banana nanica");
+  await af.getByRole("option", { name: /^Banana, nanica, crua/ }).first().click();
+  await expect(af.getByLabel("Quantidade")).toHaveValue("100");
+  await af.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect.poll(nomes).toEqual(["Banana, nanica, crua", "Aveia, flocos, crua"]);
+  await expect(pop.getByTestId("item-row").first()).toContainText("100,0 g");
   await pop.getByRole("button", { name: "Salvar refeição" }).click();
   const mc = page.locator(`[data-testid="meal-card"][data-name="${nome}"]`);
   await expect(mc).toBeVisible();
