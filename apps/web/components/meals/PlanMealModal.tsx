@@ -1,11 +1,11 @@
 "use client";
 /**
- * Plano alimentar › "Adicionar refeição" (como no Dietbox): Carregar refeição, Salvar como modelo,
- * Horário, Descrição, Alimentos selecionados e Observação. Também serve para editar uma refeição do plano.
+ * Plano alimentar › "Adicionar refeição" / "Editar refeição" (como no Dietbox): Minha biblioteca (refeições e
+ * receitas prontas), Salvar como modelo, Horário, Descrição, Alimentos selecionados e Observação.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Save } from "lucide-react";
-import { computeItems, filterLibrary, fmt, MEAL_CATEGORIES, type MealCategory, type MealItem, type MealTemplateSummary, type OptionOrigin } from "@porcao/core";
+import { computeItems, filterLibrary, fmt, matchesQuery, MEAL_CATEGORIES, recipeToFood, type MealCategory, type MealItem, type MealTemplateSummary, type NutrientValue, type OptionOrigin, type RecipeDef } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { MealItemsTable } from "./MealItemsTable";
 import { Sheet } from "./Sheet";
@@ -14,22 +14,45 @@ export interface PlanMealDraft { time: string; category: MealCategory; label: st
 
 const newId = () => `it_${Math.random().toString(36).slice(2, 10)}`;
 
-export function PlanMealModal({ initial, editing, templates, onClose, onSave, onTemplateSaved, level = 0 }: {
-  initial: PlanMealDraft; editing?: boolean; templates: MealTemplateSummary[]; level?: number;
+export function PlanMealModal({ initial, editing, alt, templates, onClose, onSave, onTemplateSaved, level = 0 }: {
+  initial: PlanMealDraft; editing?: boolean; alt?: boolean; templates: MealTemplateSummary[]; level?: number;
   onClose: () => void; onSave: (d: PlanMealDraft) => void; onTemplateSaved?: (t: MealTemplateSummary) => void;
 }) {
   const [d, setD] = useState(initial);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!editing && !initial.items.length);
+  const [libTab, setLibTab] = useState<"refeicoes" | "receitas">("refeicoes");
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState<MealCategory | "">("");
+  const [fav, setFav] = useState(false);
+  const [recipes, setRecipes] = useState<{ id: string; name: string; favorite: boolean; definition: RecipeDef }[] | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
-  const shown = useMemo(() => filterLibrary(templates, { query: q, category: "", favoritesOnly: false, tags: [] }), [templates, q]);
+  const shown = useMemo(() => filterLibrary(templates, { query: q, category: cat, favoritesOnly: fav, tags: [] }), [templates, q, cat, fav]);
+  const recipesShown = (recipes ?? []).filter((r) => (!fav || r.favorite) && matchesQuery(r.name, q));
+  useEffect(() => {
+    if (loading && libTab === "receitas" && !recipes) api<{ id: string; name: string; favorite: boolean; definition: RecipeDef }[]>("/recipes").then(setRecipes).catch(() => setRecipes([]));
+  }, [loading, libTab, recipes]);
 
-  function load(t: MealTemplateSummary) {
+  /** Carregar = substitui os alimentos; Somar = acrescenta os alimentos da refeição aos que já estão aqui. */
+  function load(t: MealTemplateSummary, mode: "carregar" | "somar" = "carregar") {
     const v = t.currentVersion;
+    const items = v.items.map((i) => ({ ...structuredClone(i), id: newId() }));
+    if (mode === "somar" && d.items.length) {
+      setD({ ...d, items: [...d.items, ...items], origin: null });
+      setMsg(`Alimentos de “${t.name}” somados a esta refeição.`);
+      return;
+    }
     setD({ ...d, name: t.name, category: (t.category as MealCategory) ?? d.category, label: d.label || MEAL_CATEGORIES[t.category as MealCategory] || d.label, notes: d.notes || t.notes || "",
-      items: v.items.map((i) => ({ ...structuredClone(i), id: newId() })), origin: { templateId: t.id, versionId: v.id, versionNumber: v.versionNumber, templateName: t.name } });
+      items, origin: { templateId: t.id, versionId: v.id, versionNumber: v.versionNumber, templateName: t.name } });
     setLoading(false); setMsg(`“${t.name}” carregada. Edite à vontade: a refeição salva na biblioteca não muda.`);
+  }
+  async function addRecipe(r: { id: string; name: string; definition: RecipeDef }) {
+    setErr("");
+    try {
+      const [item] = await api<MealItem[]>("/library/items", { body: { items: [{ foodId: `recipe:${r.id}`, quantity: 1, unit: "porcao", measureLabel: r.definition.portionLabel ?? "porção" }] } });
+      setD({ ...d, items: [...d.items, { ...item, id: newId() }], name: d.name || r.name });
+      setMsg(`${r.name} (1 ${r.definition.portionLabel ?? "porção"}) adicionada.`);
+    } catch (e) { setErr((e as Error).message); }
   }
   async function saveAsTemplate() {
     setErr("");
@@ -46,31 +69,64 @@ export function PlanMealModal({ initial, editing, templates, onClose, onSave, on
     setErr("");
     if (!/^\d{2}:\d{2}$/.test(d.time)) return setErr("Informe o horário.");
     if (!d.label.trim()) return setErr("Informe a descrição (ex.: Colação).");
-    onSave({ ...d, label: d.label.trim(), name: d.name.trim() || d.label.trim() });
+    if (alt && !d.items.length) return setErr("Adicione os alimentos da substituição.");
+    onSave({ ...d, label: d.label.trim(), name: d.name.trim() || (alt ? `Substituição de ${d.label.trim()}` : d.label.trim()) });
   }
 
   return (
-    <Sheet wide level={level} title={editing ? "Editar refeição" : "Adicionar refeição"} onClose={onClose} testId="refeicao-plano" footer={<>
+    <Sheet wide level={level} title={alt ? (editing ? "Editar opção de substituição" : "Nova opção de substituição") : editing ? "Editar refeição" : "Adicionar refeição"} onClose={onClose} testId="refeicao-plano" footer={<>
       {err && <span className="mr-auto text-sm font-medium text-over" role="alert">{err}</span>}
       <button className="btn" onClick={onClose}>Cancelar</button>
       <button className="btn-primary" onClick={save}>{editing ? "Salvar alterações" : "Salvar refeição"}</button>
     </>}>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={loading ? "btn-primary" : "btn"} onClick={() => setLoading(!loading)}><BookOpen size={15} />Carregar refeição</button>
+        <button type="button" className={loading ? "btn-primary" : "btn"} onClick={() => setLoading(!loading)}><BookOpen size={15} />Minha biblioteca</button>
         <button type="button" className="btn" onClick={saveAsTemplate}><Save size={15} />Salvar como modelo</button>
       </div>
+      {alt && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Opção de substituição: o paciente pode trocar a refeição principal por esta. Ela não soma no total do dia.</p>}
       {msg && <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-800" role="status">{msg}</p>}
       {loading && (
         <div className="space-y-2 rounded-2xl border border-navy-900/[0.06] bg-white/70 p-3" data-testid="carregar-refeicao">
-          <input className="input" placeholder="Buscar nas minhas refeições" value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label="Buscar nas minhas refeições" />
-          <ul className="max-h-60 divide-y divide-navy-900/[0.06] overflow-auto">
-            {shown.map((t) => { const tt = computeItems(t.currentVersion.items); return (
-              <li key={t.id}><button type="button" className="flex w-full items-center justify-between gap-2 px-2 py-2 text-left hover:bg-brand-50" onClick={() => load(t)}>
-                <span className="min-w-0"><span className="block truncate text-sm font-medium">{t.name}</span><span className="text-[11px] text-slate-500">{MEAL_CATEGORIES[t.category as MealCategory] ?? t.category} · {t.currentVersion.items.length} alimentos</span></span>
-                <span className="num shrink-0 text-xs text-slate-600">{fmt(tt.energy_kcal.value)} kcal · P {fmt(tt.protein_g.value, 1)} · C {fmt(tt.carbohydrate_g.value, 1)} · L {fmt(tt.lipids_g.value, 1)}</span>
-              </button></li>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="segmented" role="tablist" aria-label="Minha biblioteca">
+              {([["refeicoes", "Refeições"], ["receitas", "Receitas"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={libTab === k} className={libTab === k ? "tab-active" : "tab"} onClick={() => setLibTab(k)}>{l}</button>)}
+            </div>
+            {libTab === "refeicoes" && <select className="input w-auto py-1.5 text-sm" value={cat} onChange={(e) => setCat(e.target.value as MealCategory | "")} aria-label="Tipo de refeição">
+              <option value="">Tipos de refeições</option>
+              {Object.entries(MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>}
+            <label className="flex items-center gap-1 text-xs font-medium text-slate-600"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} /> Favoritas</label>
+            <a className="btn-ghost ml-auto" href={`/alimentos?aba=${libTab}`} target="_blank" rel="noreferrer">Gerenciar</a>
+          </div>
+          <input className="input" placeholder={libTab === "receitas" ? "Buscar nas minhas receitas" : "Buscar nas minhas refeições"} value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label="Buscar na biblioteca" />
+          <ul className="max-h-64 divide-y divide-navy-900/[0.06] overflow-auto">
+            {libTab === "refeicoes" && shown.map((t) => { const tt = computeItems(t.currentVersion.items); return (
+              <li key={t.id} className="flex items-center gap-2 px-1 py-1.5" data-testid="biblioteca-refeicao" data-name={t.name}>
+                <button type="button" className="min-w-0 flex-1 rounded-lg px-1 py-0.5 text-left hover:bg-brand-50" onClick={() => load(t)} title="Carregar (substitui os alimentos)">
+                  <span className="block truncate text-sm font-medium">{t.favorite ? "★ " : ""}{t.name}</span>
+                  <span className="num text-[11px] text-slate-500">{MEAL_CATEGORIES[t.category as MealCategory] ?? t.category} · {t.currentVersion.items.length} alimentos · {fmt(tt.energy_kcal.value)} kcal · <span className="text-ptn">P {fmt(tt.protein_g.value, 1)}</span> · <span className="text-cho">C {fmt(tt.carbohydrate_g.value, 1)}</span> · <span className="text-lip">L {fmt(tt.lipids_g.value, 1)}</span></span>
+                </button>
+                <button type="button" className="btn-ghost bg-brand-50" onClick={() => load(t)}>Carregar</button>
+                {d.items.length > 0 && <button type="button" className="btn-ghost" onClick={() => load(t, "somar")} title="Acrescenta os alimentos aos que já estão na refeição">Somar</button>}
+              </li>
             ); })}
-            {!shown.length && <li className="px-2 py-3 text-sm text-slate-500">Nenhuma refeição salva com esse nome.</li>}
+            {libTab === "refeicoes" && !shown.length && <li className="px-2 py-3 text-sm text-slate-500">Nenhuma refeição salva para este filtro.</li>}
+            {libTab === "receitas" && recipesShown.map((r) => {
+              const f = recipeToFood(r.definition);
+              const portion = r.definition.portionGrams / f.basisGrams;
+              const v = (x: NutrientValue | undefined, dg = 1) => (typeof x === "number" ? fmt(x * portion, dg) : "—");
+              return (
+                <li key={r.id} className="flex items-center gap-2 px-1 py-1.5" data-testid="biblioteca-receita" data-name={r.name}>
+                  <span className="min-w-0 flex-1 px-1">
+                    <span className="block truncate text-sm font-medium">{r.favorite ? "★ " : ""}{r.name}</span>
+                    <span className="num text-[11px] text-slate-500">1 {r.definition.portionLabel ?? "porção"} ({fmt(r.definition.portionGrams)} g) · {v(f.nutrients.energy_kcal, 0)} kcal · <span className="text-ptn">P {v(f.nutrients.protein_g)}</span> · <span className="text-cho">C {v(f.nutrients.carbohydrate_g)}</span> · <span className="text-lip">L {v(f.nutrients.lipids_g)}</span></span>
+                  </span>
+                  <button type="button" className="btn-ghost bg-brand-50" onClick={() => addRecipe(r)}>Adicionar</button>
+                </li>
+              );
+            })}
+            {libTab === "receitas" && recipes && !recipesShown.length && <li className="px-2 py-3 text-sm text-slate-500">Nenhuma receita. Crie em Alimentos › Receitas.</li>}
+            {libTab === "receitas" && !recipes && <li className="px-2 py-3 text-sm text-slate-500">Carregando…</li>}
           </ul>
         </div>
       )}

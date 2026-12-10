@@ -151,8 +151,7 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   await cp.getByLabel("Nome do cardápio").fill(cardapio);
   await cp.getByRole("button", { name: "Adicionar refeição" }).click();
   const pm = page.getByTestId("refeicao-plano");
-  await pm.getByRole("button", { name: "Carregar refeição" }).click();
-  await pm.getByLabel("Buscar nas minhas refeições").fill(stamp);
+  await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await pm.getByLabel("Horário").fill("16:00");
   await pm.getByRole("button", { name: "Salvar refeição" }).click();
@@ -171,14 +170,15 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   const plano = await (await page.request.post(`/api/v1/patients/${pac.id}/plans`, { data: { name: "Plano teste" } })).json();
   const rec = await (await page.request.post("/api/v1/recipes", { data: { name: `Bolo ${stamp}`, yieldGrams: 100, portionGrams: 50, portionLabel: "fatia", ingredients: [{ foodId: (await (await page.request.get("/api/v1/foods?q=banana%20prata")).json())[0].id, quantity: 100, unit: "g" }] } })).json();
   await page.goto(`/pacientes/${pac.id}/dieta/${plano.id}`);
-  await expect(page.getByRole("heading", { name: "A. Minha biblioteca" })).toBeVisible();
-  await page.getByRole("tab", { name: "Cardápios" }).click();
-  await page.getByLabel("Buscar na biblioteca").fill(stamp);
-  await page.locator(`[data-testid="biblioteca-cardapio"][data-name="${cardapio}"]`).getByRole("button", { name: "Carregar neste dia" }).click();
+  // Topo: carregar cardápio salvo; a biblioteca (refeições e receitas) fica dentro de "Editar refeição"
+  await page.getByLabel("Carregar cardápio salvo").selectOption({ label: cardapio });
   const slot = page.locator('[data-testid="slot"]').filter({ hasText: "Banana" });
   await expect(slot).toBeVisible();
-  await slot.first().click();
-  await page.getByRole("tab", { name: "Receitas" }).click();
-  await page.locator(`[data-testid="biblioteca-receita"][data-name="${rec.name}"]`).getByRole("button", { name: /^Adicionar/ }).click();
+  await slot.first().getByRole("button", { name: "Editar" }).first().click();
+  const ref = page.getByTestId("refeicao-plano");
+  await ref.getByRole("button", { name: "Minha biblioteca" }).click();
+  await ref.getByRole("tab", { name: "Receitas" }).click();
+  await ref.locator(`[data-testid="biblioteca-receita"][data-name="${rec.name}"]`).getByRole("button", { name: "Adicionar" }).click();
+  await ref.getByRole("button", { name: "Salvar alterações" }).click();
   await expect(page.locator('[data-testid="slot"]').filter({ hasText: rec.name })).toBeVisible();
 });

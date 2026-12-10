@@ -1,0 +1,132 @@
+/** Plano alimentar: cartão por plano (Editar, PDF, Enviar, Duplicar, Excluir) e a tela de montar a dieta (cardápios, gráficos, distribuição). */
+import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
+import { expect, test, type Page } from "@playwright/test";
+
+const cpf = (seed: string) => {
+  const d = seed.padStart(9, "1").slice(-9).split("").map(Number);
+  const dv = (arr: number[]) => { const s = arr.reduce((a, n, i) => a + n * (arr.length + 1 - i), 0) % 11; return s < 2 ? 0 : 11 - s; };
+  d.push(dv(d)); d.push(dv(d));
+  return d.join("");
+};
+async function entrar(page: Page) {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto("/entrar");
+  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
+}
+
+/** Paciente fictício com um plano publicado (2 refeições feitas com alimentos da TACO). */
+async function pacienteComPlano(page: Page, stamp: string) {
+  const pac = await (await page.request.post("/api/v1/patients", { data: { fullName: `Teste Planos ${stamp}`, birthDate: "1994-04-04", email: `planos.${stamp}@exemplo.dev`, mobile: "21987651234", cpf: cpf(stamp.slice(-8) + "3"), sex: "F" } })).json();
+  const banana = (await (await page.request.get("/api/v1/foods?q=banana%20prata")).json())[0];
+  const arroz = (await (await page.request.get("/api/v1/foods?q=arroz%20tipo%201%20cozido")).json())[0];
+  const items = await (await page.request.post("/api/v1/library/items", { data: { items: [{ foodId: banana.id, quantity: 100, unit: "g" }, { foodId: arroz.id, quantity: 150, unit: "g" }] } })).json();
+  const plano = await (await page.request.post(`/api/v1/patients/${pac.id}/plans`, { data: { name: "Plano base" } })).json();
+  const doc = { days: [{ id: "d1", name: "", weekdays: [], slots: [
+    { id: "s1", label: "Café da manhã", category: "cafe", time: "08:00", referenceOptionId: "o1", options: [{ id: "o1", name: "Banana", items: [items[0]], origin: null }] },
+    { id: "s2", label: "Almoço", category: "almoco", time: "12:30", referenceOptionId: "o2", options: [{ id: "o2", name: "Arroz", items: [items[1]], origin: null }] },
+  ] }], showNutrientsToPatient: false, guidance: "", waterGoalMl: 2500 };
+  const sv = await (await page.request.put(`/api/v1/plans/${plano.id}/draft`, { data: { draft: doc, revision: 0 } })).json();
+  await page.request.post(`/api/v1/plans/${plano.id}/publish`, { data: { idempotencyKey: `pl-${stamp}`, expectedRevision: sv.revision } });
+  return { pac, plano };
+}
+
+test("plano alimentar: resumo, PDF, enviar, duplicar e excluir", async ({ page, browser }) => {
+  const stamp = String(Date.now());
+  await entrar(page);
+  const { pac, plano } = await pacienteComPlano(page, stamp);
+  await page.goto(`/pacientes/${pac.id}?aba=planos`);
+  const cartao = page.getByTestId("plano").filter({ has: page.getByText("Plano base", { exact: true }) });
+  await expect(cartao).toContainText("versão 1");
+  await expect(cartao.getByRole("link", { name: "Editar" })).toBeVisible(); // primeiro cartão já aberto
+
+  // PDF: visualizar (inline) e salvar (anexo)
+  const ver = await page.request.get(`/api/pdf/plano/${plano.id}`);
+  expect(ver.headers()["content-type"]).toBe("application/pdf");
+  expect(ver.headers()["content-disposition"]).toContain("inline");
+  const salvar = await page.request.get(`/api/pdf/plano/${plano.id}?baixar=1`);
+  expect(salvar.headers()["content-disposition"]).toContain("attachment");
+  expect(salvar.headers()["content-disposition"]).toContain(`plano-alimentar-teste-planos-${stamp}.pdf`);
+
+  // Enviar: link assinado abre o PDF sem login; WhatsApp e e-mail com a mensagem pronta
+  await cartao.getByRole("button", { name: "Enviar" }).click();
+  const env = page.getByTestId("enviar-plano");
+  await expect(env.getByLabel(/Mensagem/)).toHaveValue(/\/api\/pdf\/c\//);
+  const msg = await env.getByLabel(/Mensagem/).inputValue();
+  const link = msg.match(/https?:\/\/\S+/)![0];
+  await expect(env.getByRole("link", { name: "Abrir WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/5521987651234\?text=/);
+  await expect(env.getByRole("link", { name: "Abrir e-mail" })).toHaveAttribute("href", new RegExp(`^mailto:planos\\.${stamp}@exemplo\\.dev\\?subject=`));
+  const anon = await browser.newContext();
+  const pdf = await anon.request.get(link);
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect((await anon.request.get(link.replace(/.$/, (c) => (c === "A" ? "B" : "A")))).status()).toBe(404); // assinatura alterada
+  await anon.close();
+  await env.getByRole("button", { name: "Fechar" }).click();
+
+  // Duplicar: novo cartão (rascunho)
+  await cartao.getByRole("button", { name: "Duplicar" }).click();
+  const copia = page.getByTestId("plano").filter({ has: page.getByText("Plano base (cópia)", { exact: true }) });
+  await expect(copia).toContainText("rascunho");
+  await expect(copia).toContainText("Café da manhã"); // o mais novo fica no topo, aberto
+
+  // Excluir: some da lista; o plano excluído não vale mais para o paciente, o registro fica guardado
+  if (!(await cartao.getByRole("button", { name: "Excluir" }).isVisible())) await cartao.locator("button[aria-expanded]").click();
+
+  await cartao.getByRole("button", { name: "Excluir" }).click();
+  await page.getByTestId("confirmar").getByRole("button", { name: "Excluir plano" }).click();
+  await expect(cartao).toHaveCount(0);
+  await expect(page.getByTestId("plano")).toHaveCount(1);
+  expect(await (await page.request.get(`/api/v1/patients/${pac.id}/versions`)).json()).toHaveLength(0);
+  expect((await page.request.get(`/api/pdf/c/${link.split("/c/")[1]}`)).status()).toBe(404); // link do plano excluído deixa de abrir
+});
+
+test("montar dieta: cardápios no topo, biblioteca no editar, gráfico e distribuição", async ({ page }) => {
+  const stamp = String(Date.now());
+  page.on("dialog", (d) => d.accept(d.type() === "prompt" ? `Cardápio teste ${stamp}` : undefined));
+  await entrar(page);
+  const { pac, plano } = await pacienteComPlano(page, stamp);
+  await page.goto(`/pacientes/${pac.id}/dieta/${plano.id}`);
+  // Começa com o cardápio sem nome; sem dias da semana e sem a coluna da biblioteca
+  await expect(page.getByLabel("Nome do cardápio")).toHaveValue("");
+  await expect(page.getByLabel("Nome do cardápio")).toHaveAttribute("placeholder", "Cardápio sem nome");
+  await expect(page.getByText("A. Minha biblioteca")).toHaveCount(0);
+  await expect(page.getByText("Dias:")).toHaveCount(0);
+
+  // Contagem à direita e janelas
+  await expect(page.getByTestId("contagem").getByTestId("rosca-macros")).toBeVisible();
+  await page.getByRole("button", { name: "Nutrientes em gráfico" }).click();
+  const g = page.getByTestId("janela-graficos");
+  await expect(g.getByTestId("grafico-refeicoes")).toBeVisible();
+  await g.getByRole("button", { name: "Agrupar macronutrientes" }).click();
+  await expect(g.getByTestId("outros-nutrientes")).toContainText("Fibra alimentar");
+  await g.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("button", { name: "Distribuição" }).click();
+  const t = page.getByTestId("janela-distribuicao");
+  await expect(t.getByTestId("linha-distribuicao")).toHaveCount(2);
+  await expect(t.getByTestId("distribuicao-total")).toContainText("kcal");
+  await expect(t).toContainText("g/kg de peso");
+  await t.getByRole("button", { name: "Fechar" }).click();
+
+  // Salvar cardápio (vai para Alimentos › Cardápios), duplicar e criar outro
+  await page.getByRole("button", { name: "Salvar cardápio" }).click();
+  await expect(page.getByText(`Cardápio “Cardápio teste ${stamp}” salvo em Alimentos › Cardápios`)).toBeVisible();
+  const salvos = await (await page.request.get("/api/v1/day-templates")).json();
+  expect(salvos.some((m: { name: string }) => m.name === `Cardápio teste ${stamp}`)).toBe(true);
+  await page.getByRole("button", { name: "Duplicar cardápio" }).click();
+  await expect(page.getByRole("tab", { name: `Cardápio teste ${stamp} (cópia)` })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Novo cardápio" }).click();
+  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab", { name: "Cardápio 3 (sem nome)" })).toHaveAttribute("aria-selected", "true");
+
+  // Biblioteca dentro de Adicionar refeição: carrega uma refeição salva (cardápio é dia inteiro; aqui usamos a receita/ refeição)
+  await page.getByTestId("adicionar-refeicao").click();
+  const pop = page.getByTestId("refeicao-plano");
+  await expect(pop.getByLabel("Buscar na biblioteca")).toBeVisible(); // aberta por padrão numa refeição nova
+  await expect(pop.getByRole("tab", { name: "Refeições" })).toBeVisible();
+  await expect(pop.getByRole("tab", { name: "Receitas" })).toBeVisible();
+  await pop.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByTestId("save-state")).toHaveAttribute("data-state", "salvo", { timeout: 15_000 });
+});

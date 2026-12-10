@@ -99,6 +99,17 @@ async function dayKcal(page: Page) {
 async function waitSaved(page: Page) {
   await expect(page.getByTestId("save-state")).toHaveAttribute("data-state", "salvo", { timeout: 15_000 });
 }
+/** Plano: abre a refeição (ou nova substituição), carrega uma refeição da Minha biblioteca e salva. */
+async function useMeal(page: Page, slotLabel: string, name: string, alt = false) {
+  await slot(page, slotLabel).getByRole("button", { name: alt ? "Opção de substituição" : "Editar" }).first().click();
+  const pop = page.getByTestId("refeicao-plano");
+  const busca = pop.getByLabel("Buscar na biblioteca");
+  if (!(await busca.isVisible())) await pop.getByRole("button", { name: "Minha biblioteca" }).click();
+  await busca.fill(name);
+  await pop.locator(`[data-testid="biblioteca-refeicao"][data-name=${JSON.stringify(name)}]`).getByRole("button", { name: "Carregar" }).click();
+  await pop.getByRole("button", { name: /^Salvar (alterações|refeição)$/ }).click();
+  await expect(pop).toHaveCount(0);
+}
 const card = (page: Page, name: string) => page.locator(`[data-testid="meal-card"][data-name=${JSON.stringify(name)}]`);
 const slot = (page: Page, label: string) => page.locator(`[data-testid="slot"][data-slot="${label}"]`);
 
@@ -233,17 +244,13 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await page.getByRole("button", { name: "Montar nova dieta" }).click();
     await page.waitForURL(/\/dieta\//);
     planUrl = page.url();
-    const lib = page.getByLabel("Buscar na biblioteca");
-    await lib.fill(stamp);
-    await expect(page.getByText(/Destino: Café da manhã/)).toBeVisible();
-    await card(page, NOMES.cafe).getByRole("button", { name: /Adicionar/ }).click();
+    await useMeal(page, "Café da manhã", NOMES.cafe);
     await expect.poll(() => dayKcal(page)).toBeCloseTo(CAFE, 6);
-    await expect(page.getByText(/Destino: Almoço/)).toBeVisible(); // seguiu direto para o próximo horário
-    await card(page, NOMES.A).getByRole("button", { name: /Adicionar/ }).click();
+    await useMeal(page, "Almoço", NOMES.A);
     await expect.poll(() => dayKcal(page)).toBeCloseTo(CAFE + ALMOCO_A, 6);
-    await card(page, NOMES.lanche).getByRole("button", { name: /Adicionar/ }).click();
+    await useMeal(page, "Lanche da tarde", NOMES.lanche);
     await expect.poll(() => dayKcal(page)).toBeCloseTo(CAFE + ALMOCO_A + LANCHE, 6);
-    await card(page, NOMES.jantar).getByRole("button", { name: /Adicionar/ }).click();
+    await useMeal(page, "Jantar", NOMES.jantar);
     const totalComA = CAFE + ALMOCO_A + LANCHE + JANTAR;
     await expect.poll(() => dayKcal(page)).toBeCloseTo(totalComA, 6);
     // restrição: intolerância a lactose sinalizada no lanche (iogurte) e no café (whey)
@@ -252,10 +259,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     log(`Somas a cada escolha: ${CAFE} → ${(CAFE + ALMOCO_A).toFixed(1)} → ${(CAFE + ALMOCO_A + LANCHE).toFixed(1)} → ${totalComA.toFixed(1)} kcal`);
 
     // trocar almoço A por B
-    await slot(page, "Almoço").getByLabel("Nome do horário").click();
-    await expect(page.getByText(/Destino: Almoço/)).toBeVisible();
-    await lib.fill(stamp);
-    await card(page, NOMES.B).getByRole("button", { name: "Trocar refeição" }).click();
+    await useMeal(page, "Almoço", NOMES.B);
     const esperado = totalComA - ALMOCO_A + ALMOCO_B;
     await expect.poll(() => dayKcal(page)).toBeCloseTo(esperado, 6);
     await expect(slot(page, "Almoço").locator('[data-reference="1"]')).toContainText(NOMES.B);
@@ -293,9 +297,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
 
   await test.step("7. Oferecer alternativa: as duas opções não somam no mesmo dia", async () => {
     const antes = await dayKcal(page);
-    await slot(page, "Jantar").getByLabel("Nome do horário").click();
-    await page.getByLabel("Buscar na biblioteca").fill(stamp);
-    await card(page, NOMES.jantarAlt).getByRole("button", { name: "Oferecer alternativa" }).click();
+    await useMeal(page, "Jantar", NOMES.jantarAlt, true);
     await expect(slot(page, "Jantar").getByTestId("option")).toHaveCount(2);
     await expect.poll(() => dayKcal(page)).toBeCloseTo(antes, 6);
     await slot(page, "Jantar").getByRole("button", { name: "Simular no total" }).click();
@@ -362,7 +364,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await expect(page.getByText("Versão 2 publicada para o paciente")).toBeVisible();
     await page.goto(`/pacientes/${patientId}?aba=planos`);
     await expect(page.getByTestId("linha-planos").getByText(/versão 2/)).toBeVisible();
-    await expect(page.getByTestId("linha-planos").getByText(/versão 1/)).toBeVisible();
+    expect(await (await page.request.get(`/api/v1/patients/${patientId}/versions`)).json()).toHaveLength(2); // v1 continua guardada
     await shot(page, "09-versoes");
     log("Revisão publicada como v2; v1 continua na linha do tempo do plano alimentar");
   });

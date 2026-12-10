@@ -106,7 +106,8 @@ test("resumo com anamnese, avaliação, gasto energético e plano por data", asy
   await page.getByRole("button", { name: "Gasto energético", exact: true }).click();
   await expect(page.getByTestId("linha-metas").getByTestId("item-linha-do-tempo")).toHaveCount(3);
   await page.getByRole("button", { name: "Plano alimentar", exact: true }).click();
-  await expect(page.getByTestId("linha-planos").getByTestId("item-linha-do-tempo")).toHaveCount(3);
+  await expect(page.getByTestId("linha-planos").getByTestId("plano")).toHaveCount(1); // um cartão por plano
+  await expect(page.getByTestId("linha-planos").getByTestId("plano")).toContainText("versão 3");
 });
 
 test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) => {

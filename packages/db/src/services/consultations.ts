@@ -4,11 +4,12 @@
  * Apagar é exclusão lógica: some da tela, fica no banco e na auditoria. Dietas publicadas não são
  * apagadas (o paciente já recebeu); continuam no histórico do plano alimentar.
  */
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, notInArray } from "drizzle-orm";
 import { ageOn, compositionSummary, findActivityLevel, findFormula, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, appointments, assessments, consultations as consultationsT, patients, planVersions, records, targets } from "../schema";
 import { assertPatientAccess, audit, Invalid, NotFound, requireNutritionist, type Actor } from "./context";
+import { archivedPlanIds } from "./plans";
 
 /** Dia (AAAA-MM-DD) no fuso do consultório. */
 const TZ = "America/Sao_Paulo";
@@ -25,7 +26,7 @@ async function patientData(patientId: string) {
     db.select().from(records).where(and(eq(records.patientId, patientId), isNull(records.deletedAt))).orderBy(asc(records.occurredAt)),
     db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(asc(assessments.date), asc(assessments.createdAt)),
     db.select().from(targets).where(and(eq(targets.patientId, patientId), isNull(targets.deletedAt))).orderBy(asc(targets.createdAt)),
-    db.select().from(planVersions).where(eq(planVersions.patientId, patientId)).orderBy(asc(planVersions.validFrom), asc(planVersions.publishedAt)),
+    db.select().from(planVersions).where(and(eq(planVersions.patientId, patientId), notInArray(planVersions.planId, archivedPlanIds()))).orderBy(asc(planVersions.validFrom), asc(planVersions.publishedAt)),
     db.select().from(anamneses).where(and(eq(anamneses.patientId, patientId), isNull(anamneses.deletedAt))).orderBy(asc(anamneses.createdAt)),
   ]);
   return { appts, recs, evals, tgts, versions, anams };

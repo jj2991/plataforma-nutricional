@@ -142,6 +142,9 @@ export const ROUTES: Record<string, Handler> = {
   "PUT /plans/:id/draft": async ({ actor, params, body }) => plans.saveDraft(actor, params.id, body.draft, Number(body.revision)),
   "POST /plans/:id/check": async ({ params, body, actor }) => { await plans.getPlan(actor, params.id); return plans.prePublishCheck(params.id, body.draft); },
   "POST /plans/:id/publish": async ({ actor, params, body }) => plans.publish(actor, params.id, body),
+  "PUT /plans/:id": async ({ actor, params, body }) => plans.renamePlan(actor, params.id, String(body.name ?? "")),
+  "DELETE /plans/:id": async ({ actor, params }) => plans.deletePlan(actor, params.id),
+  "POST /plans/:id/share": async ({ actor, params }) => plans.sharePdf(actor, params.id),
   "GET /versions/:id": async ({ actor, params }) => {
     const v = await plans.getVersion(actor, params.id);
     return actor.role === "patient" ? plans.patientView(v) : v;

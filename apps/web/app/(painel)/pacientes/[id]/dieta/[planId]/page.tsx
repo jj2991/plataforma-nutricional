@@ -11,7 +11,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { vigencia } = await searchParams;
   const actor = await requireActor(["nutritionist"]);
   const plan = await plans.getPlan(actor, planId).catch(() => null);
-  if (!plan || plan.patientId !== id) notFound();
+  if (!plan || plan.patientId !== id || plan.status === "arquivado") notFound();
   const [patient, target, templates, restrictions, weight, versions] = await Promise.all([
     patientsSvc.getPatient(actor, id),
     patientsSvc.latestTarget(actor, id),

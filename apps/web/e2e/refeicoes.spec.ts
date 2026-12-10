@@ -47,8 +47,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await page.goto(`/pacientes/${pac.id}/dieta/${plano.id}`);
   await page.getByTestId("adicionar-refeicao").click();
   const pm = page.getByTestId("refeicao-plano");
-  await pm.getByRole("button", { name: "Carregar refeição" }).click();
-  await pm.getByLabel("Buscar nas minhas refeições").fill(stamp);
+  await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await expect(pm.getByTestId("item-row")).toContainText(opcoes);
   await pm.getByLabel("Horário").fill("10:00");
