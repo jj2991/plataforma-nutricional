@@ -8,8 +8,8 @@ type Eval = typeof assessments.$inferSelect;
 
 function fatPct(a?: Eval | null) {
   if (!a) return null;
-  const r = a.result as { skinfold?: { status: string; bodyFatPct?: number }; jp7?: { status: string; bodyFatPct?: number } } | null;
-  const v = r?.skinfold?.status === "completa" ? r.skinfold.bodyFatPct : r?.jp7?.status === "completa" ? r.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct;
+  const r = a.result as { skinfold?: { status: string; bodyFatPct?: number }; jp7?: { status: string; bodyFatPct?: number }; imported?: { bodyFatPct?: number } } | null;
+  const v = r?.skinfold?.status === "completa" ? r.skinfold.bodyFatPct : r?.jp7?.status === "completa" ? r.jp7.bodyFatPct : a.bioimpedance?.bodyFatPct ?? r?.imported?.bodyFatPct;
   return v ?? null;
 }
 

@@ -12,7 +12,7 @@ import type { PatientInfo } from "./PatientChart";
 
 interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult; weltman?: WeltmanResult } | null }
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.result?.weltman?.status === "completa" ? a.result.weltman.bodyFatPct : a.bioimpedance?.bodyFatPct ?? null);
+const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.result?.weltman?.status === "completa" ? a.result.weltman.bodyFatPct : a.bioimpedance?.bodyFatPct ?? (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null);
 const n = (s: string) => parseNum(s);
 const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m === "bioimpedancia" ? "Bioimpedância" : findSkinfoldProtocol(m ?? "")?.label ?? m ?? "sem composição");
 

@@ -32,8 +32,9 @@ async function patientData(patientId: string) {
 }
 
 const fatOf = (a?: typeof assessments.$inferSelect) => {
-  const r = a?.result as { skinfold?: { status: string; bodyFatPct?: number }; jp7?: { status: string; bodyFatPct?: number } } | null;
-  const v = r?.skinfold?.status === "completa" ? r.skinfold.bodyFatPct : r?.jp7?.status === "completa" ? r.jp7.bodyFatPct : a?.bioimpedance?.bodyFatPct;
+  const r = a?.result as { skinfold?: { status: string; bodyFatPct?: number }; jp7?: { status: string; bodyFatPct?: number }; imported?: { bodyFatPct?: number } } | null;
+  // %G calculado aqui; se não der (cadastro incompleto), o %G que veio do Dietbox
+  const v = r?.skinfold?.status === "completa" ? r.skinfold.bodyFatPct : r?.jp7?.status === "completa" ? r.jp7.bodyFatPct : a?.bioimpedance?.bodyFatPct ?? r?.imported?.bodyFatPct;
   return v ?? null;
 };
 const last = <T,>(xs: T[]) => xs[xs.length - 1];
@@ -74,7 +75,7 @@ export async function consultations(actor: Actor, patientId: string) {
         id: a.id, status: a.status, method: findSkinfoldProtocol(a.method ?? "")?.label ?? a.method,
         weightKg: a.weightKg, heightCm: a.heightCm, bmi: (a.result as { bmi?: number } | null)?.bmi ?? null, fatPct: f, leanKg: lean,
         waistCm: a.circumferences.waist?.value ?? null, hipCm: a.circumferences.hip?.value ?? null,
-        composition: pt?.sex && pt.birthDate ? compositionSummary({ sex: pt.sex, ageYears: ageOn(pt.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }) : null,
+        composition: pt ? compositionSummary({ sex: pt.sex, ageYears: pt.birthDate ? ageOn(pt.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }) : null,
         delta: prev ? { weightKg: dd(a.weightKg, prev.weightKg), fatPct: dd(f, pf), leanKg: dd(lean, prevLean), waistCm: dd(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null,
       };
     }

@@ -93,6 +93,8 @@ export function AnamneseResumo({ data }: { data: Anamnesis }) {
     ["Saúde", joinNonEmpty([data.conditions, data.medications])],
     ["Suplementos", data.supplements],
     ["Restrições", joinNonEmpty([data.allergies.join(", "), data.intolerances.join(", ")], "; ")],
+    ["Aversões", data.aversions.join(", ")],
+    ["Anotações", data.freeNotes],
   ];
   const shown = rows.filter(([, v]) => v && v.trim());
   if (!shown.length) return <p className="text-sm text-slate-500">Anamnese registrada, sem campos preenchidos.</p>;
