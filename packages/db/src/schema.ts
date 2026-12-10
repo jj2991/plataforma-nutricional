@@ -85,7 +85,7 @@ export const patients = pgTable("patients", {
   cpfEncrypted: text("cpf_encrypted"),
   cpfHash: text("cpf_hash"), // HMAC para detectar duplicidade sem decifrar
   sex: text("sex", { enum: ["M", "F"] }),
-  /** origem externa (ex.: "dietbox:9587362"), para importar sem duplicar */
+  /** origem externa (ex.: "dietbox:123"), para importar sem duplicar */
   externalRef: text("external_ref"),
   notes: text("notes"),
   archived: boolean("archived").notNull().default(false),
