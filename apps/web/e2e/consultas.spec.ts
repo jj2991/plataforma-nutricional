@@ -71,23 +71,34 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
   await expect(page.getByTestId("consulta").first().getByTestId("secao-resumo")).toContainText("Boa adesão");
   await expect(page.getByTestId("consulta")).toHaveCount(2);
 
-  // Financeiro: cobrança e pagamento parcial
+  // Financeiro: novo lançamento, editar, recibo e excluir; CPF sempre visível
   await page.getByRole("button", { name: "Financeiro", exact: true }).click();
-  await page.getByRole("button", { name: "Nova cobrança" }).click();
-  const fc = page.getByTestId("form-cobranca");
-  await fc.getByLabel("Descrição").fill("Consulta de 20/11/2026");
-  await fc.getByLabel("Valor (R$)").fill("250");
-  await fc.getByRole("button", { name: "Salvar cobrança" }).click();
-  await expect(page.getByTestId("cobranca")).toHaveCount(1);
+  await expect(page.getByTestId("cpf-paciente")).toContainText("CPF ***.");
+  await page.getByRole("button", { name: "Novo lançamento" }).click();
+  let fl = page.getByTestId("form-lancamento");
+  await fl.getByLabel("Descrição").fill("Consulta de 20/11/2026");
+  await fl.getByLabel("Valor (R$)").fill("250");
+  await fl.getByRole("radio", { name: "A receber" }).click();
+  await fl.getByRole("button", { name: "Salvar lançamento" }).click();
+  await expect(page.getByTestId("lancamento")).toHaveCount(1);
   await expect(page.getByTestId("fin-aberto")).toContainText("250,00");
-  await page.getByTestId("cobranca").getByRole("button", { name: "Registrar pagamento" }).click();
-  const fp = page.getByTestId("form-pagamento");
-  await fp.getByLabel("Valor (R$)").fill("100");
-  await fp.getByLabel("Forma").selectOption("pix");
-  await fp.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByTestId("cobranca").getByTestId("saldo")).toContainText("150,00");
-  await expect(page.getByTestId("fin-recebido")).toContainText("100,00");
-  await expect(page.getByTestId("cobranca")).toContainText("Parcial");
+  await page.getByTestId("lancamento").getByRole("button", { name: /Editar/ }).click();
+  fl = page.getByTestId("form-lancamento");
+  await fl.getByLabel("Valor (R$)").fill("280,50");
+  await fl.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page.getByTestId("fin-aberto")).toContainText("280,50");
+  await page.getByTestId("lancamento").getByRole("button", { name: "Marcar recebido" }).click();
+  await expect(page.getByTestId("fin-recebido")).toContainText("280,50");
+  await page.getByTestId("lancamento").getByRole("button", { name: "Recibo" }).click();
+  await expect(page.getByTestId("janela-recibo")).toContainText("280,50");
+  const pdf = await page.request.get(await page.getByTestId("janela-recibo").getByRole("link", { name: "Visualizar PDF" }).getAttribute("href") ?? "");
+  expect(pdf.headers()["content-type"]).toContain("application/pdf");
+  await page.getByTestId("janela-recibo").getByRole("button", { name: "Fechar" }).click();
+  await expect(page.getByTestId("lancamento")).toContainText("Recibo nº");
+  await page.getByTestId("lancamento").getByRole("button", { name: /Excluir/ }).click();
+  await page.getByTestId("confirmar").getByRole("button", { name: "Excluir" }).click();
+  await expect(page.getByTestId("lancamento")).toHaveCount(0);
+  await expect(page.getByTestId("fin-recebido")).toContainText("0,00");
 
   // Apagar um dia pede confirmação; cancelar não apaga
   await page.getByRole("button", { name: "Resumo", exact: true }).click();

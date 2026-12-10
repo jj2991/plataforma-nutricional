@@ -97,3 +97,32 @@ export async function deleteLocation(actor: Actor, id: string) {
   await db.update(patients).set({ locationId: null }).where(eq(patients.locationId, id));
   await db.update(serviceLocations).set({ deletedAt: new Date() }).where(eq(serviceLocations.id, id));
 }
+
+// ───── Dados profissionais (entram no recibo) ─────
+export interface ProfessionalData { fullName: string; crn: string; cpf: string; phone: string; address: string; city: string }
+const PRO_KEYS: (keyof ProfessionalData)[] = ["fullName", "crn", "cpf", "phone", "address", "city"];
+
+export function normalizeProfessional(raw: Partial<ProfessionalData> | null | undefined): ProfessionalData {
+  const out = {} as ProfessionalData;
+  for (const k of PRO_KEYS) {
+    const v = raw?.[k];
+    out[k] = typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, 300) : "";
+  }
+  return out;
+}
+
+export async function professionalData(actor: Actor): Promise<ProfessionalData> {
+  if (actor.role === "patient") throw new Forbidden();
+  const row = await db.query.nutritionistSettings.findFirst({ where: eq(nutritionistSettings.userId, actor.nutritionistId) });
+  return normalizeProfessional(row?.professional);
+}
+
+export async function saveProfessionalData(actor: Actor, input: Partial<ProfessionalData>): Promise<ProfessionalData> {
+  if (actor.role !== "nutritionist") throw new Forbidden("Só o nutricionista altera os dados profissionais");
+  const professional = normalizeProfessional(input);
+  const cpf = professional.cpf.replace(/\D/g, "");
+  if (cpf && cpf.length !== 11) throw new Invalid("CPF deve ter 11 dígitos");
+  if (cpf) professional.cpf = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
+  await db.insert(nutritionistSettings).values({ userId: actor.id, professional }).onConflictDoUpdate({ target: nutritionistSettings.userId, set: { professional } });
+  return professional;
+}

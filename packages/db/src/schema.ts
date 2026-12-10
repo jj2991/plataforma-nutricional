@@ -70,6 +70,8 @@ export const nutritionistSettings = pgTable("nutritionist_settings", {
   documentFooter: text("document_footer"),
   retentionYears: integer("retention_years").notNull().default(20),
   agenda: jsonb("agenda").$type<Partial<import("./services/settings").AgendaSettings>>(),
+  /** Dados profissionais (entram no recibo): nome completo, CRN, CPF, telefone e endereço. */
+  professional: jsonb("professional").$type<Partial<import("./services/settings").ProfessionalData>>(),
 });
 
 // ───────────── Pacientes e prontuário ─────────────
@@ -429,8 +431,18 @@ export const charges = pgTable("charges", {
   amountCents: integer("amount_cents").notNull(),
   sessionsIncluded: integer("sessions_included").notNull().default(1), // pacote
   dueDate: date("due_date"),
+  /** Lançamento do financeiro: receita (entrada) ou despesa (saída). */
+  kind: text("kind", { enum: ["receita", "despesa"] }).notNull().default("receita"),
+  /** Data do lançamento (é por ela que o financeiro separa ano e mês). */
+  entryDate: date("entry_date").notNull().default(sql`(now() at time zone 'America/Sao_Paulo')::date`),
+  method: text("method"), // pix, dinheiro, credito, debito, transferencia
+  paid: boolean("paid").notNull().default(false),
+  notes: text("notes"),
+  /** número do recibo, dado na primeira vez em que o recibo é gerado */
+  receiptNumber: integer("receipt_number"),
   createdAt: createdAt(),
-}, (t) => [index("charges_patient_idx").on(t.patientId), index("charges_nutri_idx").on(t.nutritionistId)]);
+  deletedAt: deletedAt(),
+}, (t) => [index("charges_patient_idx").on(t.patientId), index("charges_nutri_idx").on(t.nutritionistId), index("charges_entry_idx").on(t.nutritionistId, t.entryDate)]);
 export const payments = pgTable("payments", {
   id: id(),
   chargeId: text("charge_id").references(() => charges.id),

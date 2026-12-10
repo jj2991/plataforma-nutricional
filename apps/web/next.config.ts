@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
   transpilePackages: ["@porcao/core", "@porcao/db"],
-  serverExternalPackages: ["pdfkit", "pg"],
+  serverExternalPackages: ["pdfkit", "pg", "exceljs"],
   typedRoutes: false,
   // Logos e imagens fixas: o navegador guarda por 1 dia e revalida depois (sem baixar de novo a cada tela).
   async headers() {

@@ -1,7 +1,10 @@
-import { and, asc, eq, gt, inArray, lt, ne, sql, gte, lte, desc } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, sql, gte, lte, desc } from "drizzle-orm";
+import { maskCpf } from "@porcao/core";
 import { db } from "../client";
-import { appointments, charges, expenses, payments, services, patients, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
-import { assertPatientAccess, Conflict, Forbidden, Invalid, NotFound, requireNutritionist, requireStaff, type Actor } from "./context";
+import { appointments, charges, nutritionistSettings, services, patients, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
+import { normalizeProfessional } from "./settings";
+import { decrypt } from "./security";
+import { assertPatientAccess, audit, Conflict, Forbidden, Invalid, NotFound, requireNutritionist, requireStaff, type Actor } from "./context";
 
 // ───── Agenda ─────
 export async function listAppointments(actor: Actor, from: Date, to: Date) {
@@ -95,71 +98,124 @@ export async function createService(actor: Actor, s: { name: string; durationMin
   return row;
 }
 
-// ───── Financeiro (realizado × cobrado × recebido) ─────
+// ───── Financeiro: lançamentos (receitas e despesas) separados por ano e mês ─────
 function requireFinance(actor: Actor) {
   if (!actor.canSeeFinance) throw new Forbidden("Sem acesso ao financeiro");
 }
-export async function createCharge(actor: Actor, c: { patientId?: string | null; appointmentId?: string | null; description: string; amountCents: number; sessionsIncluded?: number; dueDate?: string }) {
-  requireFinance(actor);
-  if (!(c.amountCents > 0)) throw new Invalid("Valor inválido");
-  if (!c.description?.trim()) throw new Invalid("Informe a descrição");
-  if (c.patientId) await assertPatientAccess(actor, c.patientId);
-  const [row] = await db.insert(charges).values({ ...c, nutritionistId: actor.nutritionistId, sessionsIncluded: c.sessionsIncluded ?? 1 }).returning();
-  return row;
+export const PAYMENT_METHODS = ["pix", "dinheiro", "credito", "debito", "transferencia", "boleto", "outro"] as const;
+export interface EntryInput {
+  kind?: "receita" | "despesa"; patientId?: string | null; description: string; amountCents: number;
+  entryDate: string; method?: string | null; paid?: boolean; sessionsIncluded?: number; notes?: string | null;
 }
-export async function registerPayment(actor: Actor, p: { chargeId?: string | null; amountCents: number; method: string; receivedOn: string }) {
-  requireFinance(actor);
-  if (!Number.isFinite(p.amountCents) || p.amountCents === 0) throw new Invalid("Valor inválido");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.receivedOn ?? "")) throw new Invalid("Data inválida");
-  if (p.chargeId) {
-    const c = await db.query.charges.findFirst({ where: and(eq(charges.id, p.chargeId), eq(charges.nutritionistId, actor.nutritionistId)) });
-    if (!c) throw new NotFound();
-  }
-  const [row] = await db.insert(payments).values({ ...p, nutritionistId: actor.nutritionistId }).returning();
-  return row;
-}
-export async function addExpense(actor: Actor, e: { description: string; amountCents: number; paidOn: string }) {
-  requireFinance(actor);
-  const [row] = await db.insert(expenses).values({ ...e, nutritionistId: actor.nutritionistId }).returning();
-  return row;
-}
-export async function financeReport(actor: Actor, from: string, to: string) {
-  requireFinance(actor);
-  const n = actor.nutritionistId;
-  const [[done], [charged], [received], [spent]] = await Promise.all([
-    db.select({ c: sql<number>`count(*)::int` }).from(appointments).where(and(eq(appointments.nutritionistId, n), eq(appointments.status, "realizada"), gte(appointments.startsAt, new Date(from)), lte(appointments.startsAt, new Date(to + "T23:59:59")))),
-    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(charges).where(and(eq(charges.nutritionistId, n), gte(charges.createdAt, new Date(from)), lte(charges.createdAt, new Date(to + "T23:59:59")))),
-    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(payments).where(and(eq(payments.nutritionistId, n), gte(payments.receivedOn, from), lte(payments.receivedOn, to))),
-    db.select({ s: sql<number>`coalesce(sum(amount_cents),0)::int` }).from(expenses).where(and(eq(expenses.nutritionistId, n), gte(expenses.paidOn, from), lte(expenses.paidOn, to))),
-  ]);
-  const [chargesList, pays] = await Promise.all([
-    db.select({ c: charges, patientName: patients.fullName }).from(charges).leftJoin(patients, eq(patients.id, charges.patientId)).where(eq(charges.nutritionistId, n)).orderBy(desc(charges.createdAt)).limit(100),
-    db.select().from(payments).where(eq(payments.nutritionistId, n)),
-  ]);
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function cleanEntry(actor: Actor, e: EntryInput) {
+  const kind = e.kind === "despesa" ? "despesa" : "receita";
+  const amountCents = Math.round(Number(e.amountCents));
+  if (!(amountCents > 0)) throw new Invalid("Informe o valor");
+  const description = (e.description ?? "").trim();
+  if (!description) throw new Invalid("Informe a descrição");
+  if (!ISO_DATE.test(e.entryDate ?? "") || Number.isNaN(new Date(e.entryDate + "T12:00").getTime())) throw new Invalid("Data inválida");
+  const method = e.method && (PAYMENT_METHODS as readonly string[]).includes(e.method) ? e.method : null;
+  const patientId = e.patientId || null;
+  if (patientId) await assertPatientAccess(actor, patientId);
   return {
-    consultasRealizadas: done.c, valorCobradoCents: charged.s, valorRecebidoCents: received.s, despesasCents: spent.s,
-    cobrancas: chargesList.map(({ c, patientName }) => {
-      const ps = pays.filter((p) => p.chargeId === c.id);
-      const paid = ps.reduce((s, p) => s + p.amountCents, 0);
-      return { ...c, patientName, payments: ps, paidCents: paid, balanceCents: c.amountCents - paid };
-    }),
-  };
+    kind, patientId, description: description.slice(0, 300), amountCents, entryDate: e.entryDate, method, paid: e.paid !== false,
+    sessionsIncluded: Math.max(1, Math.round(Number(e.sessionsIncluded) || 1)), notes: e.notes?.trim() || null,
+  } as const;
+}
+async function ownEntry(actor: Actor, id: string) {
+  const c = await db.query.charges.findFirst({ where: and(eq(charges.id, id), eq(charges.nutritionistId, actor.nutritionistId), isNull(charges.deletedAt)) });
+  if (!c) throw new NotFound("Lançamento não encontrado");
+  return c;
 }
 
-/** Financeiro de um paciente: cobranças (com pagamentos de cada uma) e totais. */
+export async function createEntry(actor: Actor, e: EntryInput) {
+  requireFinance(actor);
+  const v = await cleanEntry(actor, e);
+  const [row] = await db.insert(charges).values({ ...v, nutritionistId: actor.nutritionistId }).returning();
+  return row;
+}
+export async function updateEntry(actor: Actor, id: string, e: EntryInput) {
+  requireFinance(actor);
+  await ownEntry(actor, id);
+  const v = await cleanEntry(actor, e);
+  const [row] = await db.update(charges).set(v).where(eq(charges.id, id)).returning();
+  return row;
+}
+/** Exclusão lógica: o lançamento some do financeiro (e dos totais), mas fica no banco. */
+export async function deleteEntry(actor: Actor, id: string) {
+  requireFinance(actor);
+  await ownEntry(actor, id);
+  await db.update(charges).set({ deletedAt: new Date() }).where(eq(charges.id, id));
+  await audit(actor, "delete", "charge", id);
+  return { ok: true };
+}
+
+const entryCols = { c: charges, patientName: patients.fullName, cpfEncrypted: patients.cpfEncrypted, mobile: patients.mobile, email: patients.email };
+type EntryJoin = { c: typeof charges.$inferSelect; patientName: string | null; cpfEncrypted: string | null; mobile: string | null; email: string | null };
+const publicEntry = ({ c, patientName, cpfEncrypted, mobile, email }: EntryJoin) => ({
+  id: c.id, kind: c.kind, patientId: c.patientId, patientName, patientCpfMasked: cpfEncrypted ? maskCpf(decrypt(cpfEncrypted)) : null,
+  patientMobile: mobile, patientEmail: email, description: c.description, amountCents: c.amountCents, entryDate: c.entryDate,
+  method: c.method, paid: c.paid, sessionsIncluded: c.sessionsIncluded, notes: c.notes, receiptNumber: c.receiptNumber, createdAt: c.createdAt,
+});
+export type FinanceEntry = ReturnType<typeof publicEntry>;
+
+export interface MonthTotals { receitasCents: number; recebidoCents: number; aReceberCents: number; despesasCents: number; saldoCents: number; lancamentos: number }
+export function sumEntries(list: Pick<FinanceEntry, "kind" | "amountCents" | "paid">[]): MonthTotals {
+  const t: MonthTotals = { receitasCents: 0, recebidoCents: 0, aReceberCents: 0, despesasCents: 0, saldoCents: 0, lancamentos: list.length };
+  for (const e of list) {
+    if (e.kind === "despesa") t.despesasCents += e.amountCents;
+    else { t.receitasCents += e.amountCents; if (e.paid) t.recebidoCents += e.amountCents; else t.aReceberCents += e.amountCents; }
+  }
+  t.saldoCents = t.recebidoCents - t.despesasCents;
+  return t;
+}
+
+/** Controle anual: lançamentos do ano (consultório e pacientes juntos), total do ano e de cada mês. */
+export async function financeYear(actor: Actor, year: number) {
+  requireFinance(actor);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Invalid("Ano inválido");
+  const rows = await db.select(entryCols).from(charges).leftJoin(patients, eq(patients.id, charges.patientId))
+    .where(and(eq(charges.nutritionistId, actor.nutritionistId), isNull(charges.deletedAt), gte(charges.entryDate, `${year}-01-01`), lte(charges.entryDate, `${year}-12-31`)))
+    .orderBy(desc(charges.entryDate), desc(charges.createdAt));
+  const entries = rows.map(publicEntry);
+  const months = Array.from({ length: 12 }, (_, i) => sumEntries(entries.filter((e) => Number(e.entryDate.slice(5, 7)) === i + 1)));
+  const [{ anos }] = await db.select({ anos: sql<number[]>`coalesce(array_agg(distinct extract(year from entry_date)::int order by extract(year from entry_date)::int), '{}')` })
+    .from(charges).where(and(eq(charges.nutritionistId, actor.nutritionistId), isNull(charges.deletedAt)));
+  return { year, years: [...new Set([...(anos ?? []), year, new Date().getFullYear()])].sort((a, b) => b - a), total: sumEntries(entries), months, entries };
+}
+
+/** Financeiro de um paciente: lançamentos dele, totais e CPF (mascarado). */
 export async function patientFinance(actor: Actor, patientId: string) {
   requireFinance(actor);
-  await assertPatientAccess(actor, patientId);
-  const list = await db.select().from(charges).where(and(eq(charges.nutritionistId, actor.nutritionistId), eq(charges.patientId, patientId))).orderBy(desc(charges.createdAt));
-  const ids = list.map((c) => c.id);
-  const pays = ids.length ? await db.select().from(payments).where(inArray(payments.chargeId, ids)).orderBy(asc(payments.receivedOn), asc(payments.createdAt)) : [];
-  const cobrancas = list.map((c) => {
-    const ps = pays.filter((p) => p.chargeId === c.id);
-    const paid = ps.reduce((s, p) => s + p.amountCents, 0);
-    return { ...c, payments: ps, paidCents: paid, balanceCents: c.amountCents - paid };
-  });
-  const sum = (k: "amountCents" | "paidCents" | "balanceCents") => cobrancas.reduce((s, c) => s + Math.max(0, c[k]), 0);
-  return { cobradoCents: sum("amountCents"), recebidoCents: cobrancas.reduce((s, c) => s + c.paidCents, 0), emAbertoCents: sum("balanceCents"), cobrancas };
+  const p = await assertPatientAccess(actor, patientId);
+  const rows = await db.select(entryCols).from(charges).leftJoin(patients, eq(patients.id, charges.patientId))
+    .where(and(eq(charges.nutritionistId, actor.nutritionistId), eq(charges.patientId, patientId), isNull(charges.deletedAt)))
+    .orderBy(desc(charges.entryDate), desc(charges.createdAt));
+  const entries = rows.map(publicEntry);
+  return { cpfMasked: p.cpfEncrypted ? maskCpf(decrypt(p.cpfEncrypted)) : null, total: sumEntries(entries), entries };
+}
+
+/** Dados do recibo. Dá o número na primeira vez; o CPF completo vai só no recibo (fica na auditoria). */
+export async function receiptData(actor: Actor, id: string) {
+  requireFinance(actor);
+  let c = await ownEntry(actor, id);
+  if (c.kind !== "receita") throw new Invalid("Recibo só para receitas");
+  if (c.receiptNumber == null) {
+    const [row] = await db.update(charges).set({
+      receiptNumber: sql`(select coalesce(max(receipt_number), 0) + 1 from charges where nutritionist_id = ${actor.nutritionistId})`,
+    }).where(and(eq(charges.id, id), isNull(charges.receiptNumber))).returning();
+    c = row ?? (await ownEntry(actor, id));
+  }
+  const p = c.patientId ? await db.query.patients.findFirst({ where: eq(patients.id, c.patientId) }) : null;
+  if (p) await audit(actor, "receipt", "charge", id, p.id);
+  const s = await db.query.nutritionistSettings.findFirst({ where: eq(nutritionistSettings.userId, actor.nutritionistId) });
+  return {
+    number: c.receiptNumber!, description: c.description, amountCents: c.amountCents, entryDate: c.entryDate, method: c.method, paid: c.paid,
+    sessionsIncluded: c.sessionsIncluded, payerName: p?.fullName ?? null, payerCpf: p?.cpfEncrypted ? decrypt(p.cpfEncrypted) : null,
+    payerMobile: p?.mobile ?? null, payerEmail: p?.email ?? null, professional: normalizeProfessional(s?.professional),
+  };
 }
 
 // ───── Questionário pré-consulta ─────
