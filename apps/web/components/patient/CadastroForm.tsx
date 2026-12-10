@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ageOn, parseBirthDate, isValidCpf, normalizeMobile, normalizeIntlMobile } from "@porcao/core";
-import { ApiError } from "@/lib/api-client";
+import { api, ApiError } from "@/lib/api-client";
 import { COUNTRIES, maskCpf, maskDate, maskPhone } from "@/lib/masks";
 
-export interface CadastroValues { fullName: string; birthDate: string; email: string; ddi: string; mobile: string; cpf: string; sex: string; notes: string }
-export const EMPTY_CADASTRO: CadastroValues = { fullName: "", birthDate: "", email: "", ddi: "55", mobile: "", cpf: "", sex: "", notes: "" };
+export interface CadastroValues { fullName: string; birthDate: string; email: string; ddi: string; mobile: string; cpf: string; sex: string; notes: string; locationId: string }
+export const EMPTY_CADASTRO: CadastroValues = { fullName: "", birthDate: "", email: "", ddi: "55", mobile: "", cpf: "", sex: "", notes: "", locationId: "" };
 
 /** Cadastro: nome completo, nascimento, e-mail, celular (DDI + DDD) e CPF, com as máscaras aplicadas enquanto digita.
  *  Usado para paciente novo e para completar o cadastro (ex.: paciente trazido do Dietbox). */
@@ -13,6 +13,8 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
   const [v, setV] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState("");
+  const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => { api<{ id: string; name: string }[]>("/settings/locations").then(setLocations).catch(() => setLocations([])); }, []);
   const bd = parseBirthDate(v.birthDate);
   const fullMobile = v.ddi === "55" ? v.mobile : `+${v.ddi} ${v.mobile}`;
   const mobileOk = v.ddi === "55" ? !!normalizeMobile(v.mobile) : !!normalizeIntlMobile(fullMobile);
@@ -24,7 +26,7 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setErrors({});
     try {
-      await onSave({ fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: fullMobile, cpf: v.cpf, sex: v.sex, notes: v.notes });
+      await onSave({ fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: fullMobile, cpf: v.cpf, sex: v.sex, notes: v.notes, locationId: v.locationId });
     } catch (e) {
       if (e instanceof ApiError) { setErr(e.message); setErrors((e.issues as Record<string, string[]>) ?? {}); }
     }
@@ -52,6 +54,12 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
         <div><label className="label" htmlFor="p-cpf">5. CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" required autoComplete="off" placeholder="000.000.000-00" value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
         <div><label className="label" htmlFor="p-sex">Sexo (para fórmulas e protocolos)</label>
           <select id="p-sex" className="input" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })} required><option value="">Selecione</option><option value="F">Feminino</option><option value="M">Masculino</option></select></div>
+        <div><label className="label" htmlFor="p-location">Local de atendimento</label>
+          <select id="p-location" className="input" value={v.locationId} onChange={(e) => setV({ ...v, locationId: e.target.value })}>
+            <option value="">{locations.length ? "Selecione" : "Nenhum local cadastrado"}</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+          {!locations.length && <div className="mt-0.5 text-xs text-slate-500">Cadastre os locais em Configurações › Locais de atendimento.</div>}</div>
         <div><label className="label" htmlFor="p-notes">Observação</label><textarea id="p-notes" className="input" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Ex.: indicado por…, horário preferido, atleta de…" /></div>
       </div>
       <p className="text-xs text-slate-500">O CPF é guardado criptografado e exibido mascarado. O cadastro registra o consentimento para tratamento de dados de saúde.</p>

@@ -73,6 +73,15 @@ export const nutritionistSettings = pgTable("nutritionist_settings", {
 });
 
 // ───────────── Pacientes e prontuário ─────────────
+/** Locais de atendimento do nutricionista (consultório, academia, clube…). */
+export const serviceLocations = pgTable("service_locations", {
+  id: id(),
+  nutritionistId: text("nutritionist_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+  deletedAt: deletedAt(),
+}, (t) => [index("service_locations_nutri_idx").on(t.nutritionistId)]);
+
 export const patients = pgTable("patients", {
   id: id(),
   nutritionistId: text("nutritionist_id").notNull().references(() => users.id),
@@ -88,6 +97,8 @@ export const patients = pgTable("patients", {
   /** origem externa (ex.: "dietbox:123"), para importar sem duplicar */
   externalRef: text("external_ref"),
   notes: text("notes"),
+  /** local de atendimento (Configurações › Locais de atendimento) */
+  locationId: text("location_id").references(() => serviceLocations.id),
   archived: boolean("archived").notNull().default(false),
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),
   consentPhotosAt: timestamp("consent_photos_at", { withTimezone: true }),

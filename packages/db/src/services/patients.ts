@@ -1,7 +1,8 @@
 import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
-import { anamneses, assessments, patients, records, targets, users } from "../schema";
+import { anamneses, assessments, patients, records, serviceLocations, targets, users } from "../schema";
+import { resolveLocationId } from "./settings";
 import { assertPatientAccess, audit, Conflict, Invalid, requireNutritionist, requireStaff, type Actor } from "./context";
 import { decrypt, encrypt, hmac } from "./security";
 import { createUser, issueToken } from "./auth";
@@ -27,6 +28,7 @@ export function publicPatient(p: PatientRow) {
     /** cadastro incompleto (ex.: paciente trazido do Dietbox sem nascimento, sexo, contato ou CPF) */
     incomplete: !p.birthDate || !p.sex || !p.email || !p.mobile || !p.cpfEncrypted,
     notes: p.notes,
+    locationId: p.locationId,
     archived: p.archived,
     hasAccount: !!p.userId,
     createdAt: p.createdAt,
@@ -43,7 +45,7 @@ export async function createPatient(actor: Actor, input: PatientInput) {
   if (dup) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
   const [p] = await db.insert(patients).values({
     nutritionistId: actor.nutritionistId, fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
-    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, consentDataAt: new Date(),
+    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId), consentDataAt: new Date(),
   }).returning();
   await audit(actor, "create", "patient", p.id, p.id);
   return publicPatient(p);
@@ -61,18 +63,79 @@ export async function updatePatient(actor: Actor, id: string, input: PatientInpu
   if (dup && dup.id !== id) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
   const [p] = await db.update(patients).set({
     fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
-    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null,
+    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId),
   }).where(eq(patients.id, id)).returning();
   await audit(actor, "update", "patient", id, id);
   return publicPatient(p);
 }
 
-export async function listPatients(actor: Actor, q = "", archived = false) {
+export type PatientSort = "ultima" | "nome" | "nome-desc" | "criacao";
+export interface ListOptions { archived?: boolean; sort?: PatientSort; locationId?: string; limit?: number; onlyWithConsultation?: boolean }
+
+const TZ_SQL = sql.raw("'America/Sao_Paulo'");
+/**
+ * Última consulta de cada paciente: a data mais recente (até agora) entre a agenda (consulta realizada,
+ * confirmada ou pendente que já passou), avaliações, anamneses, gasto energético, planos, anotações de
+ * consulta e o texto do dia no Resumo. Assim vale também para o histórico trazido do Dietbox.
+ * Datas sem horário contam como o começo do dia; o horário da agenda desempata no mesmo dia.
+ */
+async function lastConsultations(nutritionistId: string) {
+  const r = await db.execute<{ patient_id: string; last_at: Date }>(sql`
+    with mine as (select id from patients where nutritionist_id = ${nutritionistId} and deleted_at is null),
+    d as (
+      select patient_id, starts_at as at from appointments where patient_id in (select id from mine) and kind in ('consulta','retorno') and status not in ('cancelada','faltou')
+      union all select patient_id, (date::timestamp at time zone ${TZ_SQL}) from assessments where patient_id in (select id from mine) and deleted_at is null
+      union all select patient_id, (date::timestamp at time zone ${TZ_SQL}) from consultations where patient_id in (select id from mine) and deleted_at is null
+      union all select patient_id, created_at from anamneses where patient_id in (select id from mine) and deleted_at is null
+      union all select patient_id, created_at from targets where patient_id in (select id from mine) and deleted_at is null
+      union all select patient_id, (valid_from::timestamp at time zone ${TZ_SQL}) from plan_versions where patient_id in (select id from mine)
+      union all select patient_id, occurred_at from records where patient_id in (select id from mine) and deleted_at is null and kind in ('consulta','retorno','evolucao')
+    )
+    select patient_id, max(at) as last_at from d where at <= now() group by patient_id`);
+  return new Map(r.rows.map((x) => [x.patient_id, new Date(x.last_at)]));
+}
+
+const dayInTz = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+/** Ordem de cadastro: quem foi trazido do Dietbox segue a ordem de cadastro de lá (id crescente). */
+const dietboxSeq = (ref: string | null) => (ref?.startsWith("dietbox:") ? Number(ref.slice(8)) || 0 : null);
+const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
+
+export async function listPatients(actor: Actor, q = "", opts: ListOptions = {}) {
   requireStaff(actor);
+  const { archived = false, sort = "nome", locationId, limit, onlyWithConsultation } = opts;
   const cond = [eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, archived), isNull(patients.deletedAt)];
-  if (q.trim()) cond.push(or(ilike(patients.fullName, `%${q}%`), ilike(patients.email, `%${q}%`))!);
-  const rows = await db.select().from(patients).where(and(...cond)).orderBy(patients.fullName);
-  return rows.map(publicPatient);
+  if (q.trim()) cond.push(or(ilike(patients.fullName, `%${q.trim()}%`), ilike(patients.email, `%${q.trim()}%`))!);
+  if (locationId === "sem") cond.push(isNull(patients.locationId));
+  else if (locationId) cond.push(eq(patients.locationId, locationId));
+  const [rows, last, locs] = await Promise.all([
+    db.select().from(patients).where(and(...cond)),
+    lastConsultations(actor.nutritionistId),
+    db.select({ id: serviceLocations.id, name: serviceLocations.name }).from(serviceLocations).where(and(eq(serviceLocations.nutritionistId, actor.nutritionistId), isNull(serviceLocations.deletedAt))),
+  ]);
+  const locName = new Map(locs.map((l) => [l.id, l.name]));
+  let list = rows.map((p) => ({ p, last: last.get(p.id) ?? null }));
+  if (onlyWithConsultation) list = list.filter((x) => x.last);
+  const byName = (a: typeof list[number], b: typeof list[number]) => collator.compare(a.p.fullName, b.p.fullName);
+  list.sort((a, b) => {
+    if (sort === "nome-desc") return -byName(a, b);
+    if (sort === "ultima") return (b.last?.getTime() ?? -Infinity) - (a.last?.getTime() ?? -Infinity) || byName(a, b);
+    if (sort === "criacao") {
+      // cadastrados aqui (mais novos) primeiro; depois os do Dietbox, do mais novo para o mais antigo
+      const sa = dietboxSeq(a.p.externalRef), sb = dietboxSeq(b.p.externalRef);
+      if (sa === null && sb === null) return b.p.createdAt.getTime() - a.p.createdAt.getTime();
+      if (sa === null) return -1;
+      if (sb === null) return 1;
+      return sb - sa || byName(a, b);
+    }
+    return byName(a, b);
+  });
+  if (limit) list = list.slice(0, limit);
+  return list.map(({ p, last: l }) => ({
+    ...publicPatient(p),
+    lastConsultation: l ? dayInTz(l) : null,
+    locationName: p.locationId ? locName.get(p.locationId) ?? null : null,
+    fromDietbox: !!dietboxSeq(p.externalRef),
+  }));
 }
 
 export async function getPatient(actor: Actor, id: string) {

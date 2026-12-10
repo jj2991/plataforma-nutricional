@@ -33,8 +33,19 @@ export const ROUTES: Record<string, Handler> = {
   "GET /settings/agenda": async ({ actor }) => settingsSvc.agendaSettings(actor),
   "PUT /settings/agenda": async ({ actor, body }) => settingsSvc.saveAgendaSettings(actor, body ?? {}),
 
+  "GET /settings/locations": async ({ actor }) => settingsSvc.listLocations(actor),
+  "POST /settings/locations": async ({ actor, body }) => settingsSvc.createLocation(actor, body?.name),
+  "PUT /settings/locations/:id": async ({ actor, params, body }) => { await settingsSvc.renameLocation(actor, params.id, body?.name); return { ok: true }; },
+  "DELETE /settings/locations/:id": async ({ actor, params }) => { await settingsSvc.deleteLocation(actor, params.id); return { ok: true }; },
+
   // Pacientes
-  "GET /patients": async ({ actor, query }) => patientsSvc.listPatients(actor, query.get("q") ?? "", query.get("archived") === "1"),
+  "GET /patients": async ({ actor, query }) => patientsSvc.listPatients(actor, query.get("q") ?? "", {
+    archived: query.get("archived") === "1",
+    sort: (["ultima", "nome", "nome-desc", "criacao"] as const).find((s) => s === query.get("ordem")) ?? "nome",
+    locationId: query.get("local") || undefined,
+    limit: Number(query.get("limite")) || undefined,
+    onlyWithConsultation: query.get("comConsulta") === "1",
+  }),
   "POST /patients": async ({ actor, body }) => patientsSvc.createPatient(actor, body),
   "GET /patients/:id": async ({ actor, params }) => patientsSvc.getPatient(actor, params.id),
   "PUT /patients/:id": async ({ actor, params, body }) => patientsSvc.updatePatient(actor, params.id, body),

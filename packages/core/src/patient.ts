@@ -103,6 +103,8 @@ export const patientSchema = z.object({
   }),
   sex: z.enum(["M", "F"]),
   notes: z.string().trim().max(4000).optional().default(""),
+  /** local de atendimento (opcional; vazio = sem local) */
+  locationId: z.string().trim().optional().default(""),
 });
 export type PatientInput = z.input<typeof patientSchema>;
 

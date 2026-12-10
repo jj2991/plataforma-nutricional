@@ -15,7 +15,7 @@ export default async function Painel() {
         <h1 className="large-title">Olá, {actor.name.replace(/^Dra?\.?\s+/i, "").split(" ")[0]}</h1>
         <div className="flex gap-2"><Link className="btn" href="/agenda">Agenda</Link><Link className="btn-primary" href="/pacientes/novo">Novo paciente</Link></div>
       </div>
-      <PatientSearch />
+      <PatientSearch mode="recentes" />
       <div className="grid gap-4 md:grid-cols-2">
         <DashboardAgenda today={JSON.parse(JSON.stringify(d.today))} forecasts={JSON.parse(JSON.stringify(d.forecasts))} canOpenPatient={actor.role === "nutritionist"} />
       </div>

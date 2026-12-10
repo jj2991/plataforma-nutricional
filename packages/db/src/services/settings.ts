@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../client";
-import { nutritionistSettings } from "../schema";
-import { Forbidden, Invalid, type Actor } from "./context";
+import { nutritionistSettings, patients, serviceLocations } from "../schema";
+import { Forbidden, Invalid, NotFound, type Actor } from "./context";
 
 /** Configuração da agenda do nutricionista (vale também para a secretária dele). */
 export interface AgendaSettings {
@@ -48,4 +48,52 @@ export async function saveAgendaSettings(actor: Actor, input: Partial<AgendaSett
   const agenda = normalizeAgenda({ ...(await agendaSettings(actor)), ...input, colors: { ...(await agendaSettings(actor)).colors, ...(input.colors ?? {}) } });
   await db.insert(nutritionistSettings).values({ userId: actor.id, agenda }).onConflictDoUpdate({ target: nutritionistSettings.userId, set: { agenda } });
   return agenda;
+}
+
+// ───── Locais de atendimento ─────
+export async function listLocations(actor: Actor) {
+  if (actor.role === "patient") throw new Forbidden();
+  const rows = await db.select({ id: serviceLocations.id, name: serviceLocations.name, patients: sql<number>`(select count(*)::int from patients p where p.location_id = "service_locations"."id" and p.deleted_at is null)` })
+    .from(serviceLocations).where(and(eq(serviceLocations.nutritionistId, actor.nutritionistId), isNull(serviceLocations.deletedAt))).orderBy(serviceLocations.name);
+  return rows;
+}
+
+function cleanName(name: unknown) {
+  const n = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+  if (n.length < 2) throw new Invalid("Informe o nome do local");
+  if (n.length > 120) throw new Invalid("Nome muito longo");
+  return n;
+}
+
+async function ownLocation(actor: Actor, id: string) {
+  const l = await db.query.serviceLocations.findFirst({ where: and(eq(serviceLocations.id, id), eq(serviceLocations.nutritionistId, actor.nutritionistId), isNull(serviceLocations.deletedAt)) });
+  if (!l) throw new NotFound("Local não encontrado");
+  return l;
+}
+
+/** Confere que o local é do nutricionista; devolve null para "sem local". */
+export async function resolveLocationId(actor: Actor, id: string | null | undefined) {
+  if (!id) return null;
+  return (await ownLocation(actor, id)).id;
+}
+
+export async function createLocation(actor: Actor, name: unknown) {
+  if (actor.role !== "nutritionist") throw new Forbidden("Só o nutricionista cadastra locais de atendimento");
+  const n = cleanName(name);
+  const [l] = await db.insert(serviceLocations).values({ nutritionistId: actor.nutritionistId, name: n }).returning();
+  return { id: l.id, name: l.name, patients: 0 };
+}
+
+export async function renameLocation(actor: Actor, id: string, name: unknown) {
+  if (actor.role !== "nutritionist") throw new Forbidden("Só o nutricionista altera locais de atendimento");
+  await ownLocation(actor, id);
+  await db.update(serviceLocations).set({ name: cleanName(name) }).where(eq(serviceLocations.id, id));
+}
+
+/** Exclusão lógica: o local some das listas e os pacientes dele ficam "sem local". */
+export async function deleteLocation(actor: Actor, id: string) {
+  if (actor.role !== "nutritionist") throw new Forbidden("Só o nutricionista exclui locais de atendimento");
+  await ownLocation(actor, id);
+  await db.update(patients).set({ locationId: null }).where(eq(patients.locationId, id));
+  await db.update(serviceLocations).set({ deletedAt: new Date() }).where(eq(serviceLocations.id, id));
 }

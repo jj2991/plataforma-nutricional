@@ -64,6 +64,13 @@
       "when": 1796871624897,
       "tag": "0008_paciente_importado",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796910888418,
+      "tag": "0009_locais_atendimento",
+      "breakpoints": true
     }
   ]
 }
