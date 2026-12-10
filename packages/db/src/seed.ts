@@ -6,7 +6,7 @@
 import "./env";
 import { eq } from "drizzle-orm";
 import { db, pool } from "./client";
-import { foods, nutritionistSettings, users } from "./schema";
+import { foods, nutritionistSettings, sessions, users } from "./schema";
 import { importTaco } from "./import-taco";
 import { importIbge } from "./import-ibge";
 import { createUser } from "./services/auth";
@@ -59,6 +59,19 @@ if (nutri.name !== "Roni Cardoso") {
   await db.update(nutritionistSettings).set({ crn: "CRN a informar", publicSlug: "roni-cardoso", specialties: ["Nutrição esportiva", "Emagrecimento e hipertrofia"], bio: "Nutricionista esportivo no Rio de Janeiro." }).where(eq(nutritionistSettings.userId, nutri.id));
 }
 await seedDemoPatient((await actorFromUser(nutri.id))!);
+
+// Logins de demonstração (senha pública no repositório). No site publicado eles ficam DESLIGADOS,
+// porque o banco de produção recebe pacientes reais. Para religar numa demo: DEMO_LOGINS=1.
+const DEMO_EMAILS = ["secretaria@porcao.dev", "paciente@porcao.dev"];
+const isProduction = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+const demoOn = !isProduction || process.env.DEMO_LOGINS === "1";
+for (const email of DEMO_EMAILS) {
+  const u = await db.query.users.findFirst({ where: eq(users.email, email) });
+  if (!u || u.active === demoOn) continue;
+  await db.update(users).set({ active: demoOn }).where(eq(users.id, u.id));
+  if (!demoOn) await db.delete(sessions).where(eq(sessions.userId, u.id));
+  console.log(`Login de demonstração ${email}: ${demoOn ? "ligado" : "desligado"}.`);
+}
 const novas = await backfillConsultations();
 if (novas) console.log(`Consultas criadas a partir do histórico: ${novas}`);
 await pool.end();

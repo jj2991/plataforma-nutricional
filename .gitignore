@@ -8,3 +8,8 @@ dist
 test-results
 playwright-report
 .expo
+
+# Dados exportados do Dietbox (pacientes reais): nunca versionar
+dietbox-export/
+*.jsonl
+import-report.json

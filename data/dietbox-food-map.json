@@ -1,0 +1,227 @@
+{
+ "_doc": "Mapa dos alimentos usados nas refeições modelo do Dietbox (id do Dietbox) para alimentos da plataforma. ROTULO = cadastrado em Meus alimentos só com as calorias do Dietbox; o nutricionista confere o rótulo.",
+ "foods": {
+  "45747": {
+   "source": "TACO",
+   "ref": "52",
+   "name": "Pão, trigo, forma, integral",
+   "kcal100": 253
+  },
+  "47028": {
+   "source": "IBGE",
+   "ref": "7906501-99",
+   "name": "Requeijão light",
+   "kcal100": 231.0
+  },
+  "47438": {
+   "source": "IBGE",
+   "ref": "7803301-1",
+   "name": "Ovo de galinha, cru(a)",
+   "kcal100": 155.0
+  },
+  "584996": {
+   "source": "TACO",
+   "ref": "486",
+   "name": "Ovo, de galinha, clara, cozida/10minutos",
+   "kcal100": 59
+  },
+  "584252": {
+   "source": "ROTULO",
+   "name": "Água"
+  },
+  "2343233": {
+   "source": "ROTULO",
+   "name": "Ômega 3 EPA/DHA 1000 mg (Equaliv)"
+  },
+  "2300609": {
+   "source": "ROTULO",
+   "name": "NAC N-acetilcisteína (Vitafor)"
+  },
+  "2300420": {
+   "source": "ROTULO",
+   "name": "Creatina monohidratada (Integralmédica)"
+  },
+  "699158": {
+   "source": "ROTULO",
+   "name": "Beta-alanina"
+  },
+  "781604": {
+   "source": "ROTULO",
+   "name": "Creatina monohidratada"
+  },
+  "2301107": {
+   "source": "ROTULO",
+   "name": "Cafeína anidra (Dux)"
+  },
+  "2300313": {
+   "source": "ROTULO",
+   "name": "Nitrato BT 400 gel (Dobro)"
+  },
+  "48232": {
+   "source": "IBGE",
+   "ref": "6700101-99",
+   "name": "Alface",
+   "kcal100": 15.0
+  },
+  "48075": {
+   "source": "IBGE",
+   "ref": "6701704-2",
+   "name": "Brócolis, cozido(a)",
+   "kcal100": 35.0
+  },
+  "45804": {
+   "source": "TACO",
+   "ref": "109",
+   "name": "Cenoura, cozida",
+   "kcal100": 30
+  },
+  "45783": {
+   "source": "TACO",
+   "ref": "88",
+   "name": "Batata, doce, cozida",
+   "kcal100": 77
+  },
+  "46262": {
+   "source": "TACO",
+   "ref": "567",
+   "name": "Feijão, preto, cozido",
+   "kcal100": 77
+  },
+  "46103": {
+   "source": "TACO",
+   "ref": "408",
+   "name": "Frango, peito, sem pele, cozido",
+   "kcal100": 163
+  },
+  "584356": {
+   "source": "TACO",
+   "ref": "260",
+   "name": "Azeite, de oliva, extra virgem",
+   "kcal100": 884
+  },
+  "45907": {
+   "source": "TACO",
+   "ref": "212",
+   "name": "Laranja, lima, crua",
+   "kcal100": 46
+  },
+  "920656": {
+   "source": "ROTULO",
+   "name": "Vegetais à vontade (alface, tomate, cebola, berinjela…)"
+  },
+  "45795": {
+   "source": "TACO",
+   "ref": "100",
+   "name": "Brócolis, cozido",
+   "kcal100": 25
+  },
+  "45955": {
+   "source": "TACO",
+   "ref": "260",
+   "name": "Azeite, de oliva, extra virgem",
+   "kcal100": 884
+  },
+  "45931": {
+   "source": "TACO",
+   "ref": "236",
+   "name": "Melão, cru",
+   "kcal100": 29
+  },
+  "46648": {
+   "source": "IBGE",
+   "ref": "7901801-99",
+   "name": "Queijo muçarela",
+   "kcal100": 318.0
+  },
+  "2492626": {
+   "source": "ROTULO",
+   "name": "Iogurte desnatado zero lactose (Pense Zero)"
+  },
+  "2300149": {
+   "source": "ROTULO",
+   "name": "Whey protein concentrado (Dux)"
+  },
+  "2492632": {
+   "source": "ROTULO",
+   "name": "Iogurte desnatado zero lactose (Pense Zero)"
+  },
+  "2615601": {
+   "source": "ROTULO",
+   "name": "Psyllium (Growth)"
+  },
+  "134969": {
+   "source": "ROTULO",
+   "name": "Canela em pó"
+  },
+  "45702": {
+   "source": "TACO",
+   "ref": "7",
+   "name": "Aveia, flocos, crua",
+   "kcal100": 394
+  },
+  "1256633": {
+   "source": "ROTULO",
+   "name": "Chia (Mãe Terra)"
+  },
+  "46252": {
+   "source": "TACO",
+   "ref": "557",
+   "name": "Amendoim, grão, cru",
+   "kcal100": 544
+  },
+  "137809": {
+   "source": "ROTULO",
+   "name": "Farelo de aveia"
+  },
+  "585445": {
+   "source": "TACO",
+   "ref": "453",
+   "name": "Leite, condensado",
+   "kcal100": 313
+  },
+  "585458": {
+   "source": "TACO",
+   "ref": "456",
+   "name": "Leite, de vaca, desnatado, pó",
+   "kcal100": 362
+  },
+  "1044965": {
+   "source": "ROTULO",
+   "name": "Geleia 100% fruta"
+  },
+  "45877": {
+   "source": "TACO",
+   "ref": "182",
+   "name": "Banana, prata, crua",
+   "kcal100": 98
+  },
+  "46642": {
+   "source": "IBGE",
+   "ref": "6904201-99",
+   "name": "Doce à base de leite",
+   "kcal100": 319.695
+  },
+  "585902": {
+   "source": "IBGE",
+   "ref": "8000501-99",
+   "name": "Pão de forma industrializado de qualquer marca",
+   "kcal100": 266.0
+  },
+  "585119": {
+   "source": "TACO",
+   "ref": "501",
+   "name": "Doce, de leite, cremoso",
+   "kcal100": 306
+  },
+  "584853": {
+   "source": "ROTULO",
+   "name": "Canela em pó"
+  },
+  "45934": {
+   "source": "TACO",
+   "ref": "239",
+   "name": "Morango, cru",
+   "kcal100": 30
+  }
+ }
+}
