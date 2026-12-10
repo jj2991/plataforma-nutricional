@@ -45,7 +45,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   }
 
   const protocol = isSkinfoldProtocol(f.method) ? findSkinfoldProtocol(f.method)! : null;
-  const used = new Set<string>(protocol ? protocol.sites[patient.sex] : []);
+  const used = new Set<string>(protocol && patient.sex ? protocol.sites[patient.sex] : []);
   const heightCm = n(f.heightM) ? n(f.heightM)! * 100 : null;
   const skinNums = useMemo(() => Object.fromEntries(SKINFOLD_ORDER.map((k) => [k, n(skin[k] ?? "")])), [skin]);
   // Resultado ao vivo enquanto digita
@@ -119,9 +119,9 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
                 </div>
               ))}
             </div>
-            {protocol && <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>}
+            {protocol && patient.sex && <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>}
           </div>
-          {f.method === "WELTMAN" && <p className="text-xs text-slate-600">Weltman usa a circunferência do <b>abdômen</b>, o peso{patient.sex === "F" ? " e a altura" : ""}: {WELTMAN.equation[patient.sex]}. {WELTMAN.population}.</p>}
+          {f.method === "WELTMAN" && patient.sex && <p className="text-xs text-slate-600">Weltman usa a circunferência do <b>abdômen</b>, o peso{patient.sex === "F" ? " e a altura" : ""}: {WELTMAN.equation[patient.sex]}. {WELTMAN.population}.</p>}
           {f.method === "bioimpedancia" && (
             <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" inputMode="decimal" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
           )}
@@ -177,7 +177,7 @@ function ResultGrid({ s }: { s: CompositionSummary }) {
     </div>
   );
 }
-const summaryOf = (a: Assessment, p: PatientInfo) => compositionSummary({ sex: p.sex, ageYears: ageOn(p.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null });
+const summaryOf = (a: Assessment, p: PatientInfo) => compositionSummary({ sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null });
 /** Altura em metros com a vírgula automática: 175 → 1,75 */
 function maskHeight(s: string): string { const d = s.replace(/\D/g, "").slice(0, 3); return d.length <= 1 ? d : `${d[0]},${d.slice(1)}`; }
 

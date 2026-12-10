@@ -349,25 +349,34 @@ export interface CompositionSummary {
 }
 
 export function compositionSummary(input: {
-  sex: Sex; ageYears: number; weightKg?: number | null; heightCm?: number | null; method?: string | null;
+  sex: Sex | null; ageYears: number | null; weightKg?: number | null; heightCm?: number | null; method?: string | null;
   skinfolds?: SkinfoldValues; abdomenCm?: number | null; bioFatPct?: number | null;
+  /** % de gordura já calculado em outro sistema (ex.: importado do Dietbox), usado quando a fórmula não pode rodar */
+  knownFatPct?: number | null;
 }): CompositionSummary {
+  const sex = input.sex, age = input.ageYears;
+  const lacking = [!sex ? "sexo no cadastro" : null, age === null || Number.isNaN(age) ? "data de nascimento no cadastro" : null].filter((x): x is string => !!x);
   const w = input.weightKg ?? null, h = input.heightCm ?? null;
   const b = w && h ? bmi(w, h) : null;
   const sum = skinfoldSum(input.skinfolds ?? {});
   let fatPct: number | null = null; let missing: string[] = []; let methodLabel = "Não avaliada";
   const m = input.method ?? "";
-  if (isSkinfoldProtocol(m)) {
-    const r = skinfoldBodyFat({ protocol: m, sex: input.sex, ageYears: input.ageYears, skinfolds: input.skinfolds ?? {}, weightKg: w });
+  if ((isSkinfoldProtocol(m) || m === "WELTMAN") && lacking.length && !(m === "WELTMAN" && sex)) {
+    methodLabel = isSkinfoldProtocol(m) ? findSkinfoldProtocol(m)!.label : WELTMAN.label;
+    if (typeof input.knownFatPct === "number") fatPct = input.knownFatPct; else missing = lacking;
+  } else if (isSkinfoldProtocol(m) && sex && age !== null) {
+    const r = skinfoldBodyFat({ protocol: m, sex, ageYears: age, skinfolds: input.skinfolds ?? {}, weightKg: w });
     methodLabel = findSkinfoldProtocol(m)!.label;
     if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
-  } else if (m === "WELTMAN") {
-    const r = weltman({ sex: input.sex, abdomenCm: input.abdomenCm, weightKg: w, heightCm: h });
+  } else if (m === "WELTMAN" && sex) {
+    const r = weltman({ sex, abdomenCm: input.abdomenCm, weightKg: w, heightCm: h });
     methodLabel = WELTMAN.label;
     if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
   } else if (m === "bioimpedancia") {
     methodLabel = "Bioimpedância";
     if (typeof input.bioFatPct === "number") fatPct = input.bioFatPct; else missing = ["% de gordura do aparelho"];
+  } else if (typeof input.knownFatPct === "number") {
+    methodLabel = "Importada"; fatPct = input.knownFatPct;
   }
   const fatKg = fatPct !== null && w ? (w * fatPct) / 100 : null;
   return {

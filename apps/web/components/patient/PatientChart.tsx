@@ -14,7 +14,7 @@ import { Consultas } from "./Consultas";
 import { Acesso } from "./Acesso";
 import { BeforeAfterLoader } from "../BeforeAfter";
 
-export interface PatientInfo { id: string; fullName: string; age: number; birthDate: string; email: string; mobile: string; cpfMasked: string; sex: "M" | "F"; archived: boolean; hasAccount: boolean; notes?: string | null }
+export interface PatientInfo { id: string; fullName: string; age: number | null; birthDate: string | null; email: string | null; mobile: string | null; cpfMasked: string | null; sex: "M" | "F" | null; incomplete?: boolean; archived: boolean; hasAccount: boolean; notes?: string | null }
 
 const TABS = [
   ["consultas", "Resumo"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Gasto energético"],
@@ -58,7 +58,8 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="large-title" data-testid="patient-name">{patient.fullName}{patient.archived && <span className="chip ml-2">arquivado</span>}</h1>
-          <p className="text-sm text-slate-500">{patient.age} anos · {patient.sex === "F" ? "feminino" : "masculino"} · {patient.mobile} · {patient.email} · CPF {patient.cpfMasked}</p>
+          <p className="text-sm text-slate-500">{[patient.age != null ? `${patient.age} anos` : null, patient.sex ? (patient.sex === "F" ? "feminino" : "masculino") : null, patient.mobile, patient.email, patient.cpfMasked ? `CPF ${patient.cpfMasked}` : null].filter(Boolean).join(" · ")}</p>
+          {patient.incomplete && <p className="mt-1 text-sm text-warn" data-testid="cadastro-incompleto">Cadastro incompleto: falta {[!patient.birthDate && "nascimento", !patient.sex && "sexo", !patient.mobile && "celular", !patient.email && "e-mail", !patient.cpfMasked && "CPF"].filter(Boolean).join(", ")}. {role !== "patient" && <a className="underline" href={`/pacientes/${patient.id}/cadastro`}>Completar cadastro</a>}</p>}
           {patient.notes && <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600" data-testid="obs-paciente"><b>Obs.:</b> {patient.notes}</p>}
           <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="agenda-paciente">
             {nextConsult && <button className={`chip ${KIND.consulta.chip}`} onClick={() => edit(nextConsult)}><CalendarClock size={12} className="mr-1" />Próxima consulta: {new Date(nextConsult.startsAt).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })} · {hm(new Date(nextConsult.startsAt))} · {statusLabel(nextConsult.kind, nextConsult.status).toLowerCase()}</button>}

@@ -19,7 +19,7 @@ export async function exportPatient(actor: Actor, patientId: string) {
     db.select().from(messages).where(eq(messages.patientId, patientId)),
   ]);
   const { cpfEncrypted, cpfHash, ...rest } = p;
-  return { exportedAt: new Date().toISOString(), patient: { ...rest, cpf: decrypt(cpfEncrypted) }, anamneses: an, assessments: as, records: rc, targets: tg, planVersions: pv, diary: di, messages: ms };
+  return { exportedAt: new Date().toISOString(), patient: { ...rest, cpf: cpfEncrypted ? decrypt(cpfEncrypted) : null }, anamneses: an, assessments: as, records: rc, targets: tg, planVersions: pv, diary: di, messages: ms };
 }
 
 /** Anonimiza identificação mantendo dados clínicos agregados (fim do prazo de retenção). */

@@ -16,7 +16,7 @@ import { FoodPicker } from "./FoodPicker";
 import { PlanMealModal, type PlanMealDraft } from "./meals/PlanMealModal";
 
 interface Props {
-  patient: { id: string; fullName: string; age: number; sex: string };
+  patient: { id: string; fullName: string; age: number | null; sex: string | null };
   plan: { id: string; name: string; draft: PlanDocument; revision: number; status: string; savedAt: string };
   targets: ResolvedTargets | null;
   targetInfo: { weightDate: string | null; method: string; createdAt: string } | null;

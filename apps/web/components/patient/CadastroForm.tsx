@@ -1,0 +1,62 @@
+"use client";
+import { useState } from "react";
+import { ageOn, parseBirthDate, isValidCpf, normalizeMobile, normalizeIntlMobile } from "@porcao/core";
+import { ApiError } from "@/lib/api-client";
+import { COUNTRIES, maskCpf, maskDate, maskPhone } from "@/lib/masks";
+
+export interface CadastroValues { fullName: string; birthDate: string; email: string; ddi: string; mobile: string; cpf: string; sex: string; notes: string }
+export const EMPTY_CADASTRO: CadastroValues = { fullName: "", birthDate: "", email: "", ddi: "55", mobile: "", cpf: "", sex: "", notes: "" };
+
+/** Cadastro: nome completo, nascimento, e-mail, celular (DDI + DDD) e CPF, com as máscaras aplicadas enquanto digita.
+ *  Usado para paciente novo e para completar o cadastro (ex.: paciente trazido do Dietbox). */
+export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onSave, note }: { initial?: CadastroValues; title: string; submitLabel: string; onSave: (body: Record<string, string>) => Promise<void>; note?: string }) {
+  const [v, setV] = useState(initial);
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [err, setErr] = useState("");
+  const bd = parseBirthDate(v.birthDate);
+  const fullMobile = v.ddi === "55" ? v.mobile : `+${v.ddi} ${v.mobile}`;
+  const mobileOk = v.ddi === "55" ? !!normalizeMobile(v.mobile) : !!normalizeIntlMobile(fullMobile);
+  const hints: Record<string, string> = {
+    birthDate: v.birthDate.length === 10 ? (bd ? `${ageOn(bd)} anos` : "Data inválida") : "",
+    mobile: v.mobile ? (mobileOk ? "✓ Celular válido" : v.ddi === "55" ? "Informe DDD + 9 dígitos" : "Número incompleto") : v.ddi === "55" ? "" : "Número sem o código do país",
+    cpf: v.cpf ? (v.cpf.length === 14 ? (isValidCpf(v.cpf) ? "✓ CPF válido" : "CPF inválido") : "") : "",
+  };
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr(""); setErrors({});
+    try {
+      await onSave({ fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: fullMobile, cpf: v.cpf, sex: v.sex, notes: v.notes });
+    } catch (e) {
+      if (e instanceof ApiError) { setErr(e.message); setErrors((e.issues as Record<string, string[]>) ?? {}); }
+    }
+  }
+  const hint = (k: string) => (errors[k]?.[0] ?? hints[k]) ? <div className={`mt-0.5 text-xs ${errors[k] ? "text-red-700" : "text-slate-500"}`}>{errors[k]?.[0] ?? hints[k]}</div> : null;
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-xl space-y-3 p-4 lg:p-6">
+      <h1 className="large-title">{title}</h1>
+      {note && <p className="text-sm text-slate-600">{note}</p>}
+      <div className="card space-y-3 p-4">
+        <div><label className="label" htmlFor="p-fullName">1. Nome completo</label><input id="p-fullName" className="input text-base" autoFocus={!initial.fullName} required value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} />{hint("fullName")}</div>
+        <div><label className="label" htmlFor="p-birthDate">2. Data de nascimento</label>
+          <input id="p-birthDate" className="input text-base" inputMode="numeric" placeholder="dd/mm/aaaa" required maxLength={10} value={v.birthDate} onChange={(e) => setV({ ...v, birthDate: maskDate(e.target.value) })} />{hint("birthDate")}</div>
+        <div><label className="label" htmlFor="p-email">3. E-mail</label><input id="p-email" type="email" className="input text-base" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />{hint("email")}</div>
+        <div>
+          <label className="label" htmlFor="p-mobile">4. Celular</label>
+          <div className="flex gap-2">
+            <select aria-label="País (DDI)" className="input w-[8.5rem] shrink-0 pr-7 sm:w-44" value={v.ddi} onChange={(e) => setV({ ...v, ddi: e.target.value, mobile: maskPhone(v.mobile, e.target.value) })}>
+              {COUNTRIES.map((c) => <option key={c.ddi + c.name} value={c.ddi}>{c.flag} +{c.ddi} {c.name}</option>)}
+            </select>
+            <input id="p-mobile" className="input min-w-0 flex-1 text-base" inputMode="tel" required autoComplete="off" value={v.mobile} placeholder={v.ddi === "55" ? "(11) 98765-4321" : ""} onChange={(e) => setV({ ...v, mobile: maskPhone(e.target.value, v.ddi) })} />
+          </div>
+          {hint("mobile")}
+        </div>
+        <div><label className="label" htmlFor="p-cpf">5. CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" required autoComplete="off" placeholder="000.000.000-00" value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
+        <div><label className="label" htmlFor="p-sex">Sexo (para fórmulas e protocolos)</label>
+          <select id="p-sex" className="input" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })} required><option value="">Selecione</option><option value="F">Feminino</option><option value="M">Masculino</option></select></div>
+        <div><label className="label" htmlFor="p-notes">Observação</label><textarea id="p-notes" className="input" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Ex.: indicado por…, horário preferido, atleta de…" /></div>
+      </div>
+      <p className="text-xs text-slate-500">O CPF é guardado criptografado e exibido mascarado. O cadastro registra o consentimento para tratamento de dados de saúde.</p>
+      {err && <p className="text-sm text-red-700">{err}</p>}
+      <button className="btn-primary">{submitLabel}</button>
+    </form>
+  );
+}

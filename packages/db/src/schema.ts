@@ -78,13 +78,15 @@ export const patients = pgTable("patients", {
   nutritionistId: text("nutritionist_id").notNull().references(() => users.id),
   userId: text("user_id").references(() => users.id),
   fullName: text("full_name").notNull(),
-  birthDate: date("birth_date").notNull(),
-  email: text("email").notNull(),
-  mobile: text("mobile").notNull(),
+  birthDate: date("birth_date"), // pode faltar em paciente importado do Dietbox
+  email: text("email"),
+  mobile: text("mobile"),
   /** CPF criptografado (AES-256-GCM). Nunca exibido completo na interface. */
-  cpfEncrypted: text("cpf_encrypted").notNull(),
-  cpfHash: text("cpf_hash").notNull(), // HMAC para detectar duplicidade sem decifrar
-  sex: text("sex", { enum: ["M", "F"] }).notNull(),
+  cpfEncrypted: text("cpf_encrypted"),
+  cpfHash: text("cpf_hash"), // HMAC para detectar duplicidade sem decifrar
+  sex: text("sex", { enum: ["M", "F"] }),
+  /** origem externa (ex.: "dietbox:9587362"), para importar sem duplicar */
+  externalRef: text("external_ref"),
   notes: text("notes"),
   archived: boolean("archived").notNull().default(false),
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),

@@ -37,6 +37,7 @@ export const ROUTES: Record<string, Handler> = {
   "GET /patients": async ({ actor, query }) => patientsSvc.listPatients(actor, query.get("q") ?? "", query.get("archived") === "1"),
   "POST /patients": async ({ actor, body }) => patientsSvc.createPatient(actor, body),
   "GET /patients/:id": async ({ actor, params }) => patientsSvc.getPatient(actor, params.id),
+  "PUT /patients/:id": async ({ actor, params, body }) => patientsSvc.updatePatient(actor, params.id, body),
   "POST /patients/:id/archive": async ({ actor, params, body }) => patientsSvc.setArchived(actor, params.id, body.archived !== false),
   "DELETE /patients/:id": async ({ actor, params }) => { await patientsSvc.deletePatient(actor, params.id); return { ok: true }; },
   "POST /patients/:id/invite": async ({ actor, params }) => patientsSvc.invitePatient(actor, params.id),

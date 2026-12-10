@@ -19,11 +19,13 @@ export function publicPatient(p: PatientRow) {
     id: p.id,
     fullName: p.fullName,
     birthDate: p.birthDate,
-    age: ageOn(p.birthDate),
+    age: p.birthDate ? ageOn(p.birthDate) : null,
     email: p.email,
-    mobile: formatMobile(p.mobile),
-    cpfMasked: maskCpf(decrypt(p.cpfEncrypted)),
+    mobile: p.mobile ? formatMobile(p.mobile) : null,
+    cpfMasked: p.cpfEncrypted ? maskCpf(decrypt(p.cpfEncrypted)) : null,
     sex: p.sex,
+    /** cadastro incompleto (ex.: paciente trazido do Dietbox sem nascimento, sexo, contato ou CPF) */
+    incomplete: !p.birthDate || !p.sex || !p.email || !p.mobile || !p.cpfEncrypted,
     notes: p.notes,
     archived: p.archived,
     hasAccount: !!p.userId,
@@ -47,6 +49,24 @@ export async function createPatient(actor: Actor, input: PatientInput) {
   return publicPatient(p);
 }
 
+/** Completar/editar o cadastro (ex.: paciente trazido do Dietbox sem nascimento, sexo, contato ou CPF). */
+export async function updatePatient(actor: Actor, id: string, input: PatientInput) {
+  requireStaff(actor);
+  await assertPatientAccess(actor, id);
+  const r = patientSchema.safeParse(input);
+  if (!r.success) throw new Invalid("Verifique os campos", r.error.flatten().fieldErrors);
+  const v = r.data;
+  const cpfHash = hmac(v.cpf);
+  const dup = await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.cpfHash, cpfHash)) });
+  if (dup && dup.id !== id) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
+  const [p] = await db.update(patients).set({
+    fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
+    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null,
+  }).where(eq(patients.id, id)).returning();
+  await audit(actor, "update", "patient", id, id);
+  return publicPatient(p);
+}
+
 export async function listPatients(actor: Actor, q = "", archived = false) {
   requireStaff(actor);
   const cond = [eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, archived), isNull(patients.deletedAt)];
@@ -65,7 +85,7 @@ export async function revealCpf(actor: Actor, id: string) {
   requireNutritionist(actor);
   const p = await assertPatientAccess(actor, id, { clinical: true });
   await audit(actor, "reveal_cpf", "patient", id, id);
-  return decrypt(p.cpfEncrypted);
+  return p.cpfEncrypted ? decrypt(p.cpfEncrypted) : null;
 }
 
 export async function setArchived(actor: Actor, id: string, archived: boolean) {
@@ -93,6 +113,7 @@ export async function invitePatient(actor: Actor, id: string) {
   const p = await assertPatientAccess(actor, id);
   let userId = p.userId;
   if (!userId) {
+    if (!p.email) throw new Invalid("Cadastre o e-mail do paciente antes de convidar");
     const existing = await db.query.users.findFirst({ where: eq(users.email, p.email) });
     if (existing) throw new Conflict("Já existe uma conta com este e-mail");
     const u = await createUser({ email: p.email, name: p.fullName, role: "patient", nutritionistId: p.nutritionistId });
@@ -172,18 +193,23 @@ export interface AssessmentInput {
 export async function saveAssessment(actor: Actor, patientId: string, a: AssessmentInput) {
   requireNutritionist(actor);
   const p = await assertPatientAccess(actor, patientId, { clinical: true });
-  const age = ageOn(p.birthDate, new Date(a.date));
+  const age = p.birthDate ? ageOn(p.birthDate, new Date(a.date)) : null;
+  const sex = p.sex;
   let result: Record<string, unknown> | null = {};
   let status: "parcial" | "completa" = "completa";
   if (a.weightKg && a.heightCm) result.bmi = bmi(a.weightKg, a.heightCm);
-  if (isSkinfoldProtocol(a.method)) {
-    const r = skinfoldBodyFat({ protocol: a.method, sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
+  if ((isSkinfoldProtocol(a.method) || a.method === "WELTMAN") && (!sex || age === null)) {
+    // sem sexo ou data de nascimento não dá para aplicar a fórmula: avaliação fica parcial
+    status = "parcial";
+    result.missing = [!sex ? "sexo" : null, age === null ? "data de nascimento" : null].filter(Boolean);
+  } else if (isSkinfoldProtocol(a.method) && sex && age !== null) {
+    const r = skinfoldBodyFat({ protocol: a.method, sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
     result.skinfold = r;
-    if (a.method === "JP7") result.jp7 = jacksonPollock7({ sex: p.sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
+    if (a.method === "JP7") result.jp7 = jacksonPollock7({ sex, ageYears: age, skinfolds: a.skinfolds ?? {}, weightKg: a.weightKg });
     if (r.status === "parcial") status = "parcial";
-  } else if (a.method === "WELTMAN") {
+  } else if (a.method === "WELTMAN" && sex) {
     const abd = (a.circumferences as Record<string, { value?: number | null }> | undefined)?.abdomen?.value ?? null;
-    const r = weltman({ sex: p.sex, abdomenCm: abd, weightKg: a.weightKg, heightCm: a.heightCm });
+    const r = weltman({ sex, abdomenCm: abd, weightKg: a.weightKg, heightCm: a.heightCm });
     result.weltman = r;
     if (r.status === "parcial") status = "parcial";
   } else if (a.method === "bioimpedancia") {

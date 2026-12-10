@@ -39,7 +39,8 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   const energyOpts = { activityLevel: level, injuryFactor: useInjury ? Number(injury) : 1, activities: acts.map(({ key, ...a }) => a), adjustmentKcal: parseNum(adj) ?? 0 };
   const calc = useMemo(() => {
     if (method !== "formula") return null;
-    try { return { ok: true as const, r: calculateEnergy(fid, params, energyOpts) }; } catch (e) { return { ok: false as const, error: (e as Error).message }; }
+    if (!params.sex || params.ageYears == null) return { ok: false as const, error: "Complete o sexo e a data de nascimento no cadastro para usar as fórmulas." };
+    try { return { ok: true as const, r: calculateEnergy(fid, { ...params, sex: params.sex, ageYears: params.ageYears }, energyOpts) }; } catch (e) { return { ok: false as const, error: (e as Error).message }; }
   }, [method, fid, JSON.stringify(params), JSON.stringify(energyOpts)]); // eslint-disable-line react-hooks/exhaustive-deps
   const energy = method === "manual" ? parseNum(kcal) : calc?.ok ? calc.r.targetKcal : null;
   const input: TargetInput = { energyKcal: energy ?? 0, referenceWeightKg: wKg || 0, referenceWeightDate: weight.date, referenceWeightNote: weight.note, macros };
@@ -116,7 +117,7 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
               <div><label className="label" htmlFor="mt-adj">Ajuste (kcal)</label><input id="mt-adj" className="input" placeholder="ex.: -300" value={adj} onChange={(e) => setAdj(e.target.value)} /></div>
               {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} /></div>}
             </div>
-            <p className="text-[11px] text-slate-500">Dados usados: {patient.sex === "F" ? "feminino" : "masculino"}, {patient.age} anos, {weight.kg || "?"} kg, {heightM || "?"} m.</p>
+            <p className="text-[11px] text-slate-500">Dados usados: {patient.sex ? (patient.sex === "F" ? "feminino" : "masculino") : "sexo não informado"}, {patient.age != null ? `${patient.age} anos` : "idade não informada"}, {weight.kg || "?"} kg, {heightM || "?"} m.</p>
             <div className="rounded-2xl bg-white/60 p-3" data-testid="resultado-energia">
               <div className="label">Resultado</div>
               {calc?.ok ? (

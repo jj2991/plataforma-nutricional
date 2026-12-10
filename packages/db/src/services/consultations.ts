@@ -74,7 +74,7 @@ export async function consultations(actor: Actor, patientId: string) {
         id: a.id, status: a.status, method: findSkinfoldProtocol(a.method ?? "")?.label ?? a.method,
         weightKg: a.weightKg, heightCm: a.heightCm, bmi: (a.result as { bmi?: number } | null)?.bmi ?? null, fatPct: f, leanKg: lean,
         waistCm: a.circumferences.waist?.value ?? null, hipCm: a.circumferences.hip?.value ?? null,
-        composition: pt ? compositionSummary({ sex: pt.sex, ageYears: ageOn(pt.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }) : null,
+        composition: pt?.sex && pt.birthDate ? compositionSummary({ sex: pt.sex, ageYears: ageOn(pt.birthDate, new Date(a.date + "T12:00")), weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }) : null,
         delta: prev ? { weightKg: dd(a.weightKg, prev.weightKg), fatPct: dd(f, pf), leanKg: dd(lean, prevLean), waistCm: dd(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null,
       };
     }

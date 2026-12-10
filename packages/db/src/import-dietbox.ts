@@ -11,19 +11,23 @@
  *    do Dietbox (proteína/carboidrato/lipídio ficam "não informados" até o nutricionista conferir o rótulo).
  *  - A descrição de cada item ("Pão integral (1 fatia) OU Tapioca (30 g)") vira a descrição para o paciente.
  *  - A observação da refeição vira a observação do modelo.
+ * Fase 2 (pacientes): <pasta>/patients/<id>.json → paciente com cadastro incompleto, anamneses,
+ *  avaliações físicas e planos (itens ligados pela descrição das refeições modelo).
  * Reexecutável: o que já foi importado (marcado com a etiqueta dietbox:<id>) é pulado.
  * Textos vindos do Dietbox são tratados só como dados.
  */
 import "./env";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { normalize, type MealCategory, type NutrientProfile } from "@porcao/core";
+import { normalize, uid, type MealCategory, type MealItem, type MealSlot, type NutrientProfile, type PlanDocument } from "@porcao/core";
 import { db, pool } from "./client";
-import { foods, foodSources, mealTemplates, users } from "./schema";
+import { assessments, foods, foodSources, mealTemplates, mealTemplateVersions, patients, users } from "./schema";
 import { actorFromUser } from "./services/context";
 import { createTemplate, type ItemInput } from "./services/library";
+import { saveAnamnesis, saveAssessment } from "./services/patients";
+import { createPlan, saveDraft } from "./services/plans";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const ROTULO_GROUP = "Importado do Dietbox (conferir rótulo)";
@@ -143,6 +147,155 @@ export async function importDietboxMealModels(dir: string, username = process.en
   return report;
 }
 
+
+// ───── Fase 2: pacientes (um arquivo patients/<id>.json por paciente) ─────
+export interface DietboxPatientFile {
+  id: number;
+  name: string;
+  anamneses?: { id: string; date: string; description?: string | null }[];
+  latestAnamnesis?: { anamnesisId?: string; dietaryRestriction?: string | null; activePathologies?: string[]; isConsumingAlcoholicDrinks?: boolean; isSmoking?: boolean } | null;
+  assessments?: {
+    date: string; weight?: number | null; bmi?: number | null; bodyFatPercentage?: number | null;
+    waist?: number | null; hip?: number | null; relaxedArm?: number | null; abdomen?: number | null;
+    skinfolds?: Record<string, number | null>; protocol?: string | null;
+  }[];
+  mealPlans?: {
+    id: number; name?: string | null; active?: boolean; observation?: string | null;
+    meals?: { name?: string | null; time?: string | null; observation?: string | null; items?: { description?: string | null; quantity?: number | null }[] }[] | string;
+  }[];
+}
+
+const SKINFOLD_KEYS: Record<string, string> = {
+  abdominal: "abdominal", triceps: "triceps", suprailiaca: "suprailiac", "axilar media": "midaxillary",
+  subescapular: "subscapular", torax: "chest", peitoral: "chest", coxa: "thigh", biceps: "biceps", panturrilha: "calf",
+};
+export function protocolFor(p?: string | null): string | null {
+  const n = normalize(p ?? "");
+  if (!n) return null;
+  if (n.includes("7 pregas") || n.includes("7 dobras")) return "JP7";
+  if (n.includes("guedes")) return "GUEDES3";
+  if (n.includes("durnin")) return "DURNIN4";
+  if (n.includes("faulkner")) return "FAULKNER4";
+  if (n.includes("petroski")) return "PETROSKI4";
+  if (n.includes("3 pregas") || n.includes("3 dobras")) return "JP3";
+  if (n.includes("bioimped")) return "bioimpedancia";
+  return null;
+}
+/** Data do Dietbox (UTC) no dia de Brasília. */
+export function brDate(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+}
+/** Tipo da refeição do plano pelo nome que o nutricionista deu no Dietbox. */
+export function categoryByName(name: string): MealCategory {
+  const n = normalize(name);
+  if (n.includes("pre") && n.includes("treino")) return "pre_treino";
+  if (n.includes("pos") && n.includes("treino")) return "pos_treino";
+  if (n.includes("cafe")) return "cafe";
+  if (n.includes("almoco")) return "almoco";
+  if (n.includes("jantar")) return "jantar";
+  if (n.includes("ceia")) return "ceia";
+  if (n.includes("lanche")) return n.includes("manha") ? "lanche_manha" : "lanche_tarde";
+  return "outro";
+}
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Índice "descrição do item" → item já ligado ao alimento, a partir das refeições modelo importadas do Dietbox. */
+async function descriptionIndex(ownerId: string) {
+  const rows = await db
+    .select({ items: mealTemplateVersions.items })
+    .from(mealTemplates)
+    .innerJoin(mealTemplateVersions, eq(mealTemplateVersions.id, mealTemplates.currentVersionId))
+    .where(and(eq(mealTemplates.ownerId, ownerId), sql`exists (select 1 from unnest(${mealTemplates.tags}) t where t like 'dietbox:%')`));
+  const idx = new Map<string, MealItem>();
+  for (const r of rows) for (const it of r.items) if (it.note) idx.set(normalize(it.note), it);
+  return idx;
+}
+
+export async function importDietboxPatient(file: string, username = process.env.DIETBOX_NUTRI_USERNAME || "ronicardoso") {
+  const d = JSON.parse(readFileSync(file, "utf8")) as DietboxPatientFile;
+  const nutri = await db.query.users.findFirst({ where: and(eq(users.username, username), eq(users.role, "nutritionist")) });
+  if (!nutri) throw new Error(`Nutricionista "${username}" não encontrado`);
+  const actor = (await actorFromUser(nutri.id))!;
+  const ref = `dietbox:${d.id}`;
+  const report = { name: d.name, status: "importado" as "importado" | "já existia", anamneses: 0, assessments: 0, plans: 0, unmatchedPlanItems: [] as string[] };
+
+  const exists = await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.externalRef, ref)) });
+  if (exists) return { ...report, status: "já existia" as const, id: exists.id };
+
+  const [p] = await db.insert(patients).values({
+    nutritionistId: actor.nutritionistId, fullName: d.name.trim(), externalRef: ref,
+    notes: "Trazido do Dietbox: completar nascimento, sexo, contato e CPF.", consentDataAt: new Date(),
+  }).returning();
+
+  // Anamneses: o Dietbox devolve o texto livre de cada retorno; a mais recente tem alguns campos estruturados.
+  const anam = [...(d.anamneses ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  for (const a of anam) {
+    const latest = d.latestAnamnesis?.anamnesisId === a.id ? d.latestAnamnesis : null;
+    const extra = latest
+      ? [
+          latest.dietaryRestriction && normalize(latest.dietaryRestriction) !== "nao" ? `Restrição alimentar: ${latest.dietaryRestriction}` : null,
+          latest.isConsumingAlcoholicDrinks ? "Consome bebida alcoólica" : null,
+          latest.isSmoking ? "Fumante" : null,
+        ].filter(Boolean)
+      : [];
+    const text = [a.description?.trim(), ...extra].filter(Boolean).join("\n");
+    await saveAnamnesis(actor, p.id, { freeNotes: text, conditions: latest?.activePathologies?.join(", ") ?? "" }, "Importada do Dietbox", a.date.slice(0, 10));
+    report.anamneses++;
+  }
+
+  // Avaliações: altura vem do IMC (Dietbox não devolve a altura); %G do Dietbox fica guardado como "importado".
+  for (const a of d.assessments ?? []) {
+    const heightCm = a.weight && a.bmi ? round1(Math.sqrt(a.weight / a.bmi) * 100) : null;
+    const skinfolds: Record<string, number> = {};
+    for (const [k, v] of Object.entries(a.skinfolds ?? {})) {
+      const key = SKINFOLD_KEYS[normalize(k).replace(/\s+/g, " ").trim()];
+      if (key && typeof v === "number") skinfolds[key] = v;
+    }
+    const circumferences: Record<string, { value?: number | null; right?: number | null }> = {};
+    if (a.waist) circumferences.waist = { value: a.waist };
+    if (a.hip) circumferences.hip = { value: a.hip };
+    if (a.abdomen) circumferences.abdomen = { value: a.abdomen };
+    if (a.relaxedArm) circumferences.arm_relaxed = { right: a.relaxedArm };
+    const method = protocolFor(a.protocol);
+    const row = await saveAssessment(actor, p.id, {
+      date: brDate(a.date), weightKg: a.weight ?? null, heightCm, circumferences, method, skinfolds,
+      bioimpedance: method === "bioimpedancia" && a.bodyFatPercentage != null ? { bodyFatPct: a.bodyFatPercentage } : null,
+      notes: "Importada do Dietbox",
+    });
+    if (a.bodyFatPercentage != null) {
+      const result = { ...(row.result ?? {}), imported: { bodyFatPct: a.bodyFatPercentage, protocol: a.protocol ?? null, source: "Dietbox" } };
+      await db.update(assessments).set({ result }).where(eq(assessments.id, row.id));
+    }
+    report.assessments++;
+  }
+
+  // Planos: itens chegam sem alimento, só com descrição e quantidade; ligamos pela descrição das refeições modelo.
+  const idx = await descriptionIndex(actor.nutritionistId);
+  for (const mp of d.mealPlans ?? []) {
+    if (!Array.isArray(mp.meals) || !mp.meals.length) continue;
+    const slots: MealSlot[] = mp.meals.map((m, i) => {
+      const items: MealItem[] = [];
+      const loose: string[] = [];
+      for (const it of m.items ?? []) {
+        const desc = it.description?.trim();
+        if (!desc) continue;
+        const hit = idx.get(normalize(desc));
+        if (hit && it.quantity && it.quantity > 0) items.push({ ...structuredClone(hit), id: uid("it_"), quantity: it.quantity, unit: "g", measure: null, note: desc });
+        else { loose.push(it.quantity ? `${desc} (${it.quantity} g)` : desc); report.unmatchedPlanItems.push(desc); }
+      }
+      const name = m.name?.trim() || `Refeição ${i + 1}`;
+      const notes = [m.observation?.trim(), loose.length ? `Itens do Dietbox a conferir:\n${loose.join("\n")}` : null].filter(Boolean).join("\n\n") || null;
+      const opt = { id: uid("op_"), name, items, notes: null };
+      return { id: uid("sl_"), label: name, category: categoryByName(name), time: m.time?.slice(0, 5) || "", options: [opt], referenceOptionId: opt.id, notes };
+    });
+    const doc: PlanDocument = { days: [{ id: uid("dy_"), name: "Todos os dias", weekdays: [], slots }], guidance: mp.observation ?? "", showNutrientsToPatient: false, waterGoalMl: 2500 };
+    const plan = await createPlan(actor, p.id, mp.name?.trim() || "Plano do Dietbox");
+    await saveDraft(actor, plan.id, doc, plan.draftRevision);
+    report.plans++;
+  }
+  return { ...report, id: p.id };
+}
+
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
   const i = process.argv.indexOf("--dir");
   const dir = i > 0 ? process.argv[i + 1] : process.env.DIETBOX_EXPORT_DIR;
@@ -155,6 +308,21 @@ if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
   if (r.createdFoods.length) console.log(`Meus alimentos criados (conferir rótulo): ${r.createdFoods.join("; ")}`);
   if (r.unmappedFoods.length) console.log(`Alimentos do Dietbox sem correspondência: ${r.unmappedFoods.join(", ")}`);
   for (const f of r.failed) console.log(`  erro em "${f.name}": ${f.error}`);
-  writeFileSync(path.join(dir, "import-report.json"), JSON.stringify(r, null, 1));
+  // Pacientes: um arquivo por paciente em <pasta>/patients/ (só os que o nutricionista pediu)
+  const pdir = path.join(dir, "patients");
+  const pats: unknown[] = [];
+  if (existsSync(pdir)) {
+    for (const f of readdirSync(pdir).filter((f) => f.endsWith(".json")).sort()) {
+      try {
+        const pr = await importDietboxPatient(path.join(pdir, f));
+        pats.push(pr);
+        console.log(`Paciente ${pr.status}: ${pr.anamneses} anamneses, ${pr.assessments} avaliações, ${pr.plans} planos (${f})`);
+      } catch (e) {
+        pats.push({ file: f, error: (e as Error).message });
+        console.log(`  erro no paciente ${f}: ${(e as Error).message}`);
+      }
+    }
+  }
+  writeFileSync(path.join(dir, "import-report.json"), JSON.stringify({ ...r, patients: pats }, null, 1));
   await pool.end();
 }

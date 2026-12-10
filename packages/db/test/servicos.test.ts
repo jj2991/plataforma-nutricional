@@ -109,8 +109,8 @@ describe("serviços com banco real", () => {
   it("agenda impede dupla reserva", async () => {
     const n = await nutritionist();
     const t = new Date("2027-03-10T13:00:00Z");
-    await clinic.schedule(n, { kind: "consulta", startsAt: t, durationMin: 60 });
-    await expect(clinic.schedule(n, { kind: "consulta", startsAt: new Date("2027-03-10T13:30:00Z"), durationMin: 30 })).rejects.toThrow(/ocupado/);
-    await clinic.schedule(n, { kind: "consulta", startsAt: new Date("2027-03-10T14:00:00Z"), durationMin: 30 });
+    await clinic.schedule(n, { kind: "livre", notes: "Paciente novo", startsAt: t, durationMin: 60 });
+    await expect(clinic.schedule(n, { kind: "livre", notes: "Paciente novo", startsAt: new Date("2027-03-10T13:30:00Z"), durationMin: 30 })).rejects.toThrow(/ocupado/);
+    await clinic.schedule(n, { kind: "livre", notes: "Paciente novo", startsAt: new Date("2027-03-10T14:00:00Z"), durationMin: 30 });
   });
 });
