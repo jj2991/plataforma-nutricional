@@ -18,7 +18,7 @@ export function DateBadge({ date }: { date: string }) {
   );
 }
 
-export function Timeline({ title, newLabel, adding, setAdding, form, items, empty, openFirst = true, testId }: {
+export function Timeline({ title, newLabel, adding, setAdding, form, items, empty, openFirst = false, testId }: {
   title: string; newLabel?: string; adding?: boolean; setAdding?: (v: boolean) => void; form?: React.ReactNode;
   items: TimelineItem[] | null; empty: string; openFirst?: boolean; testId?: string;
 }) {

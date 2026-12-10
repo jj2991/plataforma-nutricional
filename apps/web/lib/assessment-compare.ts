@@ -1,0 +1,88 @@
+/**
+ * Comparação de avaliações físicas: as mesmas linhas da "Evolução geral", usadas na tela
+ * (comparador e evolução) e no PDF. Valores ausentes viram null e nunca quebram a conta.
+ */
+import { ageOn, CIRCUMFERENCES, compositionSummary, findSkinfoldProtocol, SKINFOLD_ORDER, SKINFOLD_SITES, WELTMAN, type CompositionSummary } from "@porcao/core";
+
+export interface AssessmentLike {
+  id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null;
+  circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null } | undefined> | null;
+  skinfolds: Record<string, number | null | undefined> | null;
+  bioimpedance: { bodyFatPct?: number } | null;
+  result: unknown;
+}
+export interface PatientLike { sex: "M" | "F" | null; birthDate: string | null }
+
+export const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m === "bioimpedancia" ? "Bioimpedância" : m ? findSkinfoldProtocol(m)?.label ?? m : "sem composição");
+
+const importedFat = (a: AssessmentLike) => (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null;
+export const summaryOf = (a: AssessmentLike, p: PatientLike): CompositionSummary => compositionSummary({
+  sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: importedFat(a),
+  weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: (a.skinfolds ?? {}) as Record<string, number | null>,
+  abdomenCm: a.circumferences?.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null,
+});
+
+export interface CompareRow { key: string; label: string; unit: string; dec: number; values: (number | null)[]; delta: number | null; good: boolean | null }
+export interface CompareGroup { title: string; rows: CompareRow[] }
+export interface Comparison {
+  dates: string[]; methods: string[]; methodChanged: boolean[];
+  groups: CompareGroup[];
+  /** Pontos para os gráficos (mesmo formato da Evolução geral) */
+  points: { date: string; weightKg: number | null; fatPct: number | null; leanKg: number | null; fatKg: number | null; bmi: number | null; skinSum: number | null; waistCm: number | null; abdomenCm: number | null }[];
+}
+
+type Def = { key: string; label: string; unit: string; dec: number; get: (a: AssessmentLike, s: CompositionSummary) => number | null | undefined; downGood?: boolean };
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comparison {
+  const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+  const rows = sorted.map((a) => ({ a, s: summaryOf(a, p) }));
+  const circ: Def[] = Object.entries(CIRCUMFERENCES).flatMap(([k, c]) => c.sided
+    ? [{ key: `c-${k}-d`, label: `${c.label} D`, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.right },
+       { key: `c-${k}-e`, label: `${c.label} E`, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.left }]
+    : [{ key: `c-${k}`, label: c.label, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.value, downGood: k === "waist" || k === "abdomen" || k === "hip" ? true : undefined }]);
+  const defs: [string, Def[]][] = [
+    ["Medidas e composição", [
+      { key: "peso", label: "Peso", unit: "kg", dec: 1, get: (a) => a.weightKg, downGood: true },
+      { key: "imc", label: "IMC", unit: "kg/m²", dec: 1, get: (_a, s) => s.bmi, downGood: true },
+      { key: "pmg", label: "% Massa gorda", unit: "%", dec: 1, get: (_a, s) => s.fatPct, downGood: true },
+      { key: "pmm", label: "% Massa magra", unit: "%", dec: 1, get: (_a, s) => s.leanPct, downGood: false },
+      { key: "mg", label: "Massa gorda", unit: "kg", dec: 1, get: (_a, s) => s.fatKg, downGood: true },
+      { key: "mm", label: "Massa magra", unit: "kg", dec: 1, get: (_a, s) => s.leanKg, downGood: false },
+      { key: "soma", label: "Soma de dobras", unit: "mm", dec: 1, get: (_a, s) => s.skinfoldSumMm, downGood: true },
+    ]],
+    ["Circunferências (cm)", circ],
+    ["Dobras cutâneas (mm)", SKINFOLD_ORDER.map((k) => ({ key: `d-${k}`, label: SKINFOLD_SITES[k], unit: "mm", dec: 1, get: (a: AssessmentLike) => a.skinfolds?.[k], downGood: true }))],
+  ];
+  const groups = defs.map(([title, ds]) => ({
+    title,
+    rows: ds.map((d) => {
+      const values = rows.map(({ a, s }) => num(d.get(a, s)));
+      const known = values.filter((v): v is number => v !== null);
+      const delta = known.length > 1 ? known[known.length - 1] - known[0] : null;
+      const good = delta === null || Math.abs(delta) < 1e-9 || d.downGood === undefined ? null : (delta < 0) === d.downGood;
+      return { key: d.key, label: d.label, unit: d.unit, dec: d.dec, values, delta, good };
+    }).filter((r) => r.values.some((v) => v !== null)),
+  })).filter((g) => g.rows.length);
+  return {
+    dates: sorted.map((a) => a.date),
+    methods: sorted.map((a) => methodName(a.method)),
+    methodChanged: sorted.map((a, i) => i > 0 && !!a.method && !!sorted[i - 1].method && sorted[i - 1].method !== a.method),
+    groups,
+    points: rows.map(({ a, s }) => ({ date: a.date, weightKg: num(a.weightKg), fatPct: s.fatPct, leanKg: s.leanKg, fatKg: s.fatKg, bmi: s.bmi, skinSum: s.skinfoldSumMm, waistCm: num(a.circumferences?.waist?.value), abdomenCm: num(a.circumferences?.abdomen?.value) })),
+  };
+}
+
+export const shortDate = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+
+/** Texto curto para WhatsApp/e-mail: principais diferenças entre a primeira e a última avaliação escolhida. */
+export function comparisonText(c: Comparison, firstName: string, fmt: (n: number, d?: number) => string): string {
+  const main = c.groups[0]?.rows ?? [];
+  const lines = main.filter((r) => r.values.filter((v) => v !== null).length > 0).map((r) => {
+    const known = r.values.filter((v): v is number => v !== null);
+    const last = known[known.length - 1];
+    return `• ${r.label}: ${fmt(last, r.dec)} ${r.unit}${r.delta !== null ? ` (${r.delta > 0 ? "+" : ""}${fmt(r.delta, r.dec)})` : ""}`;
+  });
+  const span = c.dates.length > 1 ? `de ${shortDate(c.dates[0])} a ${shortDate(c.dates[c.dates.length - 1])}` : `de ${shortDate(c.dates[0])}`;
+  return [`Olá, ${firstName}! Segue a comparação das suas avaliações físicas ${span}:`, ...lines].join("\n");
+}

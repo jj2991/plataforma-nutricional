@@ -40,7 +40,8 @@ test("plano alimentar: resumo, PDF, enviar, duplicar e excluir", async ({ page, 
   await page.goto(`/pacientes/${pac.id}?aba=planos`);
   const cartao = page.getByTestId("plano").filter({ has: page.getByText("Plano base", { exact: true }) });
   await expect(cartao).toContainText("versão 1");
-  await expect(cartao.getByRole("link", { name: "Editar" })).toBeVisible(); // primeiro cartão já aberto
+  await cartao.locator("button[aria-expanded]").first().click(); // os cartões começam fechados
+  await expect(cartao.getByRole("link", { name: "Editar" })).toBeVisible();
 
   // PDF: visualizar (inline) e salvar (anexo)
   const ver = await page.request.get(`/api/pdf/plano/${plano.id}`);
@@ -70,7 +71,8 @@ test("plano alimentar: resumo, PDF, enviar, duplicar e excluir", async ({ page, 
   await cartao.getByRole("button", { name: "Duplicar" }).click();
   const copia = page.getByTestId("plano").filter({ has: page.getByText("Plano base (cópia)", { exact: true }) });
   await expect(copia).toContainText("rascunho");
-  await expect(copia).toContainText("Café da manhã"); // o mais novo fica no topo, aberto
+  await copia.locator("button[aria-expanded]").first().click(); // o mais novo fica no topo; abre ao clicar
+  await expect(copia).toContainText("Café da manhã");
 
   // Excluir: some da lista; o plano excluído não vale mais para o paciente, o registro fica guardado
   if (!(await cartao.getByRole("button", { name: "Excluir" }).isVisible())) await cartao.locator("button[aria-expanded]").click();

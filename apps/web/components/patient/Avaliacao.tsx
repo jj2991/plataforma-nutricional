@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ageOn, CIRCUMFERENCES, compositionSummary, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
-import { EvolutionCharts } from "./EvolutionCharts";
+import { ComparisonView } from "./ComparisonView";
+import { Comparador } from "./Comparador";
+import { compareAssessments } from "@/lib/assessment-compare";
 import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { AssessmentView } from "./views";
@@ -154,6 +156,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           };
         }) ?? null}
       />
+      {list && list.length > 0 && <Comparador list={list} patient={patient} />}
       <Evolucao list={list ?? []} patient={patient} />
     </div>
   );
@@ -201,67 +204,12 @@ function ResultBox({ a }: { a: Assessment }) {
 }
 
 function Evolucao({ list, patient }: { list: Assessment[]; patient: PatientInfo }) {
-  const rows = useMemo(() => list.map((a) => ({ a, s: summaryOf(a, patient) })), [list, patient]);
+  const c = useMemo(() => compareAssessments(list, patient), [list, patient]);
   if (!list.length) return null;
-  const pts = rows.filter(({ a }) => a.weightKg);
-  type Row = { label: string; unit: string; dec: number; get: (x: (typeof rows)[number]) => number | null | undefined; downGood?: boolean };
-  const circRows: Row[] = Object.entries(CIRCUMFERENCES).flatMap(([k, c]) => c.sided
-    ? [{ label: `${c.label} D`, unit: "cm", dec: 1, get: (x) => x.a.circumferences[k]?.right }, { label: `${c.label} E`, unit: "cm", dec: 1, get: (x) => x.a.circumferences[k]?.left }] as Row[]
-    : [{ label: c.label, unit: "cm", dec: 1, get: (x) => x.a.circumferences[k]?.value }] as Row[]);
-  const groups: [string, Row[]][] = [
-    ["Medidas e composição", [
-      { label: "Peso", unit: "kg", dec: 1, get: (x) => x.a.weightKg, downGood: true },
-      { label: "IMC", unit: "kg/m²", dec: 1, get: (x) => x.s.bmi, downGood: true },
-      { label: "% Massa gorda", unit: "%", dec: 1, get: (x) => x.s.fatPct, downGood: true },
-      { label: "% Massa magra", unit: "%", dec: 1, get: (x) => x.s.leanPct, downGood: false },
-      { label: "Massa gorda", unit: "kg", dec: 1, get: (x) => x.s.fatKg, downGood: true },
-      { label: "Massa magra", unit: "kg", dec: 1, get: (x) => x.s.leanKg, downGood: false },
-      { label: "Soma de dobras", unit: "mm", dec: 1, get: (x) => x.s.skinfoldSumMm, downGood: true },
-    ]],
-    ["Circunferências (cm)", circRows],
-    ["Dobras cutâneas (mm)", SKINFOLD_ORDER.map((k) => ({ label: SKINFOLD_SITES[k], unit: "mm", dec: 1, get: (x) => x.a.skinfolds[k] }))],
-  ];
-  const visible = groups.map(([g, rs]) => [g, rs.filter((r) => rows.some((x) => r.get(x) != null))] as [string, Row[]]).filter(([, rs]) => rs.length);
-  const dt = (d: string) => new Date(d + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
   return (
     <div className="card p-4" data-testid="evolucao-geral">
       <h3 className="mb-2 text-sm font-semibold">Evolução geral</h3>
-      <EvolutionCharts points={pts.map(({ a, s }) => ({ date: a.date, weightKg: a.weightKg, fatPct: s.fatPct, leanKg: s.leanKg, fatKg: s.fatKg, bmi: s.bmi, skinSum: s.skinfoldSumMm, waistCm: a.circumferences.waist?.value ?? null, abdomenCm: a.circumferences.abdomen?.value ?? null }))} />
-      <div className="overflow-x-auto">
-        <table className="num w-full text-sm" data-testid="quadro-evolucao">
-          <thead>
-            <tr className="text-xs text-slate-500">
-              <th className="py-1 pr-3 text-left font-semibold">Medida</th>
-              {rows.map(({ a }) => <th key={a.id} className="px-2 py-1 text-right font-semibold">{dt(a.date)}</th>)}
-              {rows.length > 1 && <th className="px-2 py-1 text-right font-semibold">Diferença</th>}
-            </tr>
-            <tr className="text-[11px] text-slate-500">
-              <td className="pr-3">Método</td>
-              {rows.map(({ a }, i) => { const changed = i > 0 && a.method && rows[i - 1].a.method && rows[i - 1].a.method !== a.method; return <td key={a.id} className="px-2 text-right">{methodName(a.method)}{changed && <span className="ml-1 text-warn" title="Método diferente da avaliação anterior: comparação limitada">⚠</span>}</td>; })}
-              {rows.length > 1 && <td />}
-            </tr>
-          </thead>
-          {visible.map(([g, rs]) => (
-            <tbody key={g}>
-              <tr><td colSpan={rows.length + 2} className="pt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g}</td></tr>
-              {rs.map((r) => {
-                const vals = rows.map((x) => r.get(x) ?? null);
-                const known = vals.filter((v): v is number => v !== null);
-                const delta = known.length > 1 ? known[known.length - 1] - known[0] : null;
-                const good = delta === null || delta === 0 || r.downGood === undefined ? null : (delta < 0) === r.downGood;
-                return (
-                  <tr key={r.label} className="border-t border-navy-900/[0.06]">
-                    <td className="py-1 pr-3 text-left">{r.label}</td>
-                    {vals.map((v, i) => <td key={i} className="px-2 py-1 text-right">{v === null ? "—" : fmt(v, r.dec)}</td>)}
-                    {rows.length > 1 && <td className={`px-2 py-1 text-right font-semibold ${good === null ? "text-slate-600" : good ? "text-brand-700" : "text-over"}`}>{delta === null ? "—" : `${delta > 0 ? "+" : ""}${fmt(delta, r.dec)}`}</td>}
-                  </tr>
-                );
-              })}
-            </tbody>
-          ))}
-        </table>
-      </div>
-      <p className="mt-2 text-[11px] text-slate-500">Diferença entre a primeira e a última avaliação com a medida. Verde: melhora · vermelho: piora (peso, gordura e medidas descendo; massa magra subindo).</p>
+      <ComparisonView c={c} />
     </div>
   );
 }

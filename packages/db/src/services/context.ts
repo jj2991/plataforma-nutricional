@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db, type DB } from "../client";
-import { auditLog, patients, users } from "../schema";
+import { appointments, auditLog, patients, users } from "../schema";
 
 export type Role = "nutritionist" | "patient" | "secretary";
 export interface Actor {
@@ -37,6 +37,7 @@ export async function actorFromUser(userId: string, d: DB = db): Promise<Actor |
   if (u.role === "patient") {
     const p = await d.query.patients.findFirst({ where: and(eq(patients.userId, u.id), eq(patients.archived, false)) });
     if (!p) return null; // paciente arquivado perde o acesso
+    if (!(await appAccessState(p, d)).active) return null; // acesso ao app desativado (manual ou automático)
     patientId = p.id;
   }
   return {
@@ -69,4 +70,52 @@ export function requireStaff(actor: Actor) {
 
 export async function audit(actor: Actor | null, action: string, entity: string, entityId?: string | null, patientId?: string | null, details: Record<string, unknown> = {}) {
   await db.insert(auditLog).values({ actorId: actor?.id ?? null, action, entity, entityId: entityId ?? null, patientId: patientId ?? null, details });
+}
+
+// ───── Acesso do paciente ao aplicativo ─────
+export type AppAccessRule = { mode: "manual" | "dias" | "apos_previsao"; days: number };
+export interface AppAccessState {
+  enabled: boolean; rule: AppAccessRule; from: string | null;
+  /** quando o acesso deixa (ou deixou) de valer pela regra automática; null = sem data */
+  expiresAt: string | null;
+  /** data da última previsão de retorno usada na regra "apos_previsao" */
+  forecastDate: string | null;
+  active: boolean;
+}
+const DAY = 864e5;
+/** Fim do dia (Brasília) de uma data: o acesso vale até 23h59 do último dia. */
+function endOfDaySP(d: Date) {
+  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+  return new Date(`${ymd}T23:59:59-03:00`);
+}
+export async function appAccessState(p: typeof patients.$inferSelect, d: DB = db): Promise<AppAccessState> {
+  const rule: AppAccessRule = p.appAccessRule ?? { mode: "manual", days: 30 };
+  let expires: Date | null = null; let forecastDate: string | null = null;
+  if (rule.mode === "dias") {
+    const from = p.appAccessFrom ?? p.createdAt;
+    expires = endOfDaySP(new Date(from.getTime() + rule.days * DAY));
+  } else if (rule.mode === "apos_previsao") {
+    const f = await d.query.appointments.findFirst({
+      where: and(eq(appointments.patientId, p.id), eq(appointments.kind, "previsao"), ne(appointments.status, "cancelada")),
+      orderBy: desc(appointments.startsAt),
+    });
+    if (f) { forecastDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(f.startsAt); expires = endOfDaySP(new Date(f.startsAt.getTime() + rule.days * DAY)); }
+    // Reativado (nova consulta ou à mão) depois da previsão: vale X dias a partir da reativação,
+    // até a próxima previsão ser marcada.
+    if (expires && p.appAccessFrom) { const own = endOfDaySP(new Date(p.appAccessFrom.getTime() + rule.days * DAY)); if (own > expires) expires = own; }
+  }
+  const active = p.appAccessEnabled && (!expires || expires.getTime() > Date.now());
+  return { enabled: p.appAccessEnabled, rule, from: p.appAccessFrom?.toISOString() ?? null, expiresAt: expires?.toISOString() ?? null, forecastDate, active };
+}
+/**
+ * Nova consulta: reativa o acesso ao app e recomeça a contagem, mantendo a mesma regra de
+ * desativação marcada por último. Só para consultas de hoje em diante (lançar dado antigo não reativa).
+ */
+export async function renewAppAccess(patientId: string, date?: string | Date) {
+  if (date) {
+    const ymd = typeof date === "string" ? date.slice(0, 10) : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    if (ymd < today) return;
+  }
+  await db.update(patients).set({ appAccessEnabled: true, appAccessFrom: new Date() }).where(eq(patients.id, patientId));
 }

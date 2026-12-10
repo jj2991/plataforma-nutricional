@@ -2,6 +2,13 @@
 import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 
+/** Os registros das linhas do tempo começam fechados: abre o item clicando no cabeçalho. */
+async function abrir(item: import("@playwright/test").Locator) {
+  const b = item.locator("button[aria-expanded]").first();
+  if ((await b.getAttribute("aria-expanded")) === "false") await b.click();
+}
+
+
 async function login(page: Page) {
   await page.goto("/entrar");
   await page.getByLabel("E-mail").fill(NUTRI_USER);
@@ -88,6 +95,7 @@ test("ficha do paciente: prever retorno ao fim da consulta", async ({ page }) =>
   const href = await page.getByRole("link", { name: /Lucas Martins/ }).first().getAttribute("href");
   await page.goto(`${href}?aba=consultas`);
   await expect(page.getByTestId("previsao-paciente")).toContainText("08/03/2027"); // do paciente fictício
+  await abrir(page.getByTestId("consulta").first());
   await page.getByTestId("consulta").first().getByTestId("prever-retorno").click();
   const modal = page.getByTestId("agendamento");
   await expect(modal.getByRole("radio", { name: "Previsão de retorno" })).toHaveAttribute("aria-checked", "true");

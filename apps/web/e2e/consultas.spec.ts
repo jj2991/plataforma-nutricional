@@ -2,6 +2,13 @@
 import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 
+/** Os registros das linhas do tempo começam fechados: abre o item clicando no cabeçalho. */
+async function abrir(item: import("@playwright/test").Locator) {
+  const b = item.locator("button[aria-expanded]").first();
+  if ((await b.getAttribute("aria-expanded")) === "false") await b.click();
+}
+
+
 const stamp = Date.now().toString().slice(-6);
 function gerarCpf(seed: string) {
   const d = (seed + "987").slice(0, 9).split("").map(Number);
@@ -37,6 +44,7 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
   await expect(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo")).toHaveCount(1);
 
   // Editar a avaliação: o mesmo registro muda, sem criar outro
+  await abrir(page.getByTestId("linha-avaliacao").getByTestId("item-linha-do-tempo").first());
   await page.getByTestId("linha-avaliacao").getByRole("button", { name: "Editar" }).click();
   await page.getByLabel("Peso (kg)").fill("62");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
@@ -44,6 +52,7 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
   await page.getByRole("button", { name: "Resumo", exact: true }).click();
   await expect(page.getByTestId("consulta")).toHaveCount(1);
   const card = page.getByTestId("consulta").first();
+  await abrir(card);
   await expect(card.getByText("Consulta inicial")).toBeVisible();
   await expect(card.getByTestId("rs-peso")).toContainText("62,0 kg");
 
@@ -57,6 +66,7 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
   await page.getByRole("button", { name: "Resumo", exact: true }).click();
   await expect(page.getByTestId("consulta")).toHaveCount(2);
   const novo = page.getByTestId("consulta").first();
+  await abrir(novo);
   await expect(novo.getByText("Retorno 1")).toBeVisible();
   await expect(novo.getByTestId("rs-peso")).toContainText("60,0 kg");
   await expect(novo.getByTestId("secao-anamnese")).toHaveCount(0);
@@ -68,6 +78,7 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
   await page.getByTestId("form-consulta").getByLabel("Resumo da consulta").fill("Boa adesão ao plano.");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await expect(page.getByTestId("consulta").first().getByText("Retorno de dezembro")).toBeVisible();
+  await abrir(page.getByTestId("consulta").first());
   await expect(page.getByTestId("consulta").first().getByTestId("secao-resumo")).toContainText("Boa adesão");
   await expect(page.getByTestId("consulta")).toHaveCount(2);
 
@@ -102,10 +113,12 @@ test("resumo se monta pelas datas, editar avaliação, financeiro, apagar dia; a
 
   // Apagar um dia pede confirmação; cancelar não apaga
   await page.getByRole("button", { name: "Resumo", exact: true }).click();
+  await abrir(page.getByTestId("consulta").first());
   await page.getByTestId("consulta").first().getByRole("button", { name: "Apagar" }).click();
   await expect(page.getByTestId("confirmar")).toContainText("avaliação física");
   await page.getByTestId("confirmar").getByRole("button", { name: "Cancelar" }).click();
   await expect(page.getByTestId("consulta")).toHaveCount(2);
+  await abrir(page.getByTestId("consulta").first());
   await page.getByTestId("consulta").first().getByRole("button", { name: "Apagar" }).click();
   await page.getByRole("button", { name: "Apagar dia" }).click();
   await expect(page.getByTestId("consulta")).toHaveCount(1);

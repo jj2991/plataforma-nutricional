@@ -1,10 +1,10 @@
-import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, inArray, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, serviceLocations, targets, users } from "../schema";
 import { resolveLocationId } from "./settings";
-import { assertPatientAccess, audit, Conflict, Invalid, requireNutritionist, requireStaff, type Actor } from "./context";
-import { decrypt, encrypt, hmac } from "./security";
+import { appAccessState, assertPatientAccess, audit, Conflict, Invalid, renewAppAccess, requireNutritionist, requireStaff, type Actor, type AppAccessRule } from "./context";
+import { decrypt, encrypt, hmac, signAssessmentPdf, verifyAssessmentPdf } from "./security";
 import { createUser, issueToken } from "./auth";
 
 export type PatientRow = typeof patients.$inferSelect;
@@ -54,7 +54,9 @@ export async function createPatient(actor: Actor, input: PatientInput) {
 /** Completar/editar o cadastro (ex.: paciente trazido do Dietbox sem nascimento, sexo, contato ou CPF). */
 export async function updatePatient(actor: Actor, id: string, input: PatientInput) {
   requireStaff(actor);
-  await assertPatientAccess(actor, id);
+  const cur = await assertPatientAccess(actor, id);
+  // Editar cadastro: CPF em branco mantém o que já está guardado (não precisa redigitar).
+  if (!String(input?.cpf ?? "").replace(/\D/g, "") && cur.cpfEncrypted) input = { ...input, cpf: decrypt(cur.cpfEncrypted) };
   const r = patientSchema.safeParse(input);
   if (!r.success) throw new Invalid("Verifique os campos", r.error.flatten().fieldErrors);
   const v = r.data;
@@ -212,6 +214,7 @@ export async function saveAnamnesis(actor: Actor, patientId: string, data: Parti
     return a;
   }
   const [a] = await db.insert(anamneses).values({ patientId, data: parsed, changeNote: changeNote ?? null, authorId: actor.id, createdAt: at }).returning();
+  await renewAppAccess(patientId, at);
   await db.insert(records).values({ patientId, kind: "anamnese", title: changeNote ? `Anamnese revisada: ${changeNote}` : "Anamnese registrada", authorId: actor.id, data: { anamnesisId: a.id }, occurredAt: at });
   return a;
 }
@@ -298,6 +301,7 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
     notes: a.notes ?? null, sharedWithPatient: a.sharedWithPatient ?? false,
   }).returning();
   await db.insert(records).values({ patientId, kind: "avaliacao", title: `Avaliação física (${status})`, authorId: actor.id, data: { assessmentId: row.id }, occurredAt: new Date(a.date) });
+  await renewAppAccess(patientId, a.date);
   return row;
 }
 export async function listAssessments(actor: Actor, patientId: string) {
@@ -326,6 +330,7 @@ export async function saveTarget(actor: Actor, patientId: string, energy: Energy
     return t;
   }
   const [t] = await db.insert(targets).values({ patientId, energy, input, createdBy: actor.id, createdAt: at }).returning();
+  await renewAppAccess(patientId, at);
   await db.insert(records).values({ patientId, kind: "meta", title: `Meta: ${Math.round(input.energyKcal)} kcal (${energy.method === "manual" ? "manual" : energy.formulaId})`, authorId: actor.id, data: { targetId: t.id }, occurredAt: at });
   return t;
 }
@@ -368,4 +373,64 @@ export async function listPhotos(actor: Actor, patientId: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
   return db.select().from(photos).where(eq(photos.patientId, patientId)).orderBy(photos.takenOn);
+}
+
+// ───── Acesso ao aplicativo (Cadastro e acesso) ─────
+export async function getAppAccess(actor: Actor, id: string) {
+  requireStaff(actor);
+  const p = await assertPatientAccess(actor, id);
+  return appAccessState(p);
+}
+/** Liga/desliga o acesso e escolhe a regra de desativação automática. */
+export async function setAppAccess(actor: Actor, id: string, v: { enabled?: boolean; rule?: AppAccessRule }) {
+  requireStaff(actor);
+  const p = await assertPatientAccess(actor, id);
+  const set: Partial<typeof patients.$inferInsert> = {};
+  if (typeof v.enabled === "boolean") set.appAccessEnabled = v.enabled;
+  if (v.rule) {
+    const mode = v.rule.mode;
+    if (!["manual", "dias", "apos_previsao"].includes(mode)) throw new Invalid("Regra inválida");
+    const days = Math.round(Number(v.rule.days));
+    if (mode !== "manual" && !(days >= 1 && days <= 3650)) throw new Invalid("Informe de 1 a 3650 dias");
+    set.appAccessRule = { mode, days: days >= 1 ? days : 30 };
+    // "Daqui a X dias" conta a partir de hoje quando a regra é escolhida.
+    const prev = p.appAccessRule;
+    if (mode === "dias" && (prev?.mode !== "dias" || prev.days !== days)) set.appAccessFrom = new Date();
+  }
+  // Reativar manualmente (desligado à mão ou vencido pela regra) recomeça a contagem.
+  if (v.enabled === true && !(await appAccessState(p)).active) set.appAccessFrom = new Date();
+  if (Object.keys(set).length) await db.update(patients).set(set).where(eq(patients.id, id));
+  await audit(actor, "update", "app_access", id, id);
+  return getAppAccess(actor, id);
+}
+
+// ───── Comparação de avaliações (PDF) ─────
+const cleanIds = (ids: string[]) => [...new Set(ids.map((x) => String(x).trim()).filter(Boolean))].slice(0, 30);
+/** Link assinado do PDF (30 dias) para enviar ao paciente por WhatsApp/e-mail. */
+export async function shareAssessments(actor: Actor, patientId: string, ids: string[]) {
+  requireNutritionist(actor);
+  await assertPatientAccess(actor, patientId, { clinical: true });
+  const list = cleanIds(ids ?? []);
+  if (!list.length) throw new Invalid("Escolha ao menos uma avaliação");
+  const rows = await db.select({ id: assessments.id }).from(assessments).where(and(eq(assessments.patientId, patientId), inArray(assessments.id, list), isNull(assessments.deletedAt)));
+  if (rows.length !== list.length) throw new Invalid("Avaliação não encontrada");
+  const joined = list.join(",");
+  const { exp, sig } = signAssessmentPdf(patientId, joined);
+  await audit(actor, "share", "avaliacao", patientId, patientId);
+  return { path: `/api/avaliacoes/${patientId}?ids=${joined}&e=${exp}&s=${sig}` };
+}
+/** Dados do PDF: pelo nutricionista logado ou por link assinado. */
+export async function assessmentsForPdf(actor: Actor | null, patientId: string, ids: string[], signed?: { exp: number; sig: string }) {
+  const list = cleanIds(ids);
+  if (signed) {
+    if (!verifyAssessmentPdf(patientId, list.join(","), signed.exp, signed.sig)) throw new Invalid("Link expirado ou inválido");
+  } else {
+    if (!actor) throw new Invalid("Faça login");
+    requireNutritionist(actor);
+    await assertPatientAccess(actor, patientId, { clinical: true });
+  }
+  const p = await db.query.patients.findFirst({ where: and(eq(patients.id, patientId), isNull(patients.deletedAt)) });
+  if (!p) throw new Invalid("Paciente não encontrado");
+  const rows = list.length ? await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), inArray(assessments.id, list), isNull(assessments.deletedAt))).orderBy(assessments.date) : [];
+  return { patient: { fullName: p.fullName, sex: p.sex, birthDate: p.birthDate }, assessments: rows };
 }

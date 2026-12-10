@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "../client";
 import { accessTokens, sessions, users } from "../schema";
-import { actorFromUser, Invalid, type Actor } from "./context";
+import { actorFromUser, Forbidden, Invalid, type Actor } from "./context";
 import { hashPassword, newToken, sha256, verifyPassword } from "./security";
 
 const SESSION_DAYS = 30;
@@ -12,6 +12,7 @@ export async function login(identifier: string, password: string): Promise<{ tok
   const u = await db.query.users.findFirst({ where: or(eq(users.email, id), eq(users.username, id)) });
   if (!u || !u.active || !verifyPassword(password, u.passwordHash)) return null;
   const actor = await actorFromUser(u.id);
+  if (!actor && u.role === "patient") throw new Forbidden("Seu acesso ao aplicativo está desativado. Fale com o seu nutricionista.");
   if (!actor) return null;
   const token = newToken();
   await db.insert(sessions).values({ id: sha256(token), userId: u.id, expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) });

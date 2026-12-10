@@ -55,3 +55,15 @@ export function verifyFileSignature(fileId: string, userId: string, exp: number,
   const ok = createHmac("sha256", process.env.FILE_URL_SECRET ?? "dev").update(`${fileId}.${userId}.${exp}`).digest("base64url");
   return ok.length === sig.length && timingSafeEqual(Buffer.from(ok), Buffer.from(sig));
 }
+
+/** Link do PDF de comparação de avaliações para mandar ao paciente (abre sem login até expirar). */
+export function signAssessmentPdf(patientId: string, ids: string, ttlSec = 30 * 86400) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const sig = createHmac("sha256", process.env.FILE_URL_SECRET ?? "dev").update(`aval.${patientId}.${ids}.${exp}`).digest("base64url");
+  return { exp, sig };
+}
+export function verifyAssessmentPdf(patientId: string, ids: string, exp: number, sig: string): boolean {
+  if (!Number.isFinite(exp) || exp < Date.now() / 1000) return false;
+  const ok = createHmac("sha256", process.env.FILE_URL_SECRET ?? "dev").update(`aval.${patientId}.${ids}.${exp}`).digest("base64url");
+  return ok.length === sig.length && timingSafeEqual(Buffer.from(ok), Buffer.from(sig));
+}

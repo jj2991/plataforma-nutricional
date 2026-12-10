@@ -1,5 +1,5 @@
 "use client";
-import { Archive, ArchiveRestore, CalendarClock, CalendarHeart, CalendarPlus, Smartphone, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarClock, CalendarHeart, CalendarPlus, Pencil, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { KIND, hm, statusLabel, ymd, type Appt } from "@/lib/agenda";
 import { AppointmentModal, draftFrom, newDraft, type Draft } from "../agenda/AppointmentModal";
@@ -55,7 +55,8 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
     <div className="mx-auto max-w-6xl p-4 lg:p-6">
       {dialog}
       {draft && <AppointmentModal initial={draft.d} baseDate={draft.base} fixedPatient={{ id: patient.id, fullName: patient.fullName }} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); loadAppts(); }} />}
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+      {/* Nome em cima e botões sempre na linha de baixo: a posição não muda entre as abas. */}
+      <div className="mb-3 flex flex-col gap-2">
         <div>
           <h1 className="large-title" data-testid="patient-name">{patient.fullName}{patient.archived && <span className="chip ml-2">arquivado</span>}</h1>
           <p className="text-sm text-slate-500">{[patient.age != null ? `${patient.age} anos` : null, patient.sex ? (patient.sex === "F" ? "feminino" : "masculino") : null, patient.mobile, patient.email, patient.cpfMasked ? `CPF ${patient.cpfMasked}` : null].filter(Boolean).join(" · ")}</p>
@@ -68,6 +69,7 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
         </div>
         {role === "nutritionist" && (
           <div className="flex flex-wrap gap-2">
+            <a href={`/pacientes/${patient.id}/cadastro`} className="btn" data-testid="editar-cadastro"><Pencil size={16} /> Editar cadastro</a>
             <button className="btn" data-testid="agendar-paciente" onClick={() => schedule("consulta")}><CalendarPlus size={16} /> Agendar</button>
             <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>
             <button className="btn" data-testid="arquivar-paciente" onClick={() => confirm(patient.archived ? {

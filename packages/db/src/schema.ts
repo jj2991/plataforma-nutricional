@@ -102,6 +102,11 @@ export const patients = pgTable("patients", {
   /** local de atendimento (Configurações › Locais de atendimento) */
   locationId: text("location_id").references(() => serviceLocations.id),
   archived: boolean("archived").notNull().default(false),
+  /** Acesso ao app do paciente: liga/desliga manual + regra de desativação automática */
+  appAccessEnabled: boolean("app_access_enabled").notNull().default(true),
+  /** { mode: "manual" | "dias" | "apos_previsao", days } — "dias": X dias a partir de appAccessFrom; "apos_previsao": X dias após a última previsão de retorno */
+  appAccessRule: jsonb("app_access_rule").$type<{ mode: "manual" | "dias" | "apos_previsao"; days: number }>(),
+  appAccessFrom: timestamp("app_access_from", { withTimezone: true }),
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),
   consentPhotosAt: timestamp("consent_photos_at", { withTimezone: true }),
   createdAt: createdAt(),

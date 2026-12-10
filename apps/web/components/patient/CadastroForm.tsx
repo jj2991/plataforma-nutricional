@@ -9,7 +9,8 @@ export const EMPTY_CADASTRO: CadastroValues = { fullName: "", birthDate: "", ema
 
 /** Cadastro: nome completo, nascimento, e-mail, celular (DDI + DDD) e CPF, com as máscaras aplicadas enquanto digita.
  *  Usado para paciente novo e para completar o cadastro (ex.: paciente trazido do Dietbox). */
-export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onSave, note }: { initial?: CadastroValues; title: string; submitLabel: string; onSave: (body: Record<string, string>) => Promise<void>; note?: string }) {
+export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onSave, note, cpfOnFile, backHref }: { initial?: CadastroValues; title: string; submitLabel: string; onSave: (body: Record<string, string>) => Promise<void>; note?: string;
+  /** CPF já guardado (mascarado): o campo fica opcional e em branco mantém o atual */ cpfOnFile?: string | null; backHref?: string }) {
   const [v, setV] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [err, setErr] = useState("");
@@ -51,7 +52,7 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
           </div>
           {hint("mobile")}
         </div>
-        <div><label className="label" htmlFor="p-cpf">5. CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" required autoComplete="off" placeholder="000.000.000-00" value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
+        <div><label className="label" htmlFor="p-cpf">5. CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" required={!cpfOnFile} autoComplete="off" placeholder={cpfOnFile ? `${cpfOnFile} (em branco mantém o atual)` : "000.000.000-00"} value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
         <div><label className="label" htmlFor="p-sex">Sexo (para fórmulas e protocolos)</label>
           <select id="p-sex" className="input" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })} required><option value="">Selecione</option><option value="F">Feminino</option><option value="M">Masculino</option></select></div>
         <div><label className="label" htmlFor="p-location">Local de atendimento</label>
@@ -64,7 +65,7 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
       </div>
       <p className="text-xs text-slate-500">O CPF é guardado criptografado e exibido mascarado. O cadastro registra o consentimento para tratamento de dados de saúde.</p>
       {err && <p className="text-sm text-red-700">{err}</p>}
-      <button className="btn-primary">{submitLabel}</button>
+      <div className="flex gap-2"><button className="btn-primary">{submitLabel}</button>{backHref && <a className="btn" href={backHref}>Cancelar</a>}</div>
     </form>
   );
 }

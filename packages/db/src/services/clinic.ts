@@ -4,7 +4,7 @@ import { db } from "../client";
 import { appointments, charges, nutritionistSettings, services, patients, questionnaireTemplates, questionnaireResponses, auditLog } from "../schema";
 import { normalizeProfessional } from "./settings";
 import { decrypt } from "./security";
-import { assertPatientAccess, audit, Conflict, Forbidden, Invalid, NotFound, requireNutritionist, requireStaff, type Actor } from "./context";
+import { assertPatientAccess, audit, Conflict, Forbidden, Invalid, NotFound, renewAppAccess, requireNutritionist, requireStaff, type Actor } from "./context";
 
 // ───── Agenda ─────
 export async function listAppointments(actor: Actor, from: Date, to: Date) {
@@ -62,6 +62,7 @@ export async function schedule(actor: Actor, a: AppointmentInput, ignoreId?: str
   } else {
     [row] = await db.insert(appointments).values(values).returning();
   }
+  if (row.kind === "consulta" && row.status === "realizada" && row.patientId) await renewAppAccess(row.patientId, row.startsAt);
   if (a.fromForecastId) await db.update(appointments).set({ status: "realizada" }).where(and(eq(appointments.id, a.fromForecastId), eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao")));
   return row;
 }
@@ -83,6 +84,8 @@ export async function setAppointmentStatus(actor: Actor, id: string, status: App
   requireStaff(actor);
   const [row] = await db.update(appointments).set({ status }).where(and(eq(appointments.id, id), eq(appointments.nutritionistId, actor.nutritionistId))).returning();
   if (!row) throw new NotFound();
+  // Consulta realizada = nova consulta: reativa o acesso ao app com a mesma regra.
+  if (status === "realizada" && row.kind === "consulta" && row.patientId) await renewAppAccess(row.patientId, row.startsAt);
   return row;
 }
 export async function nextAppointment(patientId: string) {

@@ -78,6 +78,13 @@
       "when": 1796924741792,
       "tag": "0010_financeiro_lancamentos",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796926026217,
+      "tag": "0011_acesso_app",
+      "breakpoints": true
     }
   ]
 }

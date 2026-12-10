@@ -2,6 +2,13 @@
 import { NUTRI_PASSWORD, NUTRI_USER } from "./credenciais";
 import { expect, test, type Page } from "@playwright/test";
 
+/** Os registros das linhas do tempo começam fechados: abre o item clicando no cabeçalho. */
+async function abrir(item: import("@playwright/test").Locator) {
+  const b = item.locator("button[aria-expanded]").first();
+  if ((await b.getAttribute("aria-expanded")) === "false") await b.click();
+}
+
+
 async function login(page: Page, email: string, pw: string) {
   await page.goto("/entrar");
   await page.getByLabel("E-mail").fill(email);
@@ -82,8 +89,10 @@ test("resumo com anamnese, avaliação, gasto energético e plano por data", asy
   await expect(page.getByRole("button", { name: "Nova consulta" })).toHaveCount(0);
   const consultas = page.getByTestId("consulta");
   await expect(consultas).toHaveCount(3);
-  // A mais recente vem aberta, com tudo junto
+  // Tudo começa fechado (a mais recente no topo); ao abrir, vem tudo junto
   const ultima = consultas.first();
+  await expect(ultima.getByTestId("secao-resumo")).toHaveCount(0);
+  await abrir(ultima);
   await expect(ultima.getByText("Retorno 2").first()).toBeVisible();
   await expect(ultima.getByTestId("secao-resumo")).toContainText("−6 kg desde o início");
   await expect(ultima.getByTestId("secao-anamnese")).toContainText("whey no pós-treino");

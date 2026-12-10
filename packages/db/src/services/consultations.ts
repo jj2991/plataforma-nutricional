@@ -8,7 +8,7 @@ import { and, asc, eq, isNull, ne, notInArray } from "drizzle-orm";
 import { ageOn, compositionSummary, findActivityLevel, findFormula, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, appointments, assessments, consultations as consultationsT, patients, planVersions, records, targets } from "../schema";
-import { assertPatientAccess, audit, Invalid, NotFound, requireNutritionist, type Actor } from "./context";
+import { assertPatientAccess, audit, Invalid, NotFound, renewAppAccess, requireNutritionist, type Actor } from "./context";
 import { archivedPlanIds } from "./plans";
 
 /** Dia (AAAA-MM-DD) no fuso do consultório. */
@@ -131,6 +131,7 @@ export async function createConsultation(actor: Actor, patientId: string, input:
     v.title = n === 0 ? "Consulta inicial" : `Retorno ${n}`;
   }
   const [row] = await db.insert(consultationsT).values({ patientId, ...v, createdBy: actor.id }).returning();
+  await renewAppAccess(patientId, v.date);
   await audit(actor, "create", "consultation", row.id, patientId);
   return row;
 }
