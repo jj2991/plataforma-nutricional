@@ -99,7 +99,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           <div className="grid gap-x-8 gap-y-1.5 lg:grid-cols-3">
             <div className="space-y-1.5"><div className="grid grid-cols-[1fr_72px_72px] gap-2 text-[11px] font-semibold uppercase text-slate-500"><span>Membros superiores</span><span className="text-center">Direito</span><span className="text-center">Esquerdo</span></div>{group("membros_sup")}</div>
             <div className="space-y-1.5"><div className="text-[11px] font-semibold uppercase text-slate-500">Tronco</div>{group("tronco")}</div>
-            <div className="space-y-1.5"><div className="grid grid-cols-[1fr_72px_72px] gap-2 text-[11px] font-semibold uppercase text-slate-500"><span>Coxas</span><span className="text-center">Direita</span><span className="text-center">Esquerda</span></div>{group("membros_inf")}</div>
+            <div className="space-y-1.5"><div className="grid grid-cols-[1fr_72px_72px] gap-2 text-[11px] font-semibold uppercase text-slate-500"><span>Membros inferiores</span><span className="text-center">Direito</span><span className="text-center">Esquerdo</span></div>{group("membros_inf")}</div>
           </div>
         </section>
 

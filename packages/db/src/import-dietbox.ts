@@ -173,17 +173,17 @@ export interface DietboxPatientFile {
 
 const SKINFOLD_KEYS: Record<string, string> = {
   abdominal: "abdominal", triceps: "triceps", suprailiaca: "suprailiac", "axilar media": "midaxillary",
-  subescapular: "subscapular", torax: "chest", peitoral: "chest", coxa: "thigh", biceps: "biceps", panturrilha: "calf",
+  subescapular: "subscapular", torax: "chest", peitoral: "chest", coxa: "thigh", biceps: "biceps", panturrilha: "calf", "panturrilha medial": "calf",
 };
 export function protocolFor(p?: string | null): string | null {
   const n = normalize(p ?? "");
   if (!n) return null;
-  if (n.includes("7 pregas") || n.includes("7 dobras")) return "JP7";
+  if (n.includes("7 pregas") || n.includes("7 dobras") || n.startsWith("7 p:")) return "JP7";
   if (n.includes("guedes")) return "GUEDES3";
   if (n.includes("durnin")) return "DURNIN4";
   if (n.includes("faulkner")) return "FAULKNER4";
   if (n.includes("petroski")) return "PETROSKI4";
-  if (n.includes("3 pregas") || n.includes("3 dobras")) return "JP3";
+  if (n.includes("3 pregas") || n.includes("3 dobras") || n.startsWith("3 p:")) return "JP3";
   if (n.includes("bioimped")) return "bioimpedancia";
   return null;
 }
@@ -381,7 +381,104 @@ export async function importDietboxAgenda(file: string, username = process.env.D
   return report;
 }
 
+/**
+ * Medidas copiadas da tela de antropometria do Dietbox (<pasta>/medidas-tela/<id>.json): a integração não traz
+ * braço esquerdo, coxas, abdômen, altura etc. Completa a avaliação do mesmo dia e peso; se não houver, cria.
+ * Reexecutável: na segunda vez só encontra as avaliações já completas.
+ */
+type ScreenAssessment = { anthId?: string; data: string; protocolo?: string; medidas: Record<string, number | null> };
+const SCREEN_CIRC: Record<string, [string, "right" | "left" | "value"]> = {
+  "braco relaxado d": ["arm_relaxed", "right"], "braco relaxado e": ["arm_relaxed", "left"],
+  "braco contraido d": ["arm_flexed", "right"], "braco contraido e": ["arm_flexed", "left"],
+  "antebraco d": ["forearm", "right"], "antebraco e": ["forearm", "left"], "punho d": ["wrist", "right"], "punho e": ["wrist", "left"],
+  pescoco: ["neck", "value"], ombro: ["shoulder", "value"], peitoral: ["chest", "value"],
+  cintura: ["waist", "value"], abdomen: ["abdomen", "value"], quadril: ["hip", "value"],
+  "coxa d": ["thigh_medial", "right"], "coxa e": ["thigh_medial", "left"],
+  "coxa proximal d": ["thigh_proximal", "right"], "coxa proximal e": ["thigh_proximal", "left"],
+  "coxa distal d": ["thigh_distal", "right"], "coxa distal e": ["thigh_distal", "left"],
+  "panturrilha d": ["calf", "right"], "panturrilha e": ["calf", "left"],
+};
+const SCREEN_NOTES = ["idade gestacional", "peso pre-gestacional", "primeiro dia da ultima menstruacao"];
+export async function importDietboxScreenMeasures(dir: string, username = process.env.DIETBOX_NUTRI_USERNAME || "ronicardoso") {
+  const nutri = await db.query.users.findFirst({ where: and(eq(users.username, username), eq(users.role, "nutritionist")) });
+  if (!nutri) throw new Error(`Nutricionista "${username}" não encontrado`);
+  const actor = (await actorFromUser(nutri.id))!;
+  const report = { patients: 0, newPatients: 0, completed: 0, created: 0, unchanged: 0, unknownFields: [] as string[], failed: [] as string[] };
+  const unknown = new Set<string>();
+  for (const f of readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort()) {
+    try {
+      const d = JSON.parse(readFileSync(path.join(dir, f), "utf8")) as { id: number; name: string; avaliacoes: ScreenAssessment[] };
+      const before = await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.externalRef, `dietbox:${d.id}`)) });
+      const p = before ?? (await ensurePatient(actor.nutritionistId, d.id, d.name));
+      if (!before) report.newPatients++;
+      report.patients++;
+      const existing = await db.select().from(assessments).where(and(eq(assessments.patientId, p.id), isNull(assessments.deletedAt)));
+      const used = new Set<string>();
+      for (const a of d.avaliacoes ?? []) {
+        const [dd, mm, yyyy] = a.data.split("/");
+        const date = `${yyyy}-${mm}-${dd}`;
+        const m = a.medidas ?? {};
+        const weight = m["Peso (kg)"] ?? null;
+        const circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null }> = {};
+        const skinfolds: Record<string, number> = {};
+        const notes: string[] = [];
+        for (const [label, v] of Object.entries(m)) {
+          if (v == null) continue;
+          const n = normalize(label).replace(/\s+/g, " ").trim();
+          if (n === "peso kg" || n === "altura m") continue;
+          const c = SCREEN_CIRC[n];
+          if (c) { circumferences[c[0]] = { ...(circumferences[c[0]] ?? {}), [c[1]]: v }; continue; }
+          const sk = SKINFOLD_KEYS[n];
+          if (sk) { skinfolds[sk] = v; continue; }
+          if (SCREEN_NOTES.includes(n)) { notes.push(`${label}: ${String(v).replace(".", ",")}`); continue; }
+          unknown.add(label);
+        }
+        const heightCm = m["Altura (m)"] ? round1(m["Altura (m)"] * 100) : null;
+        const match = existing.find((e) => !used.has(e.id) && e.date === date && (weight == null || Math.abs((e.weightKg ?? 0) - weight) < 0.05));
+        const method = protocolFor(a.protocolo) ?? match?.method ?? null;
+        if (match) {
+          used.add(match.id);
+          const circ = { ...(match.circumferences ?? {}) } as Record<string, { right?: number | null; left?: number | null; value?: number | null }>;
+          for (const [k, v] of Object.entries(circumferences)) circ[k] = { ...(circ[k] ?? {}), ...v };
+          const sf = { ...(match.skinfolds ?? {}), ...skinfolds };
+          const note = [match.notes, ...notes.filter((x) => !match.notes?.includes(x))].filter(Boolean).join("\n") || null;
+          const same = JSON.stringify(circ) === JSON.stringify(match.circumferences) && JSON.stringify(sf) === JSON.stringify(match.skinfolds)
+            && (heightCm ?? match.heightCm) === match.heightCm && note === match.notes;
+          if (same) { report.unchanged++; continue; }
+          const imported = (match.result as Record<string, unknown> | null)?.imported;
+          const row = await saveAssessment(actor, p.id, {
+            editId: match.id, date, weightKg: match.weightKg, heightCm: heightCm ?? match.heightCm, circumferences: circ, method, skinfolds: sf,
+            bioimpedance: match.bioimpedance ?? null, notes: note ?? undefined,
+          });
+          if (imported) await db.update(assessments).set({ result: { ...(row.result ?? {}), imported } }).where(eq(assessments.id, row.id));
+          report.completed++;
+        } else {
+          await saveAssessment(actor, p.id, {
+            date, weightKg: weight, heightCm, circumferences, method, skinfolds, bioimpedance: null,
+            notes: ["Importada do Dietbox (tela)", ...notes].join("\n"),
+          });
+          report.created++;
+        }
+      }
+    } catch (e) {
+      report.failed.push(`${f}: ${(e as Error).message}`);
+    }
+  }
+  report.unknownFields = [...unknown];
+  return report;
+}
+
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
+  if (process.argv.includes("--medidas")) {
+    const i = process.argv.indexOf("--medidas");
+    const mdir = process.argv[i + 1];
+    const r = await importDietboxScreenMeasures(mdir);
+    console.log(`Medidas da tela: ${r.patients} pacientes (${r.newPatients} novos só com nome), ${r.completed} avaliações completadas, ${r.created} criadas, ${r.unchanged} já estavam completas, ${r.failed.length} com erro.`);
+    if (r.unknownFields.length) console.log(`Campos sem lugar na plataforma: ${r.unknownFields.join(", ")}`);
+    for (const f of r.failed) console.log(`  ${f}`);
+    await pool.end();
+    process.exit(0);
+  }
   const i = process.argv.indexOf("--dir");
   const dir = i > 0 ? process.argv[i + 1] : process.env.DIETBOX_EXPORT_DIR;
   if (!dir) {

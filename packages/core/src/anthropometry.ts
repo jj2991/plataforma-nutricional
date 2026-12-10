@@ -315,6 +315,7 @@ export const CIRCUMFERENCES = {
   thigh_proximal: { label: "Coxa proximal", sided: true, group: "membros_inf" },
   thigh_medial: { label: "Coxa média", sided: true, group: "membros_inf" },
   thigh_distal: { label: "Coxa distal", sided: true, group: "membros_inf" },
+  calf: { label: "Panturrilha", sided: true, group: "membros_inf" },
 } as const;
 export type CircumferenceKey = keyof typeof CIRCUMFERENCES;
 export interface CircumferenceValue {
