@@ -412,7 +412,9 @@ export async function importDietboxScreenMeasures(dir: string, username = proces
       const p = before ?? (await ensurePatient(actor.nutritionistId, d.id, d.name));
       if (!before) report.newPatients++;
       report.patients++;
-      const existing = await db.select().from(assessments).where(and(eq(assessments.patientId, p.id), isNull(assessments.deletedAt)));
+      // inclui as apagadas: uma avaliação que o nutricionista (ou a limpeza de duplicadas) apagou não volta
+      const existing = await db.select().from(assessments).where(eq(assessments.patientId, p.id));
+      existing.sort((a, b) => Number(!!a.deletedAt) - Number(!!b.deletedAt)); // as ativas primeiro
       const used = new Set<string>();
       for (const a of d.avaliacoes ?? []) {
         const [dd, mm, yyyy] = a.data.split("/");
@@ -425,7 +427,8 @@ export async function importDietboxScreenMeasures(dir: string, username = proces
         for (const [label, v] of Object.entries(m)) {
           if (v == null) continue;
           const n = normalize(label).replace(/\s+/g, " ").trim();
-          if (n === "peso kg" || n === "altura m") continue;
+          if (n === "peso kg" || n === "altura m" || /^(altura|peso atual) .*em (metros|quilos)$/.test(n)) continue;
+          if (label.includes("*")) { notes.push(`${label.split("*")[0].trim()}: ${String(v).replace(".", ",")}`); continue; }
           const c = SCREEN_CIRC[n];
           if (c) { circumferences[c[0]] = { ...(circumferences[c[0]] ?? {}), [c[1]]: v }; continue; }
           const sk = SKINFOLD_KEYS[n];
@@ -434,8 +437,12 @@ export async function importDietboxScreenMeasures(dir: string, username = proces
           unknown.add(label);
         }
         const heightCm = m["Altura (m)"] ? round1(m["Altura (m)"] * 100) : null;
-        const match = existing.find((e) => !used.has(e.id) && e.date === date && (weight == null || Math.abs((e.weightKg ?? 0) - weight) < 0.05));
+        const sameWeight = (e: (typeof existing)[number]) => !used.has(e.id) && (weight == null || Math.abs((e.weightKg ?? 0) - weight) < 0.05);
+        // a integração às vezes grava a data um dia depois (fuso): aceita ±1 dia se não houver no mesmo dia
+        const near = (e: (typeof existing)[number]) => Math.abs(new Date(e.date).getTime() - new Date(date).getTime()) <= 86400000;
+        const match = existing.find((e) => sameWeight(e) && e.date === date) ?? existing.find((e) => sameWeight(e) && near(e) && !d.avaliacoes.some((x) => x.data === e.date.split("-").reverse().join("/")));
         const method = protocolFor(a.protocolo) ?? match?.method ?? null;
+        if (match?.deletedAt) { used.add(match.id); report.unchanged++; continue; }
         if (match) {
           used.add(match.id);
           const circ = { ...(match.circumferences ?? {}) } as Record<string, { right?: number | null; left?: number | null; value?: number | null }>;

@@ -86,3 +86,32 @@ export function comparisonText(c: Comparison, firstName: string, fmt: (n: number
   const span = c.dates.length > 1 ? `de ${shortDate(c.dates[0])} a ${shortDate(c.dates[c.dates.length - 1])}` : `de ${shortDate(c.dates[0])}`;
   return [`Olá, ${firstName}! Segue a comparação das suas avaliações físicas ${span}:`, ...lines].join("\n");
 }
+
+/** Data curta para eixo de gráfico: "set 25". */
+export const axisDate = (d: string) => {
+  const x = new Date(d + "T12:00");
+  return `${x.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")} ${String(x.getFullYear()).slice(2)}`;
+};
+/**
+ * Quais pontos ganham rótulo sem encavalar: valores na primeira, na última, no menor e no maior
+ * (e outros só se sobrar espaço); datas espaçadas de forma regular, sempre com a primeira e a última.
+ */
+export function chartLabels(xs: number[], vals: number[], minGapValue: number, minGapDate: number) {
+  const n = xs.length;
+  const pick = (order: number[], gap: number) => {
+    const chosen: number[] = [];
+    for (const i of order) if (i >= 0 && i < n && !chosen.includes(i) && chosen.every((j) => Math.abs(xs[j] - xs[i]) >= gap)) chosen.push(i);
+    return new Set(chosen);
+  };
+  const iMin = vals.indexOf(Math.min(...vals)), iMax = vals.indexOf(Math.max(...vals));
+  const values = pick([n - 1, 0, iMax, iMin, ...Array.from({ length: n }, (_, i) => i)], minGapValue);
+  const span = xs[n - 1] - xs[0];
+  const slots = Math.max(1, Math.floor(span / minGapDate));
+  const even = Array.from({ length: slots + 1 }, (_, k) => {
+    const target = xs[0] + (span * k) / slots;
+    let best = 0; xs.forEach((x, i) => { if (Math.abs(x - target) < Math.abs(xs[best] - target)) best = i; });
+    return best;
+  });
+  const dates = pick([0, n - 1, ...even], minGapDate);
+  return { values, dates };
+}
