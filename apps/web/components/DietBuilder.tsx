@@ -7,7 +7,7 @@
  * Toda alteração passa pelas operações puras de @porcao/core (editor.ts) e o motor recalcula o dia.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Check, Copy, CopyPlus, FileText, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
+import { BarChart3, Check, Copy, History, CopyPlus, FileText, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
 import * as E from "@porcao/core";
 import type { MealItem, MealOption, MealSlot, PlanDocument, ResolvedTargets, PatientRestrictions, MealCategory } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
@@ -38,8 +38,9 @@ type DayTpl = { id: string; name: string; document: PlanDocument };
 /** Popup da refeição: nova, editar a principal, nova substituição ou editar uma substituição. */
 type MealModal = { slotId?: string; optionId?: string; alt?: boolean; draft: PlanMealDraft };
 
-/** Plano novo começa com um cardápio sem nome e os horários padrão. */
-function initialDoc(d: PlanDocument): PlanDocument {
+/** Plano novo começa com um cardápio sem nome e os horários padrão. kcal e macros não aparecem para o paciente (pedido do Jorge, 11/12). */
+function initialDoc(raw: PlanDocument): PlanDocument {
+  const d = raw.showNutrientsToPatient ? { ...raw, showNutrientsToPatient: false } : raw;
   if (d.days.length) return d;
   const r = E.addDay(d, "");
   let doc = r.doc;
@@ -103,7 +104,7 @@ export function DietBuilder(p: Props) {
 
   // Salvamento automático (debounce) + cópia local imediata
   useEffect(() => {
-    if (firstRender.current) { firstRender.current = false; if (p.plan.draft.days.length) return; }
+    if (firstRender.current) { firstRender.current = false; if (p.plan.draft.days.length && !p.plan.draft.showNutrientsToPatient) return; }
     dirty.current = true;
     setSave("pendente");
     try { localStorage.setItem(lsKey, JSON.stringify({ doc, baseRevision: revision, at: new Date().toISOString() })); } catch { /* cheio */ }
@@ -167,6 +168,22 @@ export function DietBuilder(p: Props) {
     if (!src || !day) return;
     apply(`Carregar cardápio ${m.name}`, (d) => { let x = E.replaceDaySlots(d, day.id, src); if (!day.name.trim()) x = E.renameDay(x, day.id, m.name); return x; });
     flash(`Cardápio “${m.name}” carregado`);
+  }
+  /** Importa o último plano salvo do paciente (todas as refeições e cardápios) para esta montagem. */
+  async function importLastPlan() {
+    let list: { id: string; versionNumber: number; validFrom: string; document: PlanDocument }[] = [];
+    try { list = await api(`/patients/${p.patient.id}/versions`); } catch (e) { return flash((e as Error).message); }
+    const last = [...list].sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0];
+    if (!last?.document.days.length) return flash("Este paciente ainda não tem plano alimentar salvo para importar");
+    const when = new Date(last.validFrom + "T12:00").toLocaleDateString("pt-BR");
+    const run = () => {
+      const src = E.clonePlan(last.document);
+      apply(`Importar último plano (${when})`, (d) => ({ ...d, days: src.days, guidance: d.guidance?.trim() ? d.guidance : src.guidance }));
+      setTimeout(() => { setDayId(src.days[0].id); setSimulate({}); }, 0);
+      flash(`Último plano (de ${when}) importado. Ajuste à vontade.`);
+    };
+    if (!doc.days.some((d) => d.slots.some((x) => x.options.length))) return run();
+    confirm({ title: "Importar o último plano?", confirmLabel: "Importar", message: <>As refeições desta montagem serão trocadas pelas do último plano salvo ({when}). Dá para desfazer em seguida.</>, onConfirm: run });
   }
   function removeMenu() {
     if (!day || doc.days.length < 2) return;
@@ -272,6 +289,7 @@ export function DietBuilder(p: Props) {
         <button className="btn-ghost" onClick={newMenu} data-action="novo-cardapio"><Plus size={14} /> Novo cardápio</button>
         <button className="btn-ghost" onClick={duplicateMenu} data-action="duplicar-cardapio"><CopyPlus size={14} /> Duplicar cardápio</button>
         <button className="btn-ghost" onClick={saveMenu} data-action="salvar-cardapio" title="Guarda este cardápio em Alimentos › Cardápios para usar com outros pacientes"><Save size={14} /> Salvar cardápio</button>
+        <button className="btn-ghost" onClick={importLastPlan} data-action="importar-ultimo-plano" title="Traz as refeições do último plano salvo deste paciente"><History size={14} /> Importar último plano</button>
         <label className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700"><FolderDown size={14} />
           <select className="rounded-full bg-transparent py-1.5 pr-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 focus:outline-none" value="" aria-label="Carregar cardápio salvo"
             onChange={(e) => { const m = menus?.find((x) => x.id === e.target.value); if (m) loadMenu(m); }}>
@@ -364,7 +382,6 @@ export function DietBuilder(p: Props) {
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="btn" onClick={undo} disabled={!hist.past.length} title={hist.labels.at(-1)}>↶ Desfazer{hist.labels.length ? `: ${hist.labels.at(-1)}` : ""}</button>
-          <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={doc.showNutrientsToPatient} onChange={(e) => apply("Visibilidade de kcal/macros", (d) => ({ ...d, showNutrientsToPatient: e.target.checked }))} /> Paciente vê kcal e macros</label>
           <button className="btn" onClick={openPdf} title="Abre o PDF do plano como está agora, sem salvar para o paciente" data-action="ver-pdf"><FileText size={15} /> Ver PDF</button>
           <button className="btn-primary" onClick={startPublish} title="Salva esta versão e libera no app do paciente" data-action="salvar-plano"><Check size={16} /> Salvar</button>
         </div>

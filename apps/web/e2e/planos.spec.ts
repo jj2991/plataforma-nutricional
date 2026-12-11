@@ -132,3 +132,21 @@ test("montar dieta: cardápios no topo, biblioteca no editar, gráfico e distrib
   await pop.getByRole("button", { name: "Cancelar" }).click();
   await expect(page.getByTestId("save-state")).toHaveAttribute("data-state", "salvo", { timeout: 15_000 });
 });
+
+test("montar dieta: importar o último plano do paciente; sem opção de kcal para o paciente", async ({ page }) => {
+  const stamp = String(Date.now());
+  await entrar(page);
+  const { pac } = await pacienteComPlano(page, stamp);
+  const novo = await (await page.request.post(`/api/v1/patients/${pac.id}/plans`, { data: { name: "Plano novo" } })).json();
+  await page.goto(`/pacientes/${pac.id}/dieta/${novo.id}`);
+  await expect(page.getByText("Paciente vê kcal e macros")).toHaveCount(0);
+  await expect(page.locator('[data-testid="slot"][data-slot="Almoço"]')).not.toContainText("Arroz");
+  await page.getByRole("button", { name: "Importar último plano", exact: true }).click();
+  await expect(page.locator('[data-testid="slot"][data-slot="Almoço"]')).toContainText("Arroz");
+  await expect(page.locator('[data-testid="slot"][data-slot="Café da manhã"]')).toContainText("Banana");
+  await expect(page.getByTestId("save-state")).toHaveAttribute("data-state", "salvo", { timeout: 15_000 });
+  // de novo, com refeições já montadas: pede confirmação
+  await page.getByRole("button", { name: "Importar último plano", exact: true }).click();
+  await page.getByTestId("confirmar").getByRole("button", { name: "Importar" }).click();
+  await expect(page.locator('[data-testid="slot"]')).toHaveCount(2);
+});
