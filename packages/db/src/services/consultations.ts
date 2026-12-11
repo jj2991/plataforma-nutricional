@@ -5,7 +5,7 @@
  * apagadas (o paciente já recebeu); continuam no histórico do plano alimentar.
  */
 import { and, asc, eq, isNull, ne, notInArray } from "drizzle-orm";
-import { ageOn, compositionSummary, findActivityLevel, findFormula, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
+import { ageOn, compositionSummary, findActivityLevel, findFormula, manualEnergyLabel, findSkinfoldProtocol, referenceOption, resolveTargets, sortSlots, type Totals } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, appointments, assessments, consultations as consultationsT, patients, planVersions, records, targets } from "../schema";
 import { assertPatientAccess, audit, Invalid, NotFound, renewAppAccess, requireNutritionist, type Actor } from "./context";
@@ -85,7 +85,7 @@ export async function consultations(actor: Actor, patientId: string) {
       const e = tgt.energy;
       const resolved = resolveTargets(tgt.input);
       target = {
-        id: tgt.id, method: e.method, formula: e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null,
+        id: tgt.id, method: e.method, formula: e.method === "manual" ? manualEnergyLabel(e) : e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null,
         bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null,
         activityLevel: e.activityLevel ? findActivityLevel(e.activityLevel)?.label ?? e.activityLevel : null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal,
         macros: Object.values(resolved.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg, pct: m.pctOfTargetEnergy })),

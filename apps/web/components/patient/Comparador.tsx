@@ -90,7 +90,7 @@ export function Comparador({ list, patient }: { list: AssessmentLike[]; patient:
             {!patient.mobile && <p className="text-xs text-slate-500">Sem celular no cadastro: o WhatsApp abre para você escolher o contato.</p>}
             {!patient.email && <p className="text-xs text-slate-500">Sem e-mail no cadastro: o e-mail abre sem destinatário.</p>}
             {err && <p className="text-sm text-red-700">{err}</p>}
-            <ComparisonView c={c} testId="quadro-comparador" footnote={chosen.length > 1 ? "Diferença entre a primeira e a última avaliação escolhida que tem a medida." : "Escolha duas ou mais para ver a diferença."} />
+            <ComparisonView c={c} testId="quadro-comparador" footnote={chosen.length > 1 ? "Diferença entre as duas últimas avaliações escolhidas que têm a medida." : "Escolha duas ou mais para ver a diferença."} />
           </>}
         </div>
       )}

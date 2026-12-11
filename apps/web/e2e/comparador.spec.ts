@@ -70,3 +70,31 @@ test("acesso ao app: desativar, regra automática e reativar", async ({ page, br
   // Volta ao padrão para não afetar os outros testes
   await page.request.put(`/api/v1/patients/${id}/app-access`, { data: { enabled: true, rule: { mode: "manual", days: 30 } } });
 });
+
+test("gasto energético: começa na fórmula; cálculo manual por regra de bolso e por g/kg", async ({ page }) => {
+  await login(page);
+  await abrirLucas(page, "metas");
+  await page.getByRole("button", { name: "Novo cálculo" }).click();
+  await expect(page.getByRole("radio", { name: "Calcular por fórmula" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByLabel("Peso atual (kg)")).toHaveValue("86");
+  await page.getByRole("radio", { name: "Cálculo manual" }).click();
+  await page.getByText("Regra de bolso", { exact: true }).click();
+  await page.getByLabel("kcal por quilo de peso").fill("30");
+  await expect(page.getByTestId("resultado-manual")).toContainText("2.580 kcal/dia"); // 30 × 86
+  await page.getByText("Gramas por quilo", { exact: true }).click();
+  await page.getByLabel("Proteína (g/kg)").fill("2");
+  await page.getByLabel("Carboidrato (g/kg)").fill("4");
+  await page.getByLabel("Gordura (g/kg)").fill("1");
+  await expect(page.getByTestId("resultado-manual")).toContainText("2.838 kcal/dia"); // (8 + 16 + 9) × 86
+  await expect(page.getByTestId("resolved-protein_g")).toContainText("172,0 g/dia");
+  await page.getByRole("button", { name: "Salvar gasto energético" }).click();
+  await expect(page.getByText("Salvo: meta de 2.838 kcal")).toBeVisible();
+  const item = page.getByTestId("linha-metas").getByTestId("item-linha-do-tempo").first();
+  await expect(item).toContainText("gramas por quilo");
+  const head = item.locator("button[aria-expanded]").first();
+  await head.click();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await expect(item).toContainText("Gramas por quilo (P 2 · C 4 · G 1 g/kg)");
+  await item.getByRole("button", { name: "Apagar" }).click();
+  await page.getByTestId("confirmar").getByRole("button", { name: "Apagar" }).click();
+});

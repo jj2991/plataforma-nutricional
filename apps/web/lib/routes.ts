@@ -74,7 +74,7 @@ export const ROUTES: Record<string, Handler> = {
           activities: body.activities ?? [],
           adjustmentKcal: Number(body.adjustmentKcal ?? 0),
         })
-      : manualEnergy(Number(body.energyKcal));
+      : manualEnergy(Number(body.energyKcal), body.manual ?? null);
     return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal }, body.date || undefined, body.editId || undefined);
   },
   "GET /patients/:id/targets": async ({ actor, params }) => patientsSvc.listTargets(actor, params.id),

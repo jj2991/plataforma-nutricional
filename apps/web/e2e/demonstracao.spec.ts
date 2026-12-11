@@ -175,12 +175,13 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   await test.step("2. Meta manual de calorias e proteína em g/kg", async () => {
     await page.getByRole("button", { name: "Gasto energético", exact: true }).click();
     await expect(page.getByLabel("Altura (m)")).toHaveValue("1,80");
+    await page.getByRole("radio", { name: "Cálculo manual" }).click();
     await page.getByLabel("Meta calórica prescrita (kcal/dia)").fill("2000");
     await expect(page.getByLabel("Peso atual (kg)")).toHaveValue("80");
     await page.getByLabel("Modo de Proteínas").selectOption("g_per_kg");
     await page.getByLabel("Valor de Proteínas").fill("2");
     await expect(page.getByTestId("resolved-protein_g")).toHaveText(/160,0 g\/dia · 2,00 g\/kg · 640 kcal · 32,0% da meta/);
-    await page.getByRole("button", { name: "Salvar meta" }).click();
+    await page.getByRole("button", { name: "Salvar gasto energético" }).click();
     await expect(page.getByText("Salvo: meta de 2.000 kcal")).toBeVisible();
     await shot(page, "02-metas");
     log("Meta manual 2.000 kcal; proteína 2 g/kg × 80 kg = 160 g/dia, 640 kcal, 32% da meta");

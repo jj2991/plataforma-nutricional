@@ -41,19 +41,6 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   doc.rect(0, 84, W, 4).fill(BRAND.colors.green);
   let y = 104;
 
-  // Gráficos (só com duas avaliações ou mais e a medida em pelo menos duas), 3 por linha
-  const charts = CHARTS.map((m) => ({ m, pts: c.points.map((p) => ({ date: p.date, v: p[m.key] as number | null })).filter((p) => typeof p.v === "number") as { date: string; v: number }[] })).filter((x) => x.pts.length >= 2);
-  if (charts.length) {
-    doc.fillColor(BRAND.colors.greenDark).fontSize(12).text("Evolução", M, y); y += 18;
-    const cols = 3, gap = 12, cw = (inner - gap * (cols - 1)) / cols, ch = landscape ? 140 : 128;
-    for (let i = 0; i < charts.length; i += cols) {
-      if (y + ch > H - 46) { doc.addPage(); y = M; }
-      charts.slice(i, i + cols).forEach((x, k) => chart(doc, x.m, x.pts, M + k * (cw + gap), y, cw, ch));
-      y += ch + gap;
-    }
-    y += 8;
-  }
-
   // Quadro numérico: com muitas avaliações, quebra em blocos de datas (a diferença vai no último)
   const n = c.dates.length, showDelta = n > 1;
   const per = landscape ? 9 : 5;
@@ -96,11 +83,26 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   });
   y += 8; ensure(30);
   const notes = [
-    showDelta ? "Diferença entre a primeira e a última avaliação com a medida. Verde: melhora; vermelho: piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
+    showDelta ? "Diferença entre as duas últimas avaliações com a medida. Verde: melhora; vermelho: piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
     c.methodChanged.some(Boolean) ? "* Método de composição diferente da avaliação anterior: compare os percentuais com cautela." : "",
     "— = medida não registrada nesta avaliação.",
   ].filter(Boolean).join("\n");
   doc.fillColor(MUTED).fontSize(7.5).text(notes, M, y, { width: inner });
+  y = doc.y + 14;
+
+  // Gráficos (só com duas avaliações ou mais e a medida em pelo menos duas), 3 por linha
+  const charts = CHARTS.map((m) => ({ m, pts: c.points.map((p) => ({ date: p.date, v: p[m.key] as number | null })).filter((p) => typeof p.v === "number") as { date: string; v: number }[] })).filter((x) => x.pts.length >= 2);
+  if (charts.length) {
+    if (y + 150 > H - 46) { doc.addPage(); y = M; }
+    doc.fillColor(BRAND.colors.greenDark).fontSize(12).text("Evolução", M, y); y += 18;
+    const cols = 3, gap = 12, cw = (inner - gap * (cols - 1)) / cols, ch = landscape ? 140 : 128;
+    for (let i = 0; i < charts.length; i += cols) {
+      if (y + ch > H - 46) { doc.addPage(); y = M; }
+      charts.slice(i, i + cols).forEach((x, k) => chart(doc, x.m, x.pts, M + k * (cw + gap), y, cw, ch));
+      y += ch + gap;
+    }
+  }
+
   // Rodapé em todas as páginas
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {

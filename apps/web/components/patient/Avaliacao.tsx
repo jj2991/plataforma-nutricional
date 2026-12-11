@@ -136,6 +136,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   return (
     <div className="space-y-4">
       {dialog}
+      {list && list.length > 1 && <Comparador list={list} patient={patient} />}
       <Timeline title="Avaliação física" newLabel="Nova avaliação" adding={adding} setAdding={setAdding} form={form} testId="linha-avaliacao"
         empty="Nenhuma avaliação física registrada."
         items={items?.map((a) => {
@@ -156,7 +157,6 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           };
         }) ?? null}
       />
-      {list && list.length > 0 && <Comparador list={list} patient={patient} />}
       <Evolucao list={list ?? []} patient={patient} />
     </div>
   );
@@ -204,12 +204,13 @@ function ResultBox({ a }: { a: Assessment }) {
 }
 
 function Evolucao({ list, patient }: { list: Assessment[]; patient: PatientInfo }) {
-  const c = useMemo(() => compareAssessments(list, patient), [list, patient]);
+  // Só a primeira e a última avaliação (o comparador no topo escolhe outras)
+  const c = useMemo(() => { const s = [...list].sort((a, b) => a.date.localeCompare(b.date)); return compareAssessments(s.length > 1 ? [s[0], s[s.length - 1]] : s, patient); }, [list, patient]);
   if (!list.length) return null;
   return (
     <div className="card p-4" data-testid="evolucao-geral">
-      <h3 className="mb-2 text-sm font-semibold">Evolução geral</h3>
-      <ComparisonView c={c} />
+      <h3 className="mb-2 text-sm font-semibold">Evolução geral <span className="font-normal text-slate-500">· primeira e última avaliação</span></h3>
+      <ComparisonView c={c} footnote="Diferença entre a primeira e a última avaliação." />
     </div>
   );
 }

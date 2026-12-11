@@ -60,7 +60,7 @@ export function TargetView({ t }: { t: TargetSummaryData }) {
         <Stat label="Meta" value={t.targetKcal} unit="kcal" digits={0} strong />
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">{t.macros.map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label}: {fmt(m.gPerDay)} g · {fmt(m.gPerKg, 1)} g/kg</span>)}</div>
-      <p className="mt-2 text-[11px] text-slate-500">{t.method === "manual" ? "Meta manual" : `${t.formula}${t.activityFactor ? ` × ${fmt(t.activityFactor, 3)}` : ""}${t.adjustmentKcal ? ` · ajuste ${sign(t.adjustmentKcal, 0)} kcal` : ""}`}</p>
+      <p className="mt-2 text-[11px] text-slate-500">{t.method === "manual" ? t.formula ?? "Cálculo manual" : `${t.formula}${t.activityFactor ? ` × ${fmt(t.activityFactor, 3)}` : ""}${t.adjustmentKcal ? ` · ajuste ${sign(t.adjustmentKcal, 0)} kcal` : ""}`}</p>
     </>
   );
 }
@@ -134,7 +134,7 @@ export function GastoResumo({ t }: { t: TargetSummaryData & { activityLevel?: st
   return (
     <>
       <dl className="mb-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[130px_1fr]">
-        <dt className="font-semibold text-slate-500">Fórmula</dt><dd data-testid="rs-formula">{manual ? "Meta manual" : t.formula ?? "—"}</dd>
+        <dt className="font-semibold text-slate-500">Fórmula</dt><dd data-testid="rs-formula">{manual ? t.formula ?? "Cálculo manual" : t.formula ?? "—"}</dd>
         {!manual && <><dt className="font-semibold text-slate-500">Nível de atividade</dt><dd data-testid="rs-atividade">{t.activityLevel ? `${t.activityLevel}${t.activityFactor ? ` (× ${fmt(t.activityFactor, 3)})` : ""}` : t.activityFactor ? `× ${fmt(t.activityFactor, 3)}` : "—"}</dd></>}
         {!!t.adjustmentKcal && <><dt className="font-semibold text-slate-500">Ajuste</dt><dd>{sign(t.adjustmentKcal, 0)} kcal</dd></>}
       </dl>

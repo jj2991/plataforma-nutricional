@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput, type EnergyCalculation } from "@porcao/core";
+import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput, type EnergyCalculation, manualEnergyLabel, type ManualEnergy } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
 import { findFormula } from "@porcao/core";
 import { api } from "@/lib/api-client";
@@ -18,7 +18,12 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   const [level, setLevel] = useState<ActivityLevelId>(e0?.activityLevel ?? "moderada");
   const [useInjury, setUseInjury] = useState(!!e0?.injuryFactor && e0.injuryFactor > 1); const [injury, setInjury] = useState(String(e0?.injuryFactor && e0.injuryFactor > 1 ? e0.injuryFactor : 1.2));
   const [acts, setActs] = useState<(ActivityEntry & { key: number })[]>(() => (e0?.activities ?? []).map(({ kcalPerDay: _k, ...a }, i) => ({ ...a, key: i + 1 })));
-  const [method, setMethod] = useState<"manual" | "formula">(e0?.method ?? "manual");
+  // Novo cálculo começa sempre em "Calcular por fórmula"
+  const [method, setMethod] = useState<"manual" | "formula">(e0?.method ?? "formula");
+  const m0 = e0?.manual;
+  const [manualMode, setManualMode] = useState<ManualEnergy["mode"]>(m0?.mode ?? "kcal");
+  const [kpk, setKpk] = useState(m0?.mode === "regra_bolso" ? numToInput(m0.kcalPerKg) : "30");
+  const [gkg, setGkg] = useState(m0?.mode === "g_kg" ? { p: numToInput(m0.proteinGPerKg), c: numToInput(m0.carbohydrateGPerKg), f: numToInput(m0.lipidsGPerKg) } : { p: "2", c: "4", f: "1" });
   const [kcal, setKcal] = useState(edit ? String(Math.round(edit.input.energyKcal)) : "2000");
   const [fid, setFid] = useState(e0?.formulaId ?? "harris_benedict_1919");
   const [adj, setAdj] = useState(e0?.adjustmentKcal ? numToInput(e0.adjustmentKcal) : "0"); const [ffm, setFfm] = useState(e0?.params?.fatFreeMassKg ? numToInput(e0.params.fatFreeMassKg) : "");
@@ -30,7 +35,7 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   const [msg, setMsg] = useState("");
   useEffect(() => {
     api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a && !edit) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm)))); });
-    if (!edit) api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setMethod(t.energy.method); setKcal(String(Math.round(t.input.energyKcal))); } });
+    if (!edit) api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setKcal(String(Math.round(t.input.energyKcal))); } });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const f = formulas.find((x) => x.id === fid);
@@ -42,7 +47,15 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
     if (!params.sex || params.ageYears == null) return { ok: false as const, error: "Complete o sexo e a data de nascimento no cadastro para usar as fórmulas." };
     try { return { ok: true as const, r: calculateEnergy(fid, { ...params, sex: params.sex, ageYears: params.ageYears }, energyOpts) }; } catch (e) { return { ok: false as const, error: (e as Error).message }; }
   }, [method, fid, JSON.stringify(params), JSON.stringify(energyOpts)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const energy = method === "manual" ? parseNum(kcal) : calc?.ok ? calc.r.targetKcal : null;
+  const g = { p: parseNum(gkg.p) ?? 0, c: parseNum(gkg.c) ?? 0, f: parseNum(gkg.f) ?? 0 };
+  const manual: ManualEnergy = manualMode === "regra_bolso" ? { mode: "regra_bolso", kcalPerKg: parseNum(kpk) ?? 0, weightKg: wKg }
+    : manualMode === "g_kg" ? { mode: "g_kg", proteinGPerKg: g.p, carbohydrateGPerKg: g.c, lipidsGPerKg: g.f, weightKg: wKg } : { mode: "kcal" };
+  const manualKcal = manualMode === "regra_bolso" ? (parseNum(kpk) ?? 0) * wKg : manualMode === "g_kg" ? (g.p * 4 + g.c * 4 + g.f * 9) * wKg : parseNum(kcal);
+  const energy = method === "manual" ? manualKcal : calc?.ok ? calc.r.targetKcal : null;
+  // Gramas por quilo: os macros seguem as gramas escolhidas
+  useEffect(() => {
+    if (method === "manual" && manualMode === "g_kg") setMacros({ protein_g: { mode: "g_per_kg", value: g.p }, carbohydrate_g: { mode: "g_per_kg", value: g.c }, lipids_g: { mode: "g_per_kg", value: g.f } });
+  }, [method, manualMode, g.p, g.c, g.f]); // eslint-disable-line react-hooks/exhaustive-deps
   const input: TargetInput = { energyKcal: energy ?? 0, referenceWeightKg: wKg || 0, referenceWeightDate: weight.date, referenceWeightNote: weight.note, macros };
   const resolved = input.energyKcal > 0 && input.referenceWeightKg > 0 ? resolveTargets(input) : null;
 
@@ -50,7 +63,7 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
     setMsg("");
     try {
       const body = method === "manual"
-        ? { method, energyKcal: energy, input }
+        ? { method, energyKcal: energy, manual, input }
         : { method, formulaId: fid, ...energyOpts, params, input };
       const t = await api(`/patients/${patient.id}/target`, { body: { ...body, date, editId: edit?.id } });
       setSaved(t); setKcal(String(Math.round(t.input.energyKcal))); setMethod("manual" === t.energy.method ? "manual" : "formula");
@@ -59,8 +72,16 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   }
   const setMacro = (k: MacroKey, mode: MacroMode, value: number) => setMacros({ ...macros, [k]: { mode, value } });
 
+  const saveRow = <div className="flex flex-wrap items-center gap-2"><button className="btn-primary" onClick={save} disabled={!energy}>{edit ? "Salvar alterações" : "Salvar gasto energético"}</button>{onCancel && <button className="btn" onClick={onCancel}>Cancelar</button>} {msg && <span className="text-sm">{msg}</span>}</div>;
+  const opt = (v: "formula" | "manual", label: string) => <button type="button" role="radio" aria-checked={method === v} aria-label={label} className={method === v ? "tab-active flex-1" : "tab flex-1"} onClick={() => setMethod(v)}>{label}</button>;
+  const mOpt = (v: ManualEnergy["mode"], label: string, hint: string) => (
+    <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl p-2 text-sm transition ${manualMode === v ? "bg-brand-50 ring-1 ring-brand-500/40" : "hover:bg-white/60"}`}>
+      <input type="radio" name="manual-modo" className="mt-[3px] shrink-0" checked={manualMode === v} onChange={() => setManualMode(v)} />
+      <span><b>{label}</b><span className="block text-xs text-slate-500">{hint}</span></span>
+    </label>
+  );
   return (
-    <div className={`grid gap-4 ${method === "manual" ? "lg:grid-cols-2" : "mx-auto max-w-2xl"}`}>
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="card space-y-3 p-4" data-testid="metas">
         <h3 className="text-sm font-semibold">Gasto energético</h3>
         <div className="grid grid-cols-3 gap-2" data-testid="dados-base">
@@ -69,12 +90,23 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
           <div><label className="label" htmlFor="mt-h">Altura (m)</label><input id="mt-h" className="input" inputMode="numeric" placeholder="1,75" value={heightM} onChange={(e) => setHeightM(maskHeight(e.target.value))} /></div>
         </div>
         <p className="-mt-1 text-[11px] text-slate-500">{weight.date ? `Peso e altura da última avaliação (${new Date(weight.date + "T12:00").toLocaleDateString("pt-BR")}).` : "Peso informado manualmente."}</p>
-        <div className="flex gap-3 text-sm">
-          <label className="flex items-center gap-1"><input type="radio" checked={method === "manual"} onChange={() => setMethod("manual")} /> Meta manual</label>
-          <label className="flex items-center gap-1"><input type="radio" checked={method === "formula"} onChange={() => setMethod("formula")} /> Calcular por fórmula</label>
-        </div>
+        <div className="segmented flex" role="radiogroup" aria-label="Como calcular">{opt("formula", "Calcular por fórmula")}{opt("manual", "Cálculo manual")}</div>
         {method === "manual" ? (
-          <div><label className="label" htmlFor="mt-kcal">Meta calórica prescrita (kcal/dia)</label><input id="mt-kcal" className="input" inputMode="decimal" value={kcal} onChange={(e) => setKcal(e.target.value)} /></div>
+          <div className="space-y-3" data-testid="calculo-manual">
+            <div className="space-y-1">
+              {mOpt("kcal", "Valor direto", "Você informa as kcal/dia.")}
+              {mOpt("regra_bolso", "Regra de bolso", "kcal por quilo × peso atual.")}
+              {mOpt("g_kg", "Gramas por quilo", "Proteína, carboidrato e gordura em g/kg; as calorias saem da soma.")}
+            </div>
+            {manualMode === "kcal" && <div><label className="label" htmlFor="mt-kcal">Meta calórica prescrita (kcal/dia)</label><input id="mt-kcal" className="input" inputMode="decimal" value={kcal} onChange={(e) => setKcal(e.target.value)} /></div>}
+            {manualMode === "regra_bolso" && <div><label className="label" htmlFor="mt-kpk">kcal por quilo de peso</label><input id="mt-kpk" className="input" inputMode="decimal" placeholder="30" value={kpk} onChange={(e) => setKpk(e.target.value)} />
+              <p className="mt-1 text-[11px] text-slate-500">Referência comum: 25 a 35 kcal/kg/dia, ajustada ao objetivo e ao treino.</p></div>}
+            {manualMode === "g_kg" && <div className="grid grid-cols-3 gap-2">
+              <div><label className="label" htmlFor="mt-gp">Proteína (g/kg)</label><input id="mt-gp" className="input" inputMode="decimal" value={gkg.p} onChange={(e) => setGkg({ ...gkg, p: e.target.value })} /></div>
+              <div><label className="label" htmlFor="mt-gc">Carboidrato (g/kg)</label><input id="mt-gc" className="input" inputMode="decimal" value={gkg.c} onChange={(e) => setGkg({ ...gkg, c: e.target.value })} /></div>
+              <div><label className="label" htmlFor="mt-gf">Gordura (g/kg)</label><input id="mt-gf" className="input" inputMode="decimal" value={gkg.f} onChange={(e) => setGkg({ ...gkg, f: e.target.value })} /></div>
+            </div>}
+          </div>
         ) : (
           <div className="space-y-3">
             <div><label className="label" htmlFor="mt-f">Protocolo</label>
@@ -118,8 +150,23 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
               {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} /></div>}
             </div>
             <p className="text-[11px] text-slate-500">Dados usados: {patient.sex ? (patient.sex === "F" ? "feminino" : "masculino") : "sexo não informado"}, {patient.age != null ? `${patient.age} anos` : "idade não informada"}, {weight.kg || "?"} kg, {heightM || "?"} m.</p>
+          </div>
+        )}
+        {saved && <div className="rounded-2xl bg-white/50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
+      </div>
+      <div className="card space-y-3 p-4 lg:sticky lg:top-4" data-testid="lado-resultado">
+        <h3 className="text-sm font-semibold">Resultado</h3>
+        {method === "manual" ? <>
+            <div className="rounded-2xl bg-white/60 p-3" data-testid="resultado-manual">
+              
+              {manualMode !== "kcal" && !wKg ? <p className="text-sm text-warn">Informe o peso atual.</p> : <>
+                <div className="num text-xl font-bold text-brand-700">{energy ? `${fmt(energy)} kcal/dia` : "—"}</div>
+                <div className="text-xs text-slate-500">{manualMode === "regra_bolso" ? `${kpk || "?"} kcal/kg × ${weight.kg || "?"} kg` : manualMode === "g_kg" ? `(${fmt(g.p * 4 * wKg)} kcal de proteína + ${fmt(g.c * 4 * wKg)} de carboidrato + ${fmt(g.f * 9 * wKg)} de gordura)` : "Meta prescrita"}</div>
+              </>}
+            </div>
+        </> : <>
             <div className="rounded-2xl bg-white/60 p-3" data-testid="resultado-energia">
-              <div className="label">Resultado</div>
+              
               {calc?.ok ? (
                 <div className="grid grid-cols-3 gap-2">
                   <div title="Taxa metabólica basal"><div className="text-[11px] font-semibold text-slate-500">TMB</div><div className="num whitespace-nowrap text-xl font-bold">{calc.r.bmrKcal === null ? "—" : `${fmt(calc.r.bmrKcal)} kcal`}</div><div className="text-[10px] text-slate-400">taxa metabólica basal</div></div>
@@ -130,36 +177,36 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
                 </div>
               ) : <p className="text-sm text-warn">{calc?.error}</p>}
             </div>
-          </div>
-        )}
-        {method === "formula" && <div className="flex flex-wrap items-center gap-2"><button className="btn-primary" onClick={save}>{edit ? "Salvar alterações" : "Salvar gasto energético"}</button>{onCancel && <button className="btn" onClick={onCancel}>Cancelar</button>} {msg && <span className="text-sm">{msg}</span>}</div>}
-        {saved && <div className="rounded-2xl bg-white/50 p-2 text-xs">Última meta salva em {new Date(saved.createdAt).toLocaleString("pt-BR")}: {saved.energy.method === "formula" ? `TMB ${fmt(saved.energy.bmrKcal)} kcal → GET ${fmt(saved.energy.teeKcal)} kcal → ` : ""}meta final <b>{fmt(saved.energy.targetKcal)} kcal</b></div>}
-      </div>
-      {method === "manual" && <div className="card space-y-3 p-4">
-        <h3 className="text-sm font-semibold">Macronutrientes</h3>
+        </>}
+        {method === "manual" && <>
+        <h3 className="pt-1 text-sm font-semibold" data-testid="macros">Macronutrientes</h3>
+        {method === "manual" && manualMode === "g_kg" && <p className="text-xs text-slate-500">Em "Gramas por quilo" os macros seguem as gramas escolhidas ao lado.</p>}
         {MACRO_KEYS.map((k) => {
           const m = macros[k];
           const r = resolved?.macros[k];
+          const locked = method === "manual" && manualMode === "g_kg";
           return (
             <div key={k} className="grid grid-cols-[110px_1fr_90px] items-center gap-2 text-sm" data-testid={`macro-${k}`}>
               <span className="font-medium">{NUTRIENTS[k].label}</span>
-              <select className="input" aria-label={`Modo de ${NUTRIENTS[k].label}`} value={m?.mode ?? ""} onChange={(e) => e.target.value ? setMacro(k, e.target.value as MacroMode, m?.value ?? 0) : setMacros(Object.fromEntries(Object.entries(macros).filter(([x]) => x !== k)))}>
+              <select className="input" disabled={locked} aria-label={`Modo de ${NUTRIENTS[k].label}`} value={m?.mode ?? ""} onChange={(e) => e.target.value ? setMacro(k, e.target.value as MacroMode, m?.value ?? 0) : setMacros(Object.fromEntries(Object.entries(macros).filter(([x]) => x !== k)))}>
                 <option value="">sem meta</option>{MACRO_MODES.map((x) => <option key={x} value={x}>{MACRO_MODE_LABEL[x]}</option>)}
               </select>
-              <NumberInput aria-label={`Valor de ${NUTRIENTS[k].label}`} disabled={!m} value={m?.value ?? null} onValue={(v) => m && setMacro(k, m.mode, v ?? 0)} />
+              <NumberInput aria-label={`Valor de ${NUTRIENTS[k].label}`} disabled={!m || locked} value={m?.value ?? null} onValue={(v) => m && setMacro(k, m.mode, v ?? 0)} />
               {r && <div className="num col-span-2 col-start-2 -mt-1 text-xs text-slate-600" data-testid={`resolved-${k}`}>{fmt(r.gPerDay, 1)} g/dia · {fmt(r.gPerKg, 2)} g/kg · {fmt(r.kcal)} kcal · {fmt(r.pctOfTargetEnergy, 1)}% da meta</div>}
             </div>
           );
         })}
-        {resolved && (
+        {resolved && !(method === "manual" && manualMode === "g_kg") && (
           <div className="rounded-2xl bg-white/50 p-2 text-sm">
             Saldo de energia ainda disponível: <b className={resolved.unallocatedKcal < 0 ? "text-over" : ""}>{fmt(resolved.unallocatedKcal)} kcal</b>
             <div className="mt-1 flex flex-wrap gap-1">{MACRO_KEYS.map((k) => <button key={k} className="btn-ghost" onClick={() => setMacros(redistributeRemaining(input, k).macros)}>Distribuir saldo para {NUTRIENTS[k].label.toLowerCase()}</button>)}</div>
           </div>
         )}
         <p className="text-[11px] text-slate-500">Conversão 4 kcal/g (proteínas e carboidratos) e 9 kcal/g (lipídios). Editar um macro não altera os outros.</p>
-        <div className="flex flex-wrap items-center gap-2"><button className="btn-primary" onClick={save}>{edit ? "Salvar alterações" : "Salvar meta"}</button>{onCancel && <button className="btn" onClick={onCancel}>Cancelar</button>} {msg && <span className="text-sm">{msg}</span>}</div>
-      </div>}
+        </>}
+        {method === "formula" && <p className="text-[11px] text-slate-500">Os macronutrientes são definidos no cálculo manual.</p>}
+        {saveRow}
+      </div>
     </div>
   );
 }
@@ -190,8 +237,8 @@ export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string
           const e = t.energy;
           return {
             key: t.id, date: t.createdAt, title: `Meta: ${fmt(e.targetKcal)} kcal`,
-            chips: <><span className="chip">{e.method === "manual" ? "manual" : findFormula(e.formulaId ?? "")?.name ?? e.formulaId}</span>{Object.values(r.macros).map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label} {fmt(m.gPerKg, 1)} g/kg</span>)}</>,
-            body: editing === t.id ? <MetaForm key={t.id} patient={patient} date={dayOf(t.createdAt)} edit={t} onCancel={() => setEditing(null)} onSaved={(m) => { setMsg(m); setEditing(null); load(); }} /> : <TargetView t={{ method: e.method, formula: e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
+            chips: <><span className="chip">{e.method === "manual" ? manualEnergyLabel(e).split(" (")[0].toLowerCase() : findFormula(e.formulaId ?? "")?.name ?? e.formulaId}</span>{Object.values(r.macros).map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label} {fmt(m.gPerKg, 1)} g/kg</span>)}</>,
+            body: editing === t.id ? <MetaForm key={t.id} patient={patient} date={dayOf(t.createdAt)} edit={t} onCancel={() => setEditing(null)} onSaved={(m) => { setMsg(m); setEditing(null); load(); }} /> : <TargetView t={{ method: e.method, formula: e.method === "manual" ? manualEnergyLabel(e) : e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
             actions: editing === t.id ? undefined : <><button className="btn" onClick={() => { setAddingRaw(false); setEditing(t.id); }}><Pencil size={14} /> Editar</button><button className="btn-danger" onClick={() => confirm({ title: "Apagar esta meta?", danger: true, confirmLabel: "Apagar", message: `A meta de ${new Date(t.createdAt).toLocaleDateString("pt-BR")} sai da linha do tempo e da consulta desse dia. Dietas já publicadas não mudam.`, onConfirm: async () => { await api(`/clinical/meta/${t.id}`, { method: "DELETE" }); setMsg(""); await load(); } })}><Trash2 size={14} /> Apagar</button></>,
           };
         }) ?? null}

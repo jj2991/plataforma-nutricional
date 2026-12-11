@@ -222,7 +222,13 @@ export interface EnergyCalculation {
   adjustmentKcal?: number | null; // déficit/superávit
   targetKcal: number; // meta final prescrita
   warnings?: string[];
+  /** Cálculo manual: valor direto, regra de bolso (kcal/kg) ou gramas por quilo de cada macro */
+  manual?: ManualEnergy | null;
 }
+export type ManualEnergy =
+  | { mode: "kcal" }
+  | { mode: "regra_bolso"; kcalPerKg: number; weightKg: number }
+  | { mode: "g_kg"; proteinGPerKg: number; carbohydrateGPerKg: number; lipidsGPerKg: number; weightKg: number };
 
 export interface EnergyOptions {
   activityLevel?: ActivityLevelId;
@@ -280,6 +286,24 @@ export function eerCategoryForFactor(pal: number): EerCategory {
   return "very_active";
 }
 
-export function manualEnergy(targetKcal: number): EnergyCalculation {
-  return { method: "manual", targetKcal };
+export function manualEnergy(targetKcal: number, manual?: ManualEnergy | null): EnergyCalculation {
+  if (manual?.mode === "regra_bolso") {
+    const kcal = manual.kcalPerKg * manual.weightKg;
+    if (!(kcal > 0)) throw new Error("Informe o peso e as kcal por quilo");
+    return { method: "manual", targetKcal: kcal, manual };
+  }
+  if (manual?.mode === "g_kg") {
+    const kcal = (manual.proteinGPerKg * 4 + manual.carbohydrateGPerKg * 4 + manual.lipidsGPerKg * 9) * manual.weightKg;
+    if (!(kcal > 0)) throw new Error("Informe o peso e as gramas por quilo");
+    return { method: "manual", targetKcal: kcal, manual };
+  }
+  return { method: "manual", targetKcal, manual: manual ? { mode: "kcal" } : null };
+}
+/** Como a meta manual foi calculada, para mostrar nas telas e no resumo. */
+export function manualEnergyLabel(e: Pick<EnergyCalculation, "manual">): string {
+  const m = e.manual;
+  const n = (v: number, d = 1) => v.toLocaleString("pt-BR", { maximumFractionDigits: d });
+  if (m?.mode === "regra_bolso") return `Regra de bolso (${n(m.kcalPerKg)} kcal/kg)`;
+  if (m?.mode === "g_kg") return `Gramas por quilo (P ${n(m.proteinGPerKg)} · C ${n(m.carbohydrateGPerKg)} · G ${n(m.lipidsGPerKg)} g/kg)`;
+  return "Cálculo manual";
 }

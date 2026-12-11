@@ -61,7 +61,7 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await page.getByRole("button", { name: "Novo cálculo" }).click();
   await expect(page.getByLabel("Peso atual (kg)")).toHaveValue("86");
   await expect(page.getByLabel("Altura (m)")).toHaveValue("1,78");
-  await page.getByLabel("Calcular por fórmula").check();
+  await expect(page.getByRole("radio", { name: "Calcular por fórmula" })).toHaveAttribute("aria-checked", "true"); // começa na fórmula
   await expect(page.getByLabel("Valor de Proteínas")).toHaveCount(0); // macros só na meta manual
   await page.getByLabel("Fórmula", { exact: true }).selectOption("mifflin_st_jeor");
   await page.getByText("Pouca", { exact: true }).click();
@@ -71,7 +71,7 @@ test("evolução, protocolos e gasto energético do paciente de demonstração",
   await page.getByLabel("Fórmula", { exact: true }).selectOption("eer_iom_2023");
   await expect(page.getByTestId("resultado-energia")).toContainText("—");
   // Vírgula decimal: "2,5" g/kg não pode virar "25" nem perder a vírgula
-  await page.getByLabel("Meta manual").check();
+  await page.getByRole("radio", { name: "Cálculo manual" }).click();
   const prot = page.getByLabel("Valor de Proteínas");
   await expect(prot).not.toHaveValue("");
   await prot.selectText();

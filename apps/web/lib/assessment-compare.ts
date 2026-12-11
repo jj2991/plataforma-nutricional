@@ -59,7 +59,8 @@ export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comp
     rows: ds.map((d) => {
       const values = rows.map(({ a, s }) => num(d.get(a, s)));
       const known = values.filter((v): v is number => v !== null);
-      const delta = known.length > 1 ? known[known.length - 1] - known[0] : null;
+      // Diferença entre as duas últimas avaliações que têm a medida
+      const delta = known.length > 1 ? known[known.length - 1] - known[known.length - 2] : null;
       const good = delta === null || Math.abs(delta) < 1e-9 || d.downGood === undefined ? null : (delta < 0) === d.downGood;
       return { key: d.key, label: d.label, unit: d.unit, dec: d.dec, values, delta, good };
     }).filter((r) => r.values.some((v) => v !== null)),

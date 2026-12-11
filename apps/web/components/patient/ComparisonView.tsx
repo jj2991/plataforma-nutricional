@@ -4,7 +4,7 @@ import { fmt } from "@porcao/core";
 import { EvolutionCharts } from "./EvolutionCharts";
 import { shortDate, type Comparison } from "@/lib/assessment-compare";
 
-export function ComparisonView({ c, testId = "quadro-evolucao", footnote = "Diferença entre a primeira e a última avaliação com a medida." }: { c: Comparison; testId?: string; footnote?: string }) {
+export function ComparisonView({ c, testId = "quadro-evolucao", footnote = "Diferença entre as duas últimas avaliações com a medida." }: { c: Comparison; testId?: string; footnote?: string }) {
   const n = c.dates.length;
   return (
     <>
