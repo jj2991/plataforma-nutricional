@@ -40,16 +40,19 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   const span = c.dates.length > 1 ? `${c.dates.length} avaliações  ·  ${shortDate(c.dates[0])} a ${shortDate(c.dates.at(-1)!)}` : `Avaliação de ${shortDate(c.dates[0] ?? "")}`;
   let y = drawHeader(doc, { title: "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, join([span, v.brand])] }) + 22;
 
-  // Quadro numérico: até 6 datas por bloco; com mais, os blocos são equilibrados e cada um começa numa página
+  // Quadro numérico: até 6 datas por bloco (8 quando passa de 12); com mais, os blocos são equilibrados e cada um começa numa página
   // (a coluna Diferença vai no último). Cada bloco cabe inteiro numa página.
   const n = c.dates.length, showDelta = n > 1;
-  const nChunks = Math.max(1, Math.ceil(n / 6));
+  const maxPer = n > 12 ? 8 : 6; // muitas avaliações: colunas um pouco mais estreitas, menos páginas
+  const nChunks = Math.max(1, Math.ceil(n / maxPer));
   const per = Math.ceil(n / nChunks);
   const labelW = 128, rowH = 14.5, groupH = 20, headRowH = 20, methodRowH = 15;
   const chunks: number[][] = [];
   for (let i = 0; i < n; i += per) chunks.push(Array.from({ length: Math.min(per, n - i) }, (_, k) => i + k));
   const colW = (inner - labelW) / (per + (showDelta ? 1 : 0));
-  const methodsShort = c.methods.map(shortMethod);
+  const narrow = colW < 50;
+  const colMethod = (m: string) => (narrow ? shortMethod(m).replace(" dobras", "") : shortMethod(m));
+  const methodsShort = c.methods.map(colMethod);
   let cols: number[] = []; let withDelta = false;
   const deltaX = () => M + labelW + cols.length * colW;
   const header = () => {
@@ -89,7 +92,7 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   const notes = [
     showDelta ? "Diferença: entre as duas últimas avaliações que têm a medida. Verde = melhora; vermelho = piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
     c.methodChanged.some(Boolean) ? "* Método de composição diferente da avaliação anterior: compare os percentuais com cautela." : "",
-    usedMethods.length ? `Métodos: ${usedMethods.map((m) => `${shortMethod(m)} = ${m}`).join("; ")}.` : "",
+    usedMethods.length ? `Métodos: ${usedMethods.map((m) => `${colMethod(m)} = ${m}`).join("; ")}.` : "",
     "— = medida não registrada nesta avaliação.",
   ].filter(Boolean);
   doc.font(FONT.R).fontSize(7.5);
@@ -134,9 +137,11 @@ function chart(doc: PDFKit.PDFDocument, m: (typeof CHARTS)[number], pts: { date:
   doc.moveTo(xs[0], py(vals[0]));
   vals.forEach((v, i) => { if (i) doc.lineTo(xs[i], py(v)); });
   doc.lineWidth(1.6).strokeColor(m.color).stroke();
+  // Com muitos pontos, só os pontos com rótulo ganham bolinha (senão a linha vira um cordão)
+  const many = vals.length > 24;
   const r = vals.length > 12 ? 1.8 : 2.5;
   vals.forEach((v, i) => {
-    doc.circle(xs[i], py(v), r).lineWidth(1.1).fillAndStroke("#ffffff", m.color);
+    if (!many || values.has(i) || i === 0 || i === vals.length - 1) doc.circle(xs[i], py(v), r).lineWidth(1.1).fillAndStroke("#ffffff", m.color);
     const align = xs[i] < L + 14 ? "left" : xs[i] > R - 14 ? "right" : "center";
     const bx = align === "left" ? xs[i] - 6 : align === "right" ? xs[i] - 38 : xs[i] - 22;
     if (values.has(i)) doc.font("Helvetica-Bold").fillColor(INK).fontSize(7.5).text(fmt(v, 1), bx, py(v) - 11, { width: 44, align, lineBreak: false }).font("Helvetica");

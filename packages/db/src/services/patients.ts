@@ -405,7 +405,7 @@ export async function setAppAccess(actor: Actor, id: string, v: { enabled?: bool
 }
 
 // ───── Comparação de avaliações (PDF) ─────
-const cleanIds = (ids: string[]) => [...new Set(ids.map((x) => String(x).trim()).filter(Boolean))].slice(0, 30);
+const cleanIds = (ids: string[]) => [...new Set(ids.map((x) => String(x).trim()).filter(Boolean))].slice(0, 300); // "Todas" pode passar de 30 avaliações (pacientes antigos do Dietbox)
 /** Link assinado do PDF (30 dias) para enviar ao paciente por WhatsApp/e-mail. */
 export async function shareAssessments(actor: Actor, patientId: string, ids: string[]) {
   requireNutritionist(actor);

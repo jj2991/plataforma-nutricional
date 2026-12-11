@@ -79,7 +79,7 @@ async function main() {
     };
   };
   const patient = { sex: "M" as const, birthDate: "1990-05-05" };
-  for (const n of [2, 4, 12]) {
+  for (const n of [2, 4, 12, 60]) {
     const list = Array.from({ length: n }, (_, i) => mk(i, n));
     writeFileSync(path.join(out, `avaliacoes-${n}.pdf`), await renderAssessmentComparisonPdf({ patientName: "Paciente Fictício da Silva", c: compareAssessments(list, patient) }));
   }
