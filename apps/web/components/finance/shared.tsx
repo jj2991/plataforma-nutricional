@@ -103,7 +103,7 @@ export function EntryForm({ patient, entry, onSaved, onCancel }: FormProps) {
           <button type="button" role="radio" aria-checked={!f.paid} className={!f.paid ? "tab-active" : "tab"} onClick={() => setF({ ...f, paid: false })}>{kind === "despesa" ? "A pagar" : "A receber"}</button>
         </div></div>
       {kind === "receita" ? <div><label className="label" htmlFor={`lc-sess-${pid}`}>Consultas incluídas</label><NumberInput id={`lc-sess-${pid}`} integer value={f.sessions} onValue={(v) => setF({ ...f, sessions: v })} /></div> : <div />}
-      <div><label className="label" htmlFor={`lc-obs-${pid}`}>Observação</label><input id={`lc-obs-${pid}`} className="input" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
+      <div><label className="label" htmlFor={`lc-obs-${pid}`}>Observação</label><textarea id={`lc-obs-${pid}`} className="input" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
       <div className="flex items-center justify-end gap-2 md:col-span-4">
         {err && <p className="mr-auto text-sm text-red-600">{err}</p>}
         <button type="button" className="btn" onClick={onCancel}>Cancelar</button>

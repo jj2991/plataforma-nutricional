@@ -37,8 +37,8 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   const { doc, done } = newPdf({ title: `Comparação de avaliações — ${v.patientName}`, author: pro.fullName });
   const W = doc.page.width, H = doc.page.height, inner = W - 2 * M, bottom = H - FOOTER_SPACE;
   const proLine = join([pro.fullName, crnText(pro.crn)]);
-  const span = c.dates.length > 1 ? `${c.dates.length} avaliações  ·  ${shortDate(c.dates[0])} a ${shortDate(c.dates.at(-1)!)}` : `Avaliação de ${shortDate(c.dates[0] ?? "")}`;
-  let y = drawHeader(doc, { title: "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, join([span, v.brand])] }) + 22;
+  // Jorge (11/12): sem a linha "N avaliações · data a data" no cabeçalho
+  let y = drawHeader(doc, { title: "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, v.brand ?? ""] }) + 22;
 
   // Quadro numérico: até 6 datas por bloco (8 quando passa de 12); com mais, os blocos são equilibrados e cada um começa numa página
   // (a coluna Diferença vai no último). Cada bloco cabe inteiro numa página.
@@ -62,7 +62,7 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
     if (withDelta) doc.fillColor("#cfe8d2").text("Diferença", deltaX(), y + 6, { width: colW - 8, align: "right", lineBreak: false });
     y += headRowH;
     doc.font(FONT.R).fontSize(7).fillColor(COLOR.muted).text("Método", M + 8, y + 4.5, { width: labelW - 12, lineBreak: false });
-    cols.forEach((di, i) => doc.fillColor(c.methodChanged[di] ? "#B45309" : COLOR.muted).text(`${methodsShort[di]}${c.methodChanged[di] ? "*" : ""}`, M + labelW + i * colW + 2, y + 4.5, { width: colW - 10, align: "right", lineBreak: false, ellipsis: true, height: 9 }));
+    cols.forEach((di, i) => doc.fillColor(c.methodChanged[di] ? "#B45309" : COLOR.muted).text(methodsShort[di], M + labelW + i * colW + 2, y + 4.5, { width: colW - 10, align: "right", lineBreak: false, ellipsis: true, height: 9 }));
     y += methodRowH;
     doc.moveTo(M, y).lineTo(M + inner, y).lineWidth(0.5).strokeColor(COLOR.line).stroke();
   };
@@ -88,18 +88,8 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
       });
     }
   });
-  const usedMethods = [...new Set(c.methods.filter((m) => shortMethod(m) !== m && shortMethod(m) !== "—"))];
-  const notes = [
-    showDelta ? "Diferença: entre as duas últimas avaliações que têm a medida. Verde = melhora; vermelho = piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
-    c.methodChanged.some(Boolean) ? "* Método de composição diferente da avaliação anterior: compare os percentuais com cautela." : "",
-    usedMethods.length ? `Métodos: ${usedMethods.map((m) => `${colMethod(m)} = ${m}`).join("; ")}.` : "",
-    "— = medida não registrada nesta avaliação.",
-  ].filter(Boolean);
-  doc.font(FONT.R).fontSize(7.5);
-  const notesH = notes.reduce((h, t) => h + doc.heightOfString(t, { width: inner }) + 2, 0);
-  if (y + 10 + notesH > bottom) { doc.addPage(); y = M; } else y += 10;
-  for (const t of notes) { doc.fillColor(COLOR.muted).text(t, M, y, { width: inner }); y = doc.y + 2; }
-  y += 18;
+  // Jorge (11/12): sem a legenda embaixo da tabela (Diferença, métodos, "—")
+  y += 28;
 
   // Gráficos (só com duas avaliações ou mais e a medida em pelo menos duas), 3 por linha
   const charts = CHARTS.map((m) => ({ m, pts: c.points.map((p) => ({ date: p.date, v: p[m.key] as number | null })).filter((p) => typeof p.v === "number") as { date: string; v: number }[] })).filter((x) => x.pts.length >= 2);
@@ -128,12 +118,24 @@ function chart(doc: PDFKit.PDFDocument, m: (typeof CHARTS)[number], pts: { date:
   doc.fillColor(MUTED).fontSize(8.5).text(m.label, x0 + 9, y0 + 8, { width: w / 2 });
   doc.font("Helvetica-Bold").fillColor(good === null ? MUTED : good ? GOOD : BAD).text(`${delta > 0 ? "+" : ""}${fmt(delta, 1)} ${m.unit}`, x0 + w / 2, y0 + 8, { width: w / 2 - 9, align: "right" });
   doc.fillColor(BRAND.colors.navy).fontSize(12).text(`${fmt(last, 1)} ${m.unit}`, x0 + 9, y0 + 21).font("Helvetica");
-  const L = x0 + 16, R = x0 + w - 16, T = y0 + 52, B = y0 + h - 18;
+  // Jorge (11/12): todas as datas escolhidas aparecem na base. Pontos com espaço igual entre si (não pela distância no
+  // tempo) e, se não couberem deitadas, as datas ficam inclinadas.
+  const n = pts.length;
+  const dupMonth = new Set(pts.map((p) => p.date.slice(0, 7))).size < n;
+  const dateText = (d: string) => (dupMonth ? shortDate(d) : axisDate(d));
+  const L0 = x0 + 16, R0 = x0 + w - 16;
+  const step = n > 1 ? (R0 - L0) / (n - 1) : 0;
+  doc.font("Helvetica").fontSize(7);
+  const labelW = Math.max(...pts.map((p) => doc.widthOfString(dateText(p.date))));
+  const tilt = n > 1 && step < labelW + 6;
+  const L = L0 + (tilt ? 4 : 0), R = R0, T = y0 + 52, B = y0 + h - (tilt ? 34 : 18);
+  const xs = pts.map((_, i) => (n > 1 ? L + (i * (R - L)) / (n - 1) : (L + R) / 2));
   const min = Math.min(...vals), max = Math.max(...vals), pad = (max - min) * 0.2 || 1, lo = min - pad, hi = max + pad;
-  const t = pts.map((p) => new Date(p.date + "T12:00").getTime()), span = t[t.length - 1] - t[0];
-  const xs = t.map((ti, i) => L + (span ? (ti - t[0]) / span : i / Math.max(1, t.length - 1)) * (R - L));
   const py = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (B - T);
-  const { values, dates } = chartLabels(xs, vals, 26, 40);
+  // Inclinadas, as datas precisam de ~10 pt entre si; só com dezenas de avaliações algumas ficam de fora
+  const lbl = chartLabels(xs, vals, 26, tilt ? 10 : 40);
+  const values = lbl.values;
+  const dates = step >= 10 || !tilt ? new Set(pts.map((_, i) => i)) : lbl.dates;
   doc.moveTo(L - 6, B).lineTo(R + 6, B).lineWidth(0.5).strokeColor("#D1D5DB").stroke();
   doc.moveTo(xs[0], py(vals[0]));
   vals.forEach((v, i) => { if (i) doc.lineTo(xs[i], py(v)); });
@@ -146,6 +148,11 @@ function chart(doc: PDFKit.PDFDocument, m: (typeof CHARTS)[number], pts: { date:
     const align = xs[i] < L + 14 ? "left" : xs[i] > R - 14 ? "right" : "center";
     const bx = align === "left" ? xs[i] - 6 : align === "right" ? xs[i] - 38 : xs[i] - 22;
     if (values.has(i)) doc.font("Helvetica-Bold").fillColor(INK).fontSize(7.5).text(fmt(v, 1), bx, py(v) - 11, { width: 44, align, lineBreak: false }).font("Helvetica");
-    if (dates.has(i)) doc.fillColor(MUTED).fontSize(7).text(axisDate(pts[i].date), bx, B + 4, { width: 44, align, lineBreak: false });
+    if (!dates.has(i)) return;
+    if (!tilt) doc.fillColor(MUTED).fontSize(7).text(dateText(pts[i].date), bx, B + 4, { width: 44, align, lineBreak: false });
+    else {
+      const t = dateText(pts[i].date), tw = doc.fontSize(7).widthOfString(t);
+      doc.save().translate(xs[i] + 2, B + 4).rotate(-50).fillColor(MUTED).text(t, -tw, 0, { width: tw + 2, lineBreak: false }).restore();
+    }
   });
 }

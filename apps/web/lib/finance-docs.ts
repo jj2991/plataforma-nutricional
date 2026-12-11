@@ -9,8 +9,6 @@ const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency"
 const dataBR = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
 const dataExtenso = (d: string) => { const [y, m, dd] = d.slice(0, 10).split("-").map(Number); return `${dd} de ${MESES[m - 1].toLowerCase()} de ${y}`; };
 
-const proLines = (p: ReceiptPro, withAddress: boolean): [string, string][] => [["Nome", p.fullName], ["CRN", crnValue(p.crn)], ["CPF", p.cpf], ...(withAddress ? [["Endereço", p.address] as [string, string]] : [])];
-
 export interface ReceiptPro { fullName: string; crn: string; cpf: string; phone: string; address: string; city: string }
 export interface Receipt {
   number: number; description: string; amountCents: number; entryDate: string; method: string | null; sessionsIncluded: number;
@@ -21,7 +19,7 @@ const cpfFmt = (c: string) => { const d = c.replace(/\D/g, ""); return d.length 
 export async function renderReceiptPdf(r: Receipt): Promise<Buffer> {
   const pro = r.professional;
   const { doc, done } = newPdf({ title: "Recibo", author: pro.fullName });
-  const top = drawHeader(doc, { title: "Recibo", lines: proLines(pro, true) });
+  const top = drawHeader(doc, { title: "Recibo" }); // Jorge (11/12): cabeçalho só com "Recibo"
   const W = doc.page.width - 2 * M;
   const payer = r.payerName ? `${r.payerName}${r.payerCpf ? `, CPF ${cpfFmt(r.payerCpf)}` : ", CPF não informado"}` : "________________________________________";
   const sessoes = r.sessionsIncluded > 1 && !r.description.includes(String(r.sessionsIncluded)) ? ` (${r.sessionsIncluded} consultas)` : "";
@@ -57,7 +55,7 @@ const METODO_CURTO: Record<string, string> = { credito: "Crédito", debito: "Dé
 export async function renderFinancePdf(r: FinanceReport): Promise<Buffer> {
   const periodo = r.month ? `${MESES[r.month - 1]} de ${r.year}` : `Ano de ${r.year}`;
   const { doc, done } = newPdf({ title: `Financeiro — ${periodo}`, author: r.professional.fullName });
-  let y = drawHeader(doc, { title: "Financeiro", subtitle: periodo, lines: proLines(r.professional, false) }) + 20;
+  let y = drawHeader(doc, { title: "Financeiro", subtitle: periodo }) + 20; // Jorge (11/12): sem nome/CRN/CPF no cabeçalho
   const W = doc.page.width - 2 * M, bottom = doc.page.height - FOOTER_SPACE;
 
   // Totais em cartões

@@ -30,7 +30,7 @@ export function AnamneseView({ data }: { data: Anamnesis }) {
   ];
   return (
     <dl className="grid gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[130px_1fr] sm:gap-y-1.5 [&_dd]:mb-1.5 sm:[&_dd]:mb-0">
-      {rows.filter(([, v]) => v && v.trim()).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold text-slate-500">{k}</dt><dd className="text-slate-800">{v}</dd></div>)}
+      {rows.filter(([, v]) => v && v.trim()).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold text-slate-500">{k}</dt><dd className="whitespace-pre-line text-slate-800">{v}</dd></div>)}
     </dl>
   );
 }

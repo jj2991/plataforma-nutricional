@@ -51,7 +51,7 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
               <input className="input" placeholder="Modalidade" aria-label="Modalidade" value={x.modality} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, modality: e.target.value } : y)) })} />
               <NumberInput placeholder="vezes/semana" aria-label="Frequência semanal" value={x.frequencyPerWeek} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, frequencyPerWeek: v } : y)) })} />
               <NumberInput integer placeholder="minutos" aria-label="Duração em minutos" value={x.durationMin} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, durationMin: v } : y)) })} />
-              <input className="input md:col-span-2" placeholder="Observações" aria-label="Observações do exercício" value={x.notes} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, notes: e.target.value } : y)) })} />
+              <textarea rows={1} className="input md:col-span-2" placeholder="Observações" aria-label="Observações do exercício" value={x.notes} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, notes: e.target.value } : y)) })} />
             </div>
           ))}
           <button className="btn-ghost" onClick={() => setA({ ...a, exercise: [...a.exercise, { modality: "", frequencyPerWeek: null, durationMin: null, notes: "" }] })}>+ Modalidade</button>
@@ -60,7 +60,7 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
         {T("4. Medicamentos em uso", "medications")}
         <div className="grid grid-cols-3 gap-2">
           <div><label className="label" htmlFor="an-bowel">5. Evacuações por semana</label><NumberInput id="an-bowel" value={a.bowel.timesPerWeek} onValue={(v) => setA({ ...a, bowel: { ...a.bowel, timesPerWeek: v } })} /></div>
-          <div className="col-span-2"><label className="label" htmlFor="an-bowel-n">Observações intestinais</label><input id="an-bowel-n" className="input" value={a.bowel.notes} onChange={(e) => setA({ ...a, bowel: { ...a.bowel, notes: e.target.value } })} /></div>
+          <div className="col-span-2"><label className="label" htmlFor="an-bowel-n">Observações intestinais</label><textarea id="an-bowel-n" rows={2} className="input" value={a.bowel.notes} onChange={(e) => setA({ ...a, bowel: { ...a.bowel, notes: e.target.value } })} /></div>
         </div>
         {T("6. Suplementos em uso", "supplements")}
         <div><label className="label" htmlFor="an-alg">7. Alergia alimentar (separe por vírgula)</label><input id="an-alg" className="input" value={lists.allergies} onChange={(e) => setLists({ ...lists, allergies: e.target.value })} /></div>

@@ -119,7 +119,7 @@ export function TemplateForm({ initial, onSaved, onCancel, existingId }: { initi
           </select></div>
         <div><label className="label" htmlFor="tf-tags">Tags (vírgula)</label><input id="tf-tags" className="input" value={d.tags} onChange={(e) => setD({ ...d, tags: e.target.value })} placeholder="hipertrofia, rápido" /></div>
         <div><label className="label" htmlFor="tf-group">Grupo de versões (opcional)</label><input id="tf-group" className="input" value={d.groupName} onChange={(e) => setD({ ...d, groupName: e.target.value })} placeholder="Almoço arroz/feijão/frango" /></div>
-        <div><label className="label" htmlFor="tf-notes">Observações</label><input id="tf-notes" className="input" value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></div>
+        <div><label className="label" htmlFor="tf-notes">Observações</label><textarea id="tf-notes" className="input" rows={2} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></div>
       </div>
       <div><label className="label" htmlFor="tf-prep">Modo de preparo</label><textarea id="tf-prep" className="input" rows={2} value={d.preparation} onChange={(e) => setD({ ...d, preparation: e.target.value })} /></div>
       <ItemsEditor items={d.items} onChange={(items) => setD({ ...d, items })} />

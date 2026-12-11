@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput, type EnergyCalculation, manualEnergyLabel, type ManualEnergy } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
-import { findFormula } from "@porcao/core";
+import { findFormula, compositionSummary, ageOn } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { numToInput, parseNum } from "@/lib/num";
 import { NumberInput } from "../NumberInput";
@@ -10,6 +10,14 @@ import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { TargetView } from "./views";
 import type { PatientInfo } from "./PatientChart";
+
+type LeanSource = { date: string; weightKg: number | null; heightCm: number | null; method: string | null; skinfolds: Record<string, number | null>; circumferences: Record<string, { value?: number | null }>; bioimpedance: { bodyFatPct?: number } | null; result: { imported?: { bodyFatPct?: number } } | null };
+/** Massa magra (kg) de uma avaliação, pelo mesmo cálculo da aba Avaliação física. */
+function leanOf(a: LeanSource, p: PatientInfo): number | null {
+  try {
+    return compositionSummary({ sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: a.result?.imported?.bodyFatPct ?? null, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences?.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null }).leanKg;
+  } catch { return null; }
+}
 
 function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { patient: PatientInfo; date: string; onSaved: (msg: string) => void; edit?: SavedTarget; onCancel?: () => void }) {
   const e0 = edit?.energy;
@@ -29,12 +37,15 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   const [adj, setAdj] = useState(e0?.adjustmentKcal ? numToInput(e0.adjustmentKcal) : "0"); const [ffm, setFfm] = useState(e0?.params?.fatFreeMassKg ? numToInput(e0.params.fatFreeMassKg) : "");
   const [weight, setWeight] = useState<{ kg: string; date: string | null; note: string }>(edit ? { kg: numToInput(edit.input.referenceWeightKg), date: edit.input.referenceWeightDate ?? null, note: edit.input.referenceWeightNote ?? "peso atual" } : { kg: "", date: null, note: "peso atual" });
   const [heightM, setHeightM] = useState("");
+  const [lastLean, setLastLean] = useState<{ kg: number; date: string } | null>(null);
   const height = heightM ? (parseNum(heightM) ?? 0) * 100 || null : null;
   const [macros, setMacros] = useState<TargetInput["macros"]>(edit?.input.macros ?? { protein_g: { mode: "g_per_kg", value: 2 } });
   const [saved, setSaved] = useState<{ createdAt: string; energy: { method: string; bmrKcal?: number; teeKcal?: number; targetKcal: number; formulaId?: string } } | null>(null);
   const [msg, setMsg] = useState("");
   useEffect(() => {
-    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a && !edit) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm)))); });
+    api(`/patients/${patient.id}/assessments`).then((l) => { const a = [...l].reverse().find((x: { weightKg: number | null }) => x.weightKg); if (a && !edit) { setWeight((w) => ({ ...w, kg: numToInput(a.weightKg), date: a.date })); } const h = [...l].reverse().find((x: { heightCm: number | null }) => x.heightCm); if (h) setHeightM(maskHeight(String(Math.round(h.heightCm))));
+      // Massa livre de gordura (massa magra) da avaliação mais recente que tem composição corporal
+      for (const x of [...l].reverse() as LeanSource[]) { const kg = leanOf(x, patient); if (kg != null) { setLastLean({ kg, date: x.date }); break; } } });
     if (!edit) api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setKcal(String(Math.round(t.input.energyKcal))); } });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,7 +158,11 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
                 {useInjury && <select className="input mt-1" aria-label="Fator de injúria" value={injury} onChange={(e) => setInjury(e.target.value)}>{INJURY_FACTORS.filter((x) => x.factor > 1).map((x) => <option key={x.id} value={x.factor}>{x.label} ({fmt(x.factor, 1)})</option>)}</select>}
               </div>
               <div><label className="label" htmlFor="mt-adj">Ajuste (kcal)</label><input id="mt-adj" className="input" placeholder="ex.: -300" value={adj} onChange={(e) => setAdj(e.target.value)} /></div>
-              {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} /></div>}
+              {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} />
+                <button type="button" className="btn-ghost mt-1 px-2 py-1 text-xs" disabled={!lastLean} data-testid="importar-mlg" onClick={() => lastLean && setFfm(numToInput(Math.round(lastLean.kg * 10) / 10))}
+                  title={lastLean ? `Massa magra da avaliação de ${new Date(lastLean.date + "T12:00").toLocaleDateString("pt-BR")}` : "Nenhuma avaliação física com composição corporal"}>
+                  {lastLean ? "Importar da última avaliação" : "Sem avaliação com massa magra"}</button>
+                {lastLean && <p className="ml-2 text-[11px] text-slate-500">{fmt(lastLean.kg, 1)} kg em {new Date(lastLean.date + "T12:00").toLocaleDateString("pt-BR")}</p>}</div>}
             </div>
             <p className="text-[11px] text-slate-500">Dados usados: {patient.sex ? (patient.sex === "F" ? "feminino" : "masculino") : "sexo não informado"}, {patient.age != null ? `${patient.age} anos` : "idade não informada"}, {weight.kg || "?"} kg, {heightM || "?"} m.</p>
           </div>

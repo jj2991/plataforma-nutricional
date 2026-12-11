@@ -15,7 +15,7 @@ export interface PlanPdfInput {
   footer?: string; draft?: boolean; planName?: string; professional?: PdfProfessional | null;
 }
 const { R, B } = FONT;
-const { ink: INK, muted: MUTED, soft: SOFT, line: LINE, tint: TINT } = COLOR;
+const { ink: INK, muted: MUTED, soft: SOFT, line: LINE } = COLOR;
 
 export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
   const pro = v.professional ?? {};
@@ -25,9 +25,8 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
   const bottom = H - FOOTER_SPACE;
   const pageRoom = bottom - M; // altura útil de uma página sem cabeçalho
   const proLine1 = join([pro.fullName, crnText(pro.crn)]);
-  const proLine2 = join([pro.phone, instagramHandle(pro.instagram), pro.email]);
-
-  let y = drawHeader(doc, { title: "Plano alimentar", subtitle: v.patientName, lines: [proLine1, proLine2] }) + 24;
+  // Jorge (11/12): "Plano alimentar de" e, embaixo, o nome; o @ fica na linha de baixo do telefone
+  let y = drawHeader(doc, { title: "Plano alimentar de", subtitle: v.patientName, lines: [proLine1, pro.phone ?? "", instagramHandle(pro.instagram), pro.email ?? ""] }) + 24;
   const newPage = () => { doc.addPage(); y = M; };
 
   // Colunas dos alimentos: descrição (esquerda) e quantidade (direita)
@@ -136,7 +135,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
   function drawNote(n: { label: string; text: string }) {
     const nh = noteH(n);
     ensure(nh);
-    doc.roundedRect(M + 8, y + 2, width - 8, nh - 4, 6).fill(TINT);
+    // Jorge (11/12): sem o fundo cinza; fica só o filete verde
     doc.rect(M + 8, y + 2, 2.5, nh - 4).fill(COLOR.green);
     doc.font(B).fontSize(9).fillColor(COLOR.greenDark).text(`${n.label}: `, M + 20, y + 8, { width: width - 32, continued: true })
       .font(R).fillColor(MUTED).text(n.text);

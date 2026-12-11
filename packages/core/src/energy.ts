@@ -249,7 +249,8 @@ export function calculateEnergy(formulaId: string, params: EnergyParams, opts: E
   const f = findFormula(formulaId);
   if (!f) throw new Error(`Fórmula desconhecida: ${formulaId}`);
   const missing = f.params.filter((k) => params[k] === undefined || params[k] === null || Number.isNaN(params[k]));
-  if (missing.length) throw new Error(`Faltam dados para ${f.name}: ${missing.join(", ")}`);
+  const PARAM_PT: Record<string, string> = { fatFreeMassKg: "massa livre de gordura", weightKg: "peso", heightCm: "altura", ageYears: "idade", sex: "sexo" };
+  if (missing.length) throw new Error(`Faltam dados para ${f.name}: ${missing.map((k) => PARAM_PT[k] ?? k).join(", ")}`);
   const level = o.activityLevel ? findActivityLevel(o.activityLevel) : undefined;
   const factor = o.activityFactor ?? level?.factor ?? 1;
   const injury = o.injuryFactor ?? 1;

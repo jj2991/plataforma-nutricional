@@ -103,7 +103,7 @@ export function AppointmentModal({ initial, fixedPatient, baseDate, onClose, onS
             {STATUS_OPTIONS[forecast ? "previsao" : "horario"].map(([k, l]) => <button key={k} type="button" aria-pressed={d.status === k} className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${d.status === k ? "border-navy-900 bg-navy-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`} onClick={() => setD({ ...d, status: k })}>{l}</button>)}
           </div>
         </div>
-        {kind !== "livre" && <div><label className="label" htmlFor="ag-obs">Observação</label><input id="ag-obs" className="input" placeholder={forecast ? "Ex.: mandar mensagem na semana" : "Opcional"} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></div>}
+        {kind !== "livre" && <div><label className="label" htmlFor="ag-obs">Observação</label><textarea id="ag-obs" className="input" rows={2} placeholder={forecast ? "Ex.: mandar mensagem na semana" : "Opcional"} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></div>}
         {err && <p className="text-sm text-red-600">{err}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           {d.id ? <button className="btn-danger" type="button" onClick={() => confirm({ title: "Remover este agendamento?", danger: true, confirmLabel: "Remover", message: "Ele sai da agenda. Se a ideia é só registrar que o paciente desmarcou, use a situação “Cancelada” (fica riscado na agenda).", onConfirm: async () => { await api(`/appointments/${d.id}`, { method: "DELETE" }); onSaved(); } })}><Trash2 size={14} /> Remover</button> : <span />}

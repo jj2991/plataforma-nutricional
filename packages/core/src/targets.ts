@@ -8,7 +8,7 @@ import { ATWATER, MACRO_KEYS, type MacroKey, type Totals } from "./nutrients";
 export const MACRO_MODES = ["g_per_kg", "g_per_day", "pct_energy"] as const;
 export type MacroMode = (typeof MACRO_MODES)[number];
 export const MACRO_MODE_LABEL: Record<MacroMode, string> = {
-  g_per_kg: "g/kg/dia",
+  g_per_kg: "g/kg",
   g_per_day: "g/dia",
   pct_energy: "% da meta energética",
 };

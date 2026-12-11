@@ -2,9 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ageOn, CIRCUMFERENCES, compositionSummary, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
-import { ComparisonView } from "./ComparisonView";
 import { Comparador } from "./Comparador";
-import { compareAssessments } from "@/lib/assessment-compare";
 import { useConfirm } from "../ConfirmDialog";
 import { Timeline } from "./Timeline";
 import { AssessmentView } from "./views";
@@ -157,7 +155,6 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
           };
         }) ?? null}
       />
-      <Evolucao list={list ?? []} patient={patient} />
     </div>
   );
 }
@@ -203,14 +200,3 @@ function ResultBox({ a }: { a: Assessment }) {
   );
 }
 
-function Evolucao({ list, patient }: { list: Assessment[]; patient: PatientInfo }) {
-  // Só a primeira e a última avaliação (o comparador no topo escolhe outras)
-  const c = useMemo(() => { const s = [...list].sort((a, b) => a.date.localeCompare(b.date)); return compareAssessments(s.length > 1 ? [s[0], s[s.length - 1]] : s, patient); }, [list, patient]);
-  if (!list.length) return null;
-  return (
-    <div className="card p-4" data-testid="evolucao-geral">
-      <h3 className="mb-2 text-sm font-semibold">Evolução geral <span className="font-normal text-slate-500">· primeira e última avaliação</span></h3>
-      <ComparisonView c={c} footnote="Diferença entre a primeira e a última avaliação." />
-    </div>
-  );
-}

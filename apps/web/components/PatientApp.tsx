@@ -144,10 +144,10 @@ function Plano({ t }: { t: Today }) {
                 <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
                   {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}
                   <ul className="text-sm">{o.items.map((i) => { const x = itemText(i); return <li key={i.id} className="flex justify-between gap-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0" data-testid="qtd">{x.quantity}</b>}</li>; })}</ul>
-                  {o.notes && <p className="text-xs text-slate-500">{o.notes}</p>}
+                  {o.notes && <p className="whitespace-pre-line text-xs text-slate-500">{o.notes}</p>}
                 </div>
               ))}
-              {s.notes && <p className="mt-1 text-xs text-slate-600" data-testid="obs-refeicao"><b>Observação:</b> {s.notes}</p>}
+              {s.notes && <p className="mt-1 whitespace-pre-line text-xs text-slate-600" data-testid="obs-refeicao"><b>Observação:</b> {s.notes}</p>}
             </div>
           ))}
         </section>

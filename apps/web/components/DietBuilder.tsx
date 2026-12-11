@@ -7,7 +7,7 @@
  * Toda alteração passa pelas operações puras de @porcao/core (editor.ts) e o motor recalcula o dia.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Check, Copy, History, CopyPlus, FileText, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
+import { BarChart3, Check, ChevronDown, Copy, History, CopyPlus, FileText, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
 import * as E from "@porcao/core";
 import type { MealItem, MealOption, MealSlot, PlanDocument, ResolvedTargets, PatientRestrictions, MealCategory } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
@@ -319,6 +319,11 @@ export function DietBuilder(p: Props) {
     </section>
   );
 
+  // Jorge (11/12): "Meta × montado" e "Por refeição" abrem e fecham (lembra a escolha neste navegador)
+  const [open, setOpen] = useState<{ meta: boolean; refeicao: boolean }>({ meta: true, refeicao: true });
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem("montagem-paineis") ?? "null"); if (v) setOpen((o) => ({ ...o, ...v })); } catch { /* ignora */ } }, []);
+  const toggle = (k: "meta" | "refeicao") => setOpen((o) => { const n = { ...o, [k]: !o[k] }; try { localStorage.setItem("montagem-paineis", JSON.stringify(n)); } catch { /* ignora */ } return n; });
+
   const summaryPanel = (
     <section className="flex min-h-0 flex-col" aria-label="Resumo nutricional">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 lg:p-4">
@@ -335,31 +340,44 @@ export function DietBuilder(p: Props) {
             <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("distribuicao")} data-action="ver-distribuicao"><Table2 size={15} /> Distribuição</button>
           </div>
         </div>
-        <div className="card p-4">
-          <div className="mb-1 flex items-baseline justify-between gap-2">
-            <h3 className="text-[13px] font-bold uppercase tracking-wide text-slate-500">Meta × montado</h3>
+        <div className="card p-4" data-testid="card-meta">
+          <div className="flex items-baseline justify-between gap-2">
+            <CollapseTitle open={open.meta} onToggle={() => toggle("meta")}>Meta × montado</CollapseTitle>
             {p.targets ? <a className="text-[11px] text-slate-500 underline" href={`/pacientes/${p.patient.id}?aba=metas`}>alterar meta</a> : null}
           </div>
+          {open.meta && <div className="mt-1">
           {p.targets
             ? <p className="mb-1 text-[11px] text-slate-500">Meta {p.targetInfo?.method === "manual" ? "manual" : "por fórmula"} · peso de referência {E.fmt(p.targets.referenceWeightKg, 1)} kg{p.targetInfo?.weightDate ? ` (${new Date(p.targetInfo.weightDate + "T12:00").toLocaleDateString("pt-BR")})` : ""}</p>
             : <p className="mb-1 text-xs text-warn">Sem meta definida. <a className="underline" href={`/pacientes/${p.patient.id}?aba=metas`}>Definir meta</a></p>}
           <EnergyBar kcal={totals.energy_kcal.value} target={p.targets?.energyKcal ?? null} />
           <NutritionSummary totals={totals} targets={p.targets} weightKg={p.weightKg} compact />
+          </div>}
         </div>
-        <div className="card p-4">
-          <h3 className="mb-1.5 text-[13px] font-bold uppercase tracking-wide text-slate-500">Por refeição</h3>
-          <div className="space-y-1.5">
-            {slots.map((s) => {
-              const t = E.computeSlot(s, simulate[s.id]);
-              const share = totals.energy_kcal.value ? ((t.energy_kcal.value ?? 0) / totals.energy_kcal.value) * 100 : 0;
+        <div className="card p-4" data-testid="card-por-refeicao">
+          <CollapseTitle open={open.refeicao} onToggle={() => toggle("refeicao")}>Por refeição</CollapseTitle>
+          {open.refeicao && <div className="mt-1.5 space-y-3">
+            {PER_MEAL.map((g) => {
+              const day = totals[g.key].value ?? 0;
               return (
-                <div key={s.id} data-testid="slot-total" data-slot={s.label}>
-                  <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium"><span className="num text-slate-500">{s.time}</span> {s.label}</span><span className="num shrink-0 font-semibold">{E.fmt(t.energy_kcal.value)} kcal <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
-                  <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-navy-900/[0.06]"><div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, share)}%` }} /></div>
+                <div key={g.key} data-testid={`por-refeicao-${g.key}`}>
+                  {<div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i className="inline-block h-2 w-2 rounded-full" style={{ background: g.color }} aria-hidden />{g.label}</div>}
+                  <div className="space-y-1.5">
+                    {slots.map((s) => {
+                      const t = E.computeSlot(s, simulate[s.id]);
+                      const v = t[g.key].value ?? 0;
+                      const share = day ? (v / day) * 100 : 0;
+                      return (
+                        <div key={s.id} data-testid={g.key === "energy_kcal" ? "slot-total" : undefined} data-slot={s.label}>
+                          <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium"><span className="num text-slate-500">{s.time}</span> {s.label}</span><span className="num shrink-0 font-semibold">{g.key === "energy_kcal" ? `${E.fmt(v)} kcal` : `${E.fmt(v, 1)} g`} <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
+                          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-navy-900/[0.06]"><div className="h-full rounded-full" style={{ width: `${Math.min(100, share)}%`, background: g.color }} /></div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })}
-          </div>
+          </div>}
         </div>
         <p className="px-1 text-[11px] text-slate-500">
           kcal pela tabela: <b>{E.fmt(totals.energy_kcal.value)}</b> · por 4/4/9 dos macros: <b>{E.fmt(E.atwaterKcal(totals))}</b>
@@ -485,7 +503,7 @@ function MealCard({ s, dayId, apply, simulateId, setSimulate, restrictions, onSa
       </header>
       {!ref && <button className="block w-full px-4 py-4 text-left text-sm text-slate-400 hover:bg-brand-50/40" onClick={onEdit}>Refeição vazia. Clique para montar com a sua biblioteca (refeições e receitas) ou alimento por alimento.</button>}
       {ref && <div data-testid="option" data-option={ref.name} data-reference="1"><OptionItems o={ref} s={s} dayId={dayId} apply={apply} isRef simulated={false} onEdit={onEdit} /></div>}
-      {s.notes && <div className="px-4 pb-2 text-xs text-slate-600"><b>Observação:</b> {s.notes}</div>}
+      {s.notes && <div className="whitespace-pre-line px-4 pb-2 text-xs text-slate-600"><b>Observação:</b> {s.notes}</div>}
       {ref && (
         <div className="flex flex-wrap items-center gap-1 border-t border-navy-900/[0.05] px-3 py-1.5">
           <button className="btn-ghost" onClick={onNewAlt} data-action="nova-substituicao"><Plus size={13} /> Opção de substituição</button>
@@ -562,5 +580,21 @@ function OptionItems({ o, s, dayId, apply, isRef, onEdit }: { o: MealOption; s: 
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Distribuição por refeição: calorias e, igual, carboidrato, proteína e gordura. */
+const PER_MEAL = [
+  { key: "energy_kcal", label: "Calorias", color: "var(--color-brand-500, #469D53)" },
+  { key: "carbohydrate_g", label: "Carboidrato", color: "var(--color-cho)" },
+  { key: "protein_g", label: "Proteína", color: "var(--color-ptn)" },
+  { key: "lipids_g", label: "Gordura", color: "var(--color-lip)" },
+] as const;
+
+function CollapseTitle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" className="flex items-center gap-1 text-[13px] font-bold uppercase tracking-wide text-slate-500 hover:text-navy-900" aria-expanded={open} onClick={onToggle}>
+      <ChevronDown size={15} className={`transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />{children}
+    </button>
   );
 }

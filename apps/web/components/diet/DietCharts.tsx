@@ -42,8 +42,9 @@ export function MacroDonut({ totals, size = 132, stroke = 18 }: { totals: Totals
         off += len;
         return el;
       })}
-      <text x="50%" y="47%" textAnchor="middle" className="num fill-navy-900 text-[20px] font-bold">{fmt(totals.energy_kcal.value)}</text>
-      <text x="50%" y="62%" textAnchor="middle" className="fill-slate-500 text-[11px] font-semibold">kcal</text>
+      {/* número e "kcal" juntos, centralizados no meio da rosca */}
+      <text x={size / 2} y={size / 2 - 6} textAnchor="middle" dominantBaseline="central" className="num fill-navy-900 text-[20px] font-bold">{fmt(totals.energy_kcal.value)}</text>
+      <text x={size / 2} y={size / 2 + 11} textAnchor="middle" dominantBaseline="central" className="fill-slate-500 text-[11px] font-semibold">kcal</text>
     </svg>
   );
 }

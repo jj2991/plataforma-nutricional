@@ -48,6 +48,6 @@ describe("fórmulas de gasto energético", () => {
     expect(e.targetKcal).toBeCloseTo(2459, 9);
   });
   it("exige os parâmetros da fórmula", () => {
-    expect(() => calculateEnergy("cunningham_1980", { sex: "M", ageYears: 30, weightKg: 80, heightCm: 180 }, 1.5)).toThrow(/massa livre/i.source ? /fatFreeMassKg/ : /x/);
+    expect(() => calculateEnergy("cunningham_1980", { sex: "M", ageYears: 30, weightKg: 80, heightCm: 180 }, 1.5)).toThrow(/massa livre de gordura/);
   });
 });
