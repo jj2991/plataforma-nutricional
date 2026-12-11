@@ -18,12 +18,13 @@ export function DateBadge({ date }: { date: string }) {
   );
 }
 
-export function Timeline({ title, newLabel, adding, setAdding, form, items, empty, openFirst = false, testId }: {
+export function Timeline({ title, newLabel, adding, setAdding, form, items, empty, openFirst = false, openKey, testId }: {
   title: string; newLabel?: string; adding?: boolean; setAdding?: (v: boolean) => void; form?: React.ReactNode;
   items: TimelineItem[] | null; empty: string; openFirst?: boolean; testId?: string;
+  /** registro que acabou de ser salvo: aparece aberto */ openKey?: string | null;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const isOpen = (k: string, i: number) => open[k] ?? (openFirst && i === 0);
+  const isOpen = (k: string, i: number) => open[k] ?? ((openFirst && i === 0) || k === openKey);
   return (
     <div className="space-y-4" data-testid={testId}>
       <div className="flex items-center justify-between gap-2">

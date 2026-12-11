@@ -137,7 +137,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
     <div className="space-y-4">
       {dialog}
       {list && list.length > 1 && <Comparador list={list} patient={patient} />}
-      <Timeline title="Avaliação física" newLabel="Nova avaliação" adding={adding} setAdding={setAdding} form={form} testId="linha-avaliacao"
+      <Timeline title="Avaliação física" newLabel="Nova avaliação" adding={adding} setAdding={setAdding} form={form} testId="linha-avaliacao" openKey={last?.id}
         empty="Nenhuma avaliação física registrada."
         items={items?.map((a) => {
           const prev = list!.filter((x) => x.date < a.date).pop();
