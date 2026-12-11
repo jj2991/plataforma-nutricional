@@ -1,12 +1,10 @@
 /**
  * PDF da comparação de avaliações físicas: gráficos da evolução + quadro com números e diferença.
- * Mesmo visual do PDF do plano (faixa azul-marinho com o logo, detalhe verde).
+ * Cabeçalho, rodapé e títulos vêm de lib/pdf-layout.ts (iguais em todos os PDFs). Medidas primeiro, gráficos depois.
  */
-import PDFDocument from "pdfkit";
-import path from "node:path";
-import { existsSync } from "node:fs";
 import { fmt } from "@porcao/core";
 import { BRAND } from "./brand";
+import { COLOR, FONT, FOOTER_SPACE, M, crnText, drawFooters, drawHeader, emittedToday, join, newPdf, sectionTitle } from "./pdf-layout";
 import { axisDate, chartLabels, shortDate, type Comparison } from "./assessment-compare";
 
 const CHARTS: { key: keyof Comparison["points"][number]; label: string; unit: string; color: string; downGood: boolean }[] = [
@@ -21,95 +19,99 @@ const CHARTS: { key: keyof Comparison["points"][number]; label: string; unit: st
 ];
 const GOOD = BRAND.colors.greenDark, BAD = "#B42318", MUTED = "#6B7280", INK = "#1F2937";
 
-export async function renderAssessmentComparisonPdf(v: { patientName: string; c: Comparison; brand?: string }): Promise<Buffer> {
+/** Nome curto do método para caber na coluna: "7 dobras: Jackson, Pollock & Ward" → "J&P 7 dobras". */
+export function shortMethod(label: string) {
+  const m = label.match(/^(\d) dobras: (.+)$/);
+  if (m) {
+    const who = /jackson/i.test(m[2]) ? "J&P" : m[2].replace(/\s*\(.*\)\s*/, "").split(/[\s&,]+/)[0];
+    return `${who} ${m[1]} dobras`;
+  }
+  if (/^weltman/i.test(label)) return "Weltman";
+  if (label === "sem composição") return "—";
+  return label;
+}
+
+export async function renderAssessmentComparisonPdf(v: { patientName: string; c: Comparison; brand?: string; professional?: { fullName?: string; crn?: string; phone?: string; email?: string; instagram?: string } | null }): Promise<Buffer> {
   const { c } = v;
-  const landscape = c.dates.length > 5;
-  const doc = new PDFDocument({ size: "A4", layout: landscape ? "landscape" : "portrait", margin: 36, bufferPages: true, info: { Title: `Comparação de avaliações — ${v.patientName}` } });
-  const buf: Buffer[] = [];
-  doc.on("data", (x) => buf.push(x));
-  const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(buf))));
-  const W = doc.page.width, H = doc.page.height, M = 36, inner = W - 2 * M;
+  const pro = v.professional ?? {};
+  const { doc, done } = newPdf({ title: `Comparação de avaliações — ${v.patientName}`, author: pro.fullName });
+  const W = doc.page.width, H = doc.page.height, inner = W - 2 * M, bottom = H - FOOTER_SPACE;
+  const proLine = join([pro.fullName, crnText(pro.crn)]);
+  const span = c.dates.length > 1 ? `${c.dates.length} avaliações  ·  ${shortDate(c.dates[0])} a ${shortDate(c.dates.at(-1)!)}` : `Avaliação de ${shortDate(c.dates[0] ?? "")}`;
+  let y = drawHeader(doc, { title: "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, join([span, v.brand])] }) + 22;
 
-  // Cabeçalho
-  doc.rect(0, 0, W, 84).fill(BRAND.colors.navy);
-  const logo = path.join(process.cwd(), "public", BRAND.logo.green);
-  if (existsSync(logo)) doc.image(logo, M, 18, { height: 48 });
-  doc.fillColor("#ffffff").fontSize(15).text(`Comparação de avaliações físicas`, 140, 22, { width: W - 176 });
-  doc.fillColor("#d9dcee").fontSize(10).text(v.patientName, 140, 42, { width: W - 176 });
-  const span = c.dates.length > 1 ? `${c.dates.length} avaliações · ${shortDate(c.dates[0])} a ${shortDate(c.dates.at(-1)!)}` : `Avaliação de ${shortDate(c.dates[0] ?? "")}`;
-  doc.fontSize(8).text(`${span}${v.brand ? ` · ${v.brand}` : ""}`, 140, 58, { width: W - 176 });
-  doc.rect(0, 84, W, 4).fill(BRAND.colors.green);
-  let y = 104;
-
-  // Quadro numérico: com muitas avaliações, quebra em blocos de datas (a diferença vai no último)
+  // Quadro numérico: até 6 datas por bloco; com mais, os blocos são equilibrados e cada um começa numa página
+  // (a coluna Diferença vai no último). Cada bloco cabe inteiro numa página.
   const n = c.dates.length, showDelta = n > 1;
-  const per = landscape ? 9 : 5;
-  const labelW = landscape ? 150 : 130;
-  const rowH = 14;
+  const nChunks = Math.max(1, Math.ceil(n / 6));
+  const per = Math.ceil(n / nChunks);
+  const labelW = 128, rowH = 14.5, groupH = 20, headRowH = 20, methodRowH = 15;
   const chunks: number[][] = [];
   for (let i = 0; i < n; i += per) chunks.push(Array.from({ length: Math.min(per, n - i) }, (_, k) => i + k));
-  const colW = (inner - labelW) / (Math.min(per, n) + (showDelta ? 1 : 0));
+  const colW = (inner - labelW) / (per + (showDelta ? 1 : 0));
+  const methodsShort = c.methods.map(shortMethod);
   let cols: number[] = []; let withDelta = false;
+  const deltaX = () => M + labelW + cols.length * colW;
   const header = () => {
-    doc.rect(M, y, inner, 18).fill("#EEF0F6");
-    doc.fillColor(INK).fontSize(8.5).font("Helvetica-Bold").text("Medida", M + 4, y + 5, { width: labelW - 8 });
-    cols.forEach((di, i) => doc.text(shortDate(c.dates[di]), M + labelW + i * colW, y + 5, { width: colW - 4, align: "right" }));
-    if (withDelta) doc.text("Diferença", M + labelW + cols.length * colW, y + 5, { width: colW - 4, align: "right" });
-    y += 18;
-    doc.font("Helvetica").fontSize(7).fillColor(MUTED).text("Método", M + 4, y + 3, { width: labelW - 8 });
-    cols.forEach((di, i) => doc.fillColor(c.methodChanged[di] ? "#B45309" : MUTED).text(`${c.methods[di]}${c.methodChanged[di] ? " *" : ""}`, M + labelW + i * colW, y + 3, { width: colW - 4, align: "right", height: 10, ellipsis: true }));
-    y += rowH;
+    doc.roundedRect(M, y, inner, headRowH, 4).fill(COLOR.navy);
+    doc.font(FONT.B).fontSize(8.5).fillColor("#ffffff").text("Medida", M + 8, y + 6, { width: labelW - 12, lineBreak: false });
+    cols.forEach((di, i) => doc.text(shortDate(c.dates[di]), M + labelW + i * colW, y + 6, { width: colW - 8, align: "right", lineBreak: false }));
+    if (withDelta) doc.fillColor("#cfe8d2").text("Diferença", deltaX(), y + 6, { width: colW - 8, align: "right", lineBreak: false });
+    y += headRowH;
+    doc.font(FONT.R).fontSize(7).fillColor(COLOR.muted).text("Método", M + 8, y + 4.5, { width: labelW - 12, lineBreak: false });
+    cols.forEach((di, i) => doc.fillColor(c.methodChanged[di] ? "#B45309" : COLOR.muted).text(`${methodsShort[di]}${c.methodChanged[di] ? "*" : ""}`, M + labelW + i * colW + 2, y + 4.5, { width: colW - 10, align: "right", lineBreak: false, ellipsis: true, height: 9 }));
+    y += methodRowH;
+    doc.moveTo(M, y).lineTo(M + inner, y).lineWidth(0.5).strokeColor(COLOR.line).stroke();
   };
-  const ensure = (h: number) => { if (y + h > H - 50) { doc.addPage(); y = M; if (cols.length) header(); } };
-  if (y + 80 > H - 50) { doc.addPage(); y = M; }
-  doc.fillColor(BRAND.colors.greenDark).fontSize(12).text("Medidas", M, y); y += 18;
+  const ensure = (h: number) => { if (y + h > bottom) { doc.addPage(); y = M; header(); } };
   chunks.forEach((chunk, ci) => {
     cols = chunk; withDelta = showDelta && ci === chunks.length - 1;
-    if (ci > 0) { y += 10; ensure(60); }
+    if (ci > 0) { doc.addPage(); y = M; }
+    const range = chunks.length > 1 ? `avaliações ${chunk[0] + 1} a ${chunk.at(-1)! + 1} de ${n}` : undefined;
+    y = sectionTitle(doc, ci > 0 ? "Medidas (continuação)" : "Medidas", M, y, inner, range);
     header();
     for (const g of c.groups) {
-      ensure(rowH * 2);
-      doc.font("Helvetica-Bold").fontSize(7.5).fillColor(MUTED).text(g.title.toUpperCase(), M + 4, y + 6, { width: inner - 8 });
-      doc.font("Helvetica"); y += rowH + 2;
+      ensure(groupH + rowH);
+      doc.font(FONT.B).fontSize(7.5).fillColor(COLOR.greenDark).text(g.title.toUpperCase(), M + 8, y + 9, { width: inner - 16, characterSpacing: 0.4, lineBreak: false });
+      y += groupH;
       g.rows.forEach((r, k) => {
         ensure(rowH);
-        if (k % 2 === 0) doc.rect(M, y, inner, rowH).fill("#F7F8FB");
-        doc.fillColor(INK).fontSize(8.5).text(r.label, M + 4, y + 3, { width: labelW - 8, height: rowH, ellipsis: true });
-        cols.forEach((di, i) => { const val = r.values[di]; doc.fillColor(INK).text(val === null ? "—" : fmt(val, r.dec), M + labelW + i * colW, y + 3, { width: colW - 4, align: "right" }); });
-        if (withDelta) doc.font("Helvetica-Bold").fillColor(r.good === null ? MUTED : r.good ? GOOD : BAD).text(r.delta === null ? "—" : `${r.delta > 0 ? "+" : ""}${fmt(r.delta, r.dec)}`, M + labelW + cols.length * colW, y + 3, { width: colW - 4, align: "right" }).font("Helvetica");
+        if (k % 2 === 0) doc.rect(M, y, inner, rowH).fill(COLOR.zebra);
+        if (withDelta) doc.rect(deltaX(), y, colW, rowH).fill(k % 2 === 0 ? "#eaf3eb" : "#f3f8f3");
+        doc.font(FONT.R).fontSize(8.5).fillColor(COLOR.ink).text(r.label, M + 8, y + 3.5, { width: labelW - 12, height: rowH, lineBreak: false, ellipsis: true });
+        cols.forEach((di, i) => { const val = r.values[di]; doc.fillColor(val === null ? COLOR.soft : COLOR.ink).text(val === null ? "—" : fmt(val, r.dec), M + labelW + i * colW, y + 3.5, { width: colW - 8, align: "right", lineBreak: false }); });
+        if (withDelta) doc.font(FONT.B).fillColor(r.good === null ? COLOR.muted : r.good ? GOOD : BAD).text(r.delta === null ? "—" : `${r.delta > 0 ? "+" : ""}${fmt(r.delta, r.dec)}`, deltaX(), y + 3.5, { width: colW - 8, align: "right", lineBreak: false }).font(FONT.R);
         y += rowH;
       });
     }
   });
-  y += 8; ensure(30);
+  const usedMethods = [...new Set(c.methods.filter((m) => shortMethod(m) !== m && shortMethod(m) !== "—"))];
   const notes = [
-    showDelta ? "Diferença entre as duas últimas avaliações com a medida. Verde: melhora; vermelho: piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
+    showDelta ? "Diferença: entre as duas últimas avaliações que têm a medida. Verde = melhora; vermelho = piora (peso, gordura e medidas descendo; massa magra subindo)." : "",
     c.methodChanged.some(Boolean) ? "* Método de composição diferente da avaliação anterior: compare os percentuais com cautela." : "",
+    usedMethods.length ? `Métodos: ${usedMethods.map((m) => `${shortMethod(m)} = ${m}`).join("; ")}.` : "",
     "— = medida não registrada nesta avaliação.",
-  ].filter(Boolean).join("\n");
-  doc.fillColor(MUTED).fontSize(7.5).text(notes, M, y, { width: inner });
-  y = doc.y + 14;
+  ].filter(Boolean);
+  doc.font(FONT.R).fontSize(7.5);
+  const notesH = notes.reduce((h, t) => h + doc.heightOfString(t, { width: inner }) + 2, 0);
+  if (y + 10 + notesH > bottom) { doc.addPage(); y = M; } else y += 10;
+  for (const t of notes) { doc.fillColor(COLOR.muted).text(t, M, y, { width: inner }); y = doc.y + 2; }
+  y += 18;
 
   // Gráficos (só com duas avaliações ou mais e a medida em pelo menos duas), 3 por linha
   const charts = CHARTS.map((m) => ({ m, pts: c.points.map((p) => ({ date: p.date, v: p[m.key] as number | null })).filter((p) => typeof p.v === "number") as { date: string; v: number }[] })).filter((x) => x.pts.length >= 2);
   if (charts.length) {
-    if (y + 150 > H - 46) { doc.addPage(); y = M; }
-    doc.fillColor(BRAND.colors.greenDark).fontSize(12).text("Evolução", M, y); y += 18;
-    const cols = 3, gap = 12, cw = (inner - gap * (cols - 1)) / cols, ch = landscape ? 140 : 128;
-    for (let i = 0; i < charts.length; i += cols) {
-      if (y + ch > H - 46) { doc.addPage(); y = M; }
-      charts.slice(i, i + cols).forEach((x, k) => chart(doc, x.m, x.pts, M + k * (cw + gap), y, cw, ch));
+    const perRow = 3, gap = 12, cw = (inner - gap * (perRow - 1)) / perRow, ch = 132;
+    if (y + 30 + ch > bottom) { doc.addPage(); y = M; }
+    y = sectionTitle(doc, "Evolução", M, y, inner, `da primeira (${shortDate(charts[0].pts[0].date)}) à última avaliação`);
+    for (let i = 0; i < charts.length; i += perRow) {
+      if (y + ch > bottom) { doc.addPage(); y = M; }
+      charts.slice(i, i + perRow).forEach((x, k) => chart(doc, x.m, x.pts, M + k * (cw + gap), y, cw, ch));
       y += ch + gap;
     }
   }
 
-  // Rodapé em todas as páginas
-  const range = doc.bufferedPageRange();
-  for (let i = range.start; i < range.start + range.count; i++) {
-    doc.switchToPage(i);
-    doc.page.margins.bottom = 0;
-    doc.fontSize(7).fillColor("#9CA3AF").text(`Gerado em ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} · página ${i + 1} de ${range.count}`, M, H - 30, { width: inner, align: "center", lineBreak: false });
-  }
+  drawFooters(doc, join([proLine, `emitido em ${emittedToday()}`]));
   doc.end();
   return done;
 }

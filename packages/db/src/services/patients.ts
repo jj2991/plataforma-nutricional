@@ -2,7 +2,7 @@ import { and, inArray, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, serviceLocations, targets, users } from "../schema";
-import { resolveLocationId } from "./settings";
+import { professionalDataOf, resolveLocationId } from "./settings";
 import { appAccessState, assertPatientAccess, audit, Conflict, Invalid, renewAppAccess, requireNutritionist, requireStaff, type Actor, type AppAccessRule } from "./context";
 import { decrypt, encrypt, hmac, signAssessmentPdf, verifyAssessmentPdf } from "./security";
 import { createUser, issueToken } from "./auth";
@@ -432,5 +432,6 @@ export async function assessmentsForPdf(actor: Actor | null, patientId: string, 
   const p = await db.query.patients.findFirst({ where: and(eq(patients.id, patientId), isNull(patients.deletedAt)) });
   if (!p) throw new Invalid("Paciente não encontrado");
   const rows = list.length ? await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), inArray(assessments.id, list), isNull(assessments.deletedAt))).orderBy(assessments.date) : [];
-  return { patient: { fullName: p.fullName, sex: p.sex, birthDate: p.birthDate }, assessments: rows };
+  const professional = await professionalDataOf(p.nutritionistId);
+  return { patient: { fullName: p.fullName, sex: p.sex, birthDate: p.birthDate }, assessments: rows, professional };
 }
