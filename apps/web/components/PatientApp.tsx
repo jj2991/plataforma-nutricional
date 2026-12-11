@@ -4,7 +4,7 @@
  * Só visualização (pedido do Jorge, 11/12): três abas — Início, Meu plano e Evolução. Quem edita é o nutricionista.
  */
 import { useEffect, useMemo, useState } from "react";
-import { itemText, computeSlot, fmt, referenceOption, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, computeSlot, fmt, referenceOption, slotHeading, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { EvolutionCharts } from "./patient/EvolutionCharts";
 import { ComparisonView } from "./patient/ComparisonView";
@@ -65,7 +65,8 @@ function Inicio({ t, go }: { t: Today; go: (x: Tab) => void }) {
   const day = t.plan ? todaysDay(t.plan.document) : undefined;
   const now = new Date().toTimeString().slice(0, 5);
   const slots = day ? sortSlots(day.slots) : [];
-  const next = slots.find((s) => s.time >= now) ?? slots[0];
+  const timed = slots.filter((s) => s.time);
+  const next = timed.find((s) => s.time >= now) ?? timed[0] ?? slots[0];
   const c = useEvolution(t);
   const last = c?.points.at(-1);
   const wa = waPhone(t.contact?.phone ?? null);
@@ -74,7 +75,7 @@ function Inicio({ t, go }: { t: Today; go: (x: Tab) => void }) {
       <ProximaVisita t={t} />
       {next ? (
         <button type="button" onClick={() => go("plano")} className="block w-full rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-left text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] transition active:scale-[0.99] [&_b]:text-white" data-testid="proxima-refeicao">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição · {next.time}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição{next.time ? ` · ${next.time}` : ""}</div>
           <div className="text-xl font-bold">{next.label}</div>
           <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
           <div className="mt-2 text-xs font-semibold text-white/80">Ver plano completo ›</div>
@@ -139,7 +140,7 @@ function Plano({ t }: { t: Today }) {
           {doc.showNutrientsToPatient && t.plan!.totalsByDay[d.id] && <MacroLine t={t.plan!.totalsByDay[d.id]} className="mb-2" />}
           {sortSlots(d.slots).map((s) => (
             <div key={s.id} className="mb-2 card p-3" data-testid="slot-paciente" data-slot={s.label}>
-              <div className="flex justify-between"><b>{s.time} · {s.label}</b>{doc.showNutrientsToPatient && <span className="text-xs text-slate-500">{fmt(computeSlot(s).energy_kcal.value)} kcal</span>}</div>
+              <div className="flex justify-between"><b>{slotHeading(s)}</b>{doc.showNutrientsToPatient && <span className="text-xs text-slate-500">{fmt(computeSlot(s).energy_kcal.value)} kcal</span>}</div>
               {s.options.map((o, idx) => (
                 <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
                   {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}

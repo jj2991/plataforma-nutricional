@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { itemText, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, describeQuantity, fmt, referenceOption, shoppingList, slotHeading, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api, fileUrl, uploadPhoto } from "./api";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, shadow } from "./theme";
@@ -26,14 +26,15 @@ export function HojeScreen({ t, reload }: { t: Today; reload: () => void }) {
   const day = t.plan ? todaysDay(t.plan.document) : undefined;
   const slots = day ? sortSlots(day.slots) : [];
   const now = new Date().toTimeString().slice(0, 5);
-  const next = slots.find((x) => x.time >= now) ?? slots[0];
+  const timed = slots.filter((x) => x.time);
+  const next = timed.find((x) => x.time >= now) ?? timed[0] ?? slots[0];
   const goal = t.plan?.document.waterGoalMl ?? 2000;
   return (
     <ScrollView contentContainerStyle={s.pad}>
       {!t.plan && <Text style={s.muted}>Seu nutricionista ainda não publicou seu plano.</Text>}
       {next && (
         <LinearGradient colors={[colors.green, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.card, { borderColor: "transparent", shadowColor: colors.brand, shadowOpacity: 0.35 }]}>
-          <Text style={[s.kicker, { color: "rgba(255,255,255,0.8)" }]}>Próxima refeição · {next.time}</Text>
+          <Text style={[s.kicker, { color: "rgba(255,255,255,0.8)" }]}>Próxima refeição{next.time ? ` · ${next.time}` : ""}</Text>
           <Text style={[s.h2, { color: "#fff" }]}>{next.label}</Text>
           {referenceOption(next)?.items.map((i) => { const x = itemText(i); return <Text key={i.id} style={[s.row, { color: "#fff" }]}>{x.text}{x.quantity ? <> — <Text style={s.b}>{x.quantity}</Text></> : null}</Text>; })}
         </LinearGradient>
@@ -60,7 +61,7 @@ export function PlanoScreen({ t }: { t: Today }) {
           {doc.showNutrientsToPatient && t.plan!.totalsByDay[d.id] && <Text style={s.muted}>{fmt(t.plan!.totalsByDay[d.id].energy_kcal.value)} kcal</Text>}
           {sortSlots(d.slots).map((sl) => (
             <View key={sl.id} style={s.card}>
-              <Text style={s.h3}>{sl.time} · {sl.label}</Text>
+              <Text style={s.h3}>{slotHeading(sl)}</Text>
               {sl.options.map((o, idx) => (
                 <View key={o.id} style={idx ? s.alt : undefined}>
                   {sl.options.length > 1 && <Text style={s.kicker}>{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</Text>}

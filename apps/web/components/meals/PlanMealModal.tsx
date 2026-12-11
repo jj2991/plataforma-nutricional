@@ -3,7 +3,7 @@
  * Plano alimentar › "Adicionar refeição" / "Editar refeição" (como no Dietbox): Minha biblioteca (refeições e
  * receitas prontas), Salvar como modelo, Horário, Descrição, Alimentos selecionados e Observação.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Save } from "lucide-react";
 import { computeItems, filterLibrary, fmt, matchesQuery, MEAL_CATEGORIES, recipeToFood, type MealCategory, type MealItem, type MealTemplateSummary, type NutrientValue, type OptionOrigin, type RecipeDef } from "@porcao/core";
 import { api } from "@/lib/api-client";
@@ -19,6 +19,7 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
   onClose: () => void; onSave: (d: PlanMealDraft) => void; onTemplateSaved?: (t: MealTemplateSummary) => void;
 }) {
   const [d, setD] = useState(initial);
+  const lastTime = useRef(initial.time);
   const [loading, setLoading] = useState(!editing && !initial.items.length);
   const [libTab, setLibTab] = useState<"refeicoes" | "receitas">("refeicoes");
   const [q, setQ] = useState("");
@@ -67,7 +68,7 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
   }
   function save() {
     setErr("");
-    if (!/^\d{2}:\d{2}$/.test(d.time)) return setErr("Informe o horário.");
+    if (d.time !== "" && !/^\d{2}:\d{2}$/.test(d.time)) return setErr("Informe o horário ou marque “Sem horário”.");
     if (!d.label.trim()) return setErr("Informe a descrição (ex.: Colação).");
     if (alt && !d.items.length) return setErr("Adicione os alimentos da substituição.");
     onSave({ ...d, label: d.label.trim(), name: d.name.trim() || (alt ? `Substituição de ${d.label.trim()}` : d.label.trim()) });
@@ -131,7 +132,11 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_2fr]">
-        <div><label className="label" htmlFor="pm-hora">Horário</label><input id="pm-hora" type="time" className="input" value={d.time} onChange={(e) => setD({ ...d, time: e.target.value })} /></div>
+        <div><label className="label" htmlFor="pm-hora">Horário</label>
+          {d.time === "" ? <div className="input flex items-center text-slate-500" data-testid="sem-horario">Sem horário</div>
+            : <input id="pm-hora" type="time" className="input" value={d.time} onChange={(e) => { setD({ ...d, time: e.target.value }); if (e.target.value) lastTime.current = e.target.value; }} />}
+          {/* Jorge (11/12): refeição sem horário fica acima das com horário, na ordem de criação */}
+          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={d.time === ""} onChange={(e) => setD({ ...d, time: e.target.checked ? "" : lastTime.current || "07:00" })} data-testid="check-sem-horario" /> Sem horário</label></div>
         <div><label className="label" htmlFor="pm-tipo">Tipo</label>
           <select id="pm-tipo" className="input" value={d.category} onChange={(e) => { const c = e.target.value as MealCategory; setD({ ...d, category: c, label: !d.label || d.label === MEAL_CATEGORIES[d.category] ? MEAL_CATEGORIES[c] : d.label }); }}>
             {Object.entries(MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

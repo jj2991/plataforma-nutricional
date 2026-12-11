@@ -8,6 +8,7 @@ import type { MealItem } from "./items";
 import type { MealTemplateVersion } from "./library";
 import {
   MEAL_CATEGORIES,
+  sortSlots,
   referenceOption,
   type DayPlan,
   type MealCategory,
@@ -80,7 +81,7 @@ export function addSlot(
   time: string,
   label: string = MEAL_CATEGORIES[category],
 ): { doc: PlanDocument; slotId: string } {
-  const slot: MealSlot = { id: uid("s_"), label, category, time, options: [], referenceOptionId: null };
+  const slot: MealSlot = { id: uid("s_"), label, category, time, options: [], referenceOptionId: null, createdAt: Date.now() };
   return {
     doc: mapDay(doc, dayId, (d) => ({ ...d, slots: sortByTime([...d.slots, slot]) })),
     slotId: slot.id,
@@ -94,7 +95,7 @@ export function updateSlot(
   patch: Partial<Pick<MealSlot, "label" | "time" | "notes" | "category">>,
 ): PlanDocument {
   const out = mapSlot(doc, dayId, slotId, (s) => ({ ...s, ...patch }));
-  return patch.time ? mapDay(out, dayId, (d) => ({ ...d, slots: sortByTime(d.slots) })) : out;
+  return patch.time !== undefined ? mapDay(out, dayId, (d) => ({ ...d, slots: sortByTime(d.slots) })) : out;
 }
 
 /**
@@ -227,10 +228,12 @@ export function duplicateSlot(doc: PlanDocument, dayId: string, slotId: string):
     const copy = reIdSlot(clone(s));
     newId = copy.id;
     copy.label = `${s.label} (cópia)`;
+    copy.createdAt = Date.now();
     const idx = d.slots.indexOf(s);
     const slots = [...d.slots];
     slots.splice(idx + 1, 0, copy);
-    return { ...d, slots };
+    // sem horário: a cópia é a mais nova, vai para o fim das refeições sem horário
+    return { ...d, slots: copy.time.trim() ? slots : sortByTime(slots) };
   });
   return { doc: out, slotId: newId };
 }
@@ -251,7 +254,7 @@ export function removeSlot(doc: PlanDocument, dayId: string, slotId: string): Pl
 }
 
 function sortByTime(slots: MealSlot[]) {
-  return [...slots].sort((a, b) => a.time.localeCompare(b.time));
+  return sortSlots(slots);
 }
 function reIdSlot(s: MealSlot): MealSlot {
   const map = new Map<string, string>();

@@ -38,8 +38,10 @@ export interface MealSlot {
   id: string;
   label: string;
   category: MealCategory;
-  time: string; // "07:30"
+  time: string; // "07:30"; "" = refeição sem horário
   options: MealOption[];
+  /** Quando a refeição foi criada (ms). Ordena as refeições sem horário entre si. */
+  createdAt?: number;
   referenceOptionId: string | null;
   notes?: string | null;
 }
@@ -68,6 +70,19 @@ export function referenceOption(slot: MealSlot): MealOption | null {
   return slot.options.find((o) => o.id === slot.referenceOptionId) ?? slot.options[0];
 }
 
-export function sortSlots(slots: MealSlot[]): MealSlot[] {
-  return [...slots].sort((a, b) => a.time.localeCompare(b.time));
+/**
+ * Ordem das refeições (Jorge, 11/12): as sem horário vêm sempre primeiro, na ordem em que foram criadas;
+ * depois as com horário, pelo horário.
+ */
+export function compareSlots(a: Pick<MealSlot, "time" | "createdAt">, b: Pick<MealSlot, "time" | "createdAt">): number {
+  const at = a.time?.trim() ?? "", bt = b.time?.trim() ?? "";
+  if (!at && !bt) return (a.createdAt ?? 0) - (b.createdAt ?? 0);
+  if (!at) return -1;
+  if (!bt) return 1;
+  return at.localeCompare(bt);
 }
+export function sortSlots(slots: MealSlot[]): MealSlot[] {
+  return [...slots].sort(compareSlots);
+}
+/** "07:30 · Café da manhã", ou só "Café da manhã" quando a refeição não tem horário. */
+export const slotHeading = (s: Pick<MealSlot, "time" | "label">, sep = " · ") => (s.time?.trim() ? `${s.time}${sep}${s.label}` : s.label);

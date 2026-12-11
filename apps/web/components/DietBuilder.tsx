@@ -219,7 +219,7 @@ export function DietBuilder(p: Props) {
 
   // ── Refeições ──
   function openNewMeal() {
-    const last = day?.slots.at(-1)?.time;
+    const last = [...(day?.slots ?? [])].reverse().find((s) => s.time)?.time;
     const next = last ? `${String(Math.min(23, Number(last.slice(0, 2)) + 3)).padStart(2, "0")}:00` : "07:00";
     setMealModal({ draft: { time: next, category: "outro", label: "", notes: "", name: "", items: [], origin: null } });
   }
@@ -256,7 +256,7 @@ export function DietBuilder(p: Props) {
       return x;
     });
     setMealModal(null);
-    flash(alt ? `Substituição salva em ${m.label} (não soma no dia)` : editId ? `${m.label} atualizada` : `${m.label} adicionada às ${m.time}`);
+    flash(alt ? `Substituição salva em ${m.label} (não soma no dia)` : editId ? `${m.label} atualizada` : m.time ? `${m.label} adicionada às ${m.time}` : `${m.label} adicionada (sem horário)`);
   }
   function removeMeal(s: MealSlot) {
     if (!day) return;
@@ -368,7 +368,7 @@ export function DietBuilder(p: Props) {
                       const share = day ? (v / day) * 100 : 0;
                       return (
                         <div key={s.id} data-testid={g.key === "energy_kcal" ? "slot-total" : undefined} data-slot={s.label}>
-                          <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium"><span className="num text-slate-500">{s.time}</span> {s.label}</span><span className="num shrink-0 font-semibold">{g.key === "energy_kcal" ? `${E.fmt(v)} kcal` : `${E.fmt(v, 1)} g`} <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
+                          <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium">{s.time && <span className="num text-slate-500">{s.time}</span>} {s.label}</span><span className="num shrink-0 font-semibold">{g.key === "energy_kcal" ? `${E.fmt(v)} kcal` : `${E.fmt(v, 1)} g`} <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
                           <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-navy-900/[0.06]"><div className="h-full rounded-full" style={{ width: `${Math.min(100, share)}%`, background: g.color }} /></div>
                         </div>
                       );
@@ -492,7 +492,8 @@ function MealCard({ s, dayId, apply, simulateId, setSimulate, restrictions, onSa
   return (
     <article className="card overflow-hidden" data-testid="slot" data-slot={s.label}>
       <header className="flex flex-wrap items-center gap-2 border-b border-navy-900/[0.06] px-4 py-2.5">
-        <span className="num rounded-full bg-navy-900 px-2.5 py-0.5 text-xs font-bold text-white">{s.time}</span>
+        {s.time ? <span className="num rounded-full bg-navy-900 px-2.5 py-0.5 text-xs font-bold text-white">{s.time}</span>
+          : <span className="rounded-full bg-navy-900/10 px-2.5 py-0.5 text-xs font-semibold text-slate-600">sem horário</span>}
         <h3 className="text-[15px] font-bold">{s.label}</h3>
         {ref && <MacroChips t={E.computeOption(ref)} />}
         <div className="ml-auto flex flex-wrap gap-0.5">

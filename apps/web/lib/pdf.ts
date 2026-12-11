@@ -5,7 +5,7 @@
  * se não couber no resto da página, ela vai inteira para a próxima; se for maior que o espaço e o espaço for grande,
  * a quebra acontece entre as opções, com "(continuação)" no topo da página seguinte.
  */
-import { itemText, computeSlot, fmt, sortSlots, type MealSlot, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, computeSlot, fmt, slotHeading, sortSlots, type MealSlot, type PlanDocument, type Totals } from "@porcao/core";
 import { COLOR, FONT, FOOTER_SPACE, M, crnText, drawFooters, drawHeader, emittedToday, instagramHandle, join, newPdf, sectionTitle } from "./pdf-layout";
 
 export { instagramHandle };
@@ -67,7 +67,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     if (y + h <= bottom) return;
     newPage();
     if (cont) {
-      doc.font(B).fontSize(10.5).fillColor(MUTED).text(`${cont.time}  ${cont.label}`, M, y, { continued: true, lineBreak: false }).font(R).fillColor(SOFT).text("  (continuação)", { lineBreak: false });
+      doc.font(B).fontSize(10.5).fillColor(MUTED).text(slotHeading(cont, "  "), M, y, { continued: true, lineBreak: false }).font(R).fillColor(SOFT).text("  (continuação)", { lineBreak: false });
       y += 16;
       doc.moveTo(M, y).lineTo(right, y).lineWidth(0.7).strokeColor(LINE).stroke();
       y += contH - 16;
@@ -76,9 +76,12 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
 
   function drawMealHead(s: MealSlot) {
     doc.font(B).fontSize(10);
-    const pillW = doc.widthOfString(s.time) + 18;
-    doc.roundedRect(M, y, pillW, 19, 9.5).fill(COLOR.navy);
-    doc.fillColor("#ffffff").text(s.time, M, y + 5, { width: pillW, align: "center", lineBreak: false });
+    // Sem horário: sem a pílula, o nome começa na margem
+    const pillW = s.time ? doc.widthOfString(s.time) + 18 : -10;
+    if (s.time) {
+      doc.roundedRect(M, y, pillW, 19, 9.5).fill(COLOR.navy);
+      doc.fillColor("#ffffff").text(s.time, M, y + 5, { width: pillW, align: "center", lineBreak: false });
+    }
     const kcal = v.document.showNutrientsToPatient && s.options.length ? `${fmt(computeSlot(s).energy_kcal.value)} kcal` : "";
     doc.font(B).fontSize(12.5).fillColor(INK).text(s.label, M + pillW + 10, y + 3, { width: width - pillW - (kcal ? 100 : 10), lineBreak: false, ellipsis: true, height: 16 });
     if (kcal) doc.font(R).fontSize(8.5).fillColor(SOFT).text(kcal, right - 90, y + 6, { width: 90, align: "right", lineBreak: false });

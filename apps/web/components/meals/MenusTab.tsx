@@ -40,11 +40,11 @@ export function MenusTab() {
                 <button className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100" aria-label={`Editar ${t.name}`} onClick={() => setEditing(t)}><Pencil size={15} /></button>
                 <button className="rounded-full p-1.5 text-red-600 hover:bg-red-50" aria-label={`Excluir ${t.name}`} onClick={() => confirm({ title: `Excluir “${t.name}”?`, danger: true, confirmLabel: "Excluir", message: "O cardápio sai da sua biblioteca. Planos que já o usaram não mudam.", onConfirm: async () => { await api(`/day-templates/${t.id}`, { method: "DELETE" }); load(); } })}><Trash2 size={15} /></button>
               </div>
-              <div className="mt-1 text-xs text-slate-500">{day?.slots.map((s) => `${s.time} ${s.label}`).join(" · ")}</div>
+              <div className="mt-1 text-xs text-slate-500">{day?.slots.map((s) => E.slotHeading(s, " ")).join(" · ")}</div>
               {open === t.id && day && (
                 <div className="mt-2 space-y-2 text-sm">
                   {day.slots.map((s) => (
-                    <div key={s.id}><div className="text-xs font-semibold uppercase text-slate-500">{s.time} · {s.label}</div>
+                    <div key={s.id}><div className="text-xs font-semibold uppercase text-slate-500">{E.slotHeading(s)}</div>
                       <ul className="ml-1">{referenceOption(s)?.items.map((i) => { const x = itemText(i); return <li key={i.id}>{x.text}{x.quantity ? ` — ${x.quantity}` : ""}</li>; })}</ul></div>
                   ))}
                 </div>
@@ -74,7 +74,7 @@ function MenuEditor({ initial, onClose, onSaved }: { initial?: DayTpl; onClose: 
   const tot = computeDay(day, {});
 
   function openNew() {
-    const last = day.slots.at(-1)?.time;
+    const last = [...day.slots].reverse().find((s) => s.time)?.time;
     const next = last ? `${String(Math.min(23, Number(last.slice(0, 2)) + 3)).padStart(2, "0")}:00` : "07:00";
     setMeal({ draft: { time: next, category: "cafe", label: MEAL_CATEGORIES.cafe, notes: "", name: "", items: [], origin: null } });
   }
@@ -122,7 +122,7 @@ function MenuEditor({ initial, onClose, onSaved }: { initial?: DayTpl; onClose: 
             return (
               <div key={s.id} className="flex items-start gap-2 rounded-2xl border border-navy-900/[0.06] bg-white/70 p-3" data-testid="cardapio-refeicao" data-slot={s.label}>
                 <button className="min-w-0 flex-1 text-left" onClick={() => openEdit(s)}>
-                  <div className="text-sm font-semibold">{s.time} · {s.label} <span className="font-normal text-slate-500">({MEAL_CATEGORIES[s.category]})</span></div>
+                  <div className="text-sm font-semibold">{E.slotHeading(s)} <span className="font-normal text-slate-500">({MEAL_CATEGORIES[s.category]})</span></div>
                   <div className="text-xs text-slate-600">{o?.items.map((i) => itemText(i).text).join("; ") || "Sem alimentos"}</div>
                   {t && <div className="num text-[11px] text-slate-500">{fmt(t.energy_kcal.value)} kcal · P {fmt(t.protein_g.value, 1)} · C {fmt(t.carbohydrate_g.value, 1)} · L {fmt(t.lipids_g.value, 1)}</div>}
                 </button>

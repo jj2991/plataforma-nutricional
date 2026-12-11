@@ -51,3 +51,18 @@ describe("fórmulas de gasto energético", () => {
     expect(() => calculateEnergy("cunningham_1980", { sex: "M", ageYears: 30, weightKg: 80, heightCm: 180 }, 1.5)).toThrow(/massa livre de gordura/);
   });
 });
+
+import { addSlot, sortSlots as ordenar } from "../src";
+describe("refeições sem horário", () => {
+  it("ficam acima das com horário, na ordem de criação", () => {
+    let doc = { days: [{ id: "d1", name: "", slots: [] }] } as unknown as Parameters<typeof addSlot>[0];
+    const nomes: string[] = [];
+    let t = 1000;
+    const real = Date.now; Date.now = () => (t += 10);
+    try {
+      for (const [time, label] of [["12:00", "Almoço"], ["", "Sem 1"], ["07:00", "Café"], ["", "Sem 2"]]) doc = addSlot(doc, "d1", "outro", time, label).doc;
+    } finally { Date.now = real; }
+    for (const s of ordenar(doc.days[0].slots)) nomes.push(s.label);
+    expect(nomes).toEqual(["Sem 1", "Sem 2", "Café", "Almoço"]);
+  });
+});

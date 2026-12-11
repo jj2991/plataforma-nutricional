@@ -5,7 +5,7 @@
  */
 import { Fragment, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import { ATWATER, computeItem, computeSlot, fmt, NUTRIENT_GROUPS, NUTRIENT_KEYS, NUTRIENTS, referenceOption, sortSlots, type DayPlan, type MealSlot, type ResolvedTargets, type Totals } from "@porcao/core";
+import { ATWATER, computeItem, computeSlot, fmt, NUTRIENT_GROUPS, NUTRIENT_KEYS, NUTRIENTS, referenceOption, slotHeading, sortSlots, type DayPlan, type MealSlot, type ResolvedTargets, type Totals } from "@porcao/core";
 
 export const MACROS = [
   { key: "protein_g", short: "PTN", label: "Proteínas", color: "var(--color-ptn)", text: "text-ptn" },
@@ -19,7 +19,7 @@ export const slotGrams = (s: MealSlot, chosen?: string) => {
   const o = s.options.find((x) => x.id === chosen) ?? referenceOption(s);
   return (o?.items ?? []).reduce((acc, i) => acc + (computeItem(i).grams ?? 0), 0);
 };
-const slotTitle = (s: MealSlot) => `${s.time} · ${s.label}`;
+const slotTitle = (s: MealSlot) => slotHeading(s);
 
 /** Rosca: participação de cada macro nas kcal (4/4/9). Centro = kcal totais da tabela. */
 export function MacroDonut({ totals, size = 132, stroke = 18 }: { totals: Totals; size?: number; stroke?: number }) {
@@ -117,7 +117,7 @@ export function MealBarChart({ day, simulate }: { day: DayPlan; simulate: Record
                     const bx = x0 + (colW - (bw * 3 + 4)) / 2 + k * (bw + 2);
                     return <rect key={k} x={bx} y={y(v)} width={bw} height={h} rx={4} fill={MACROS[k].color} />;
                   })}
-                  <text x={x0 + colW / 2} y={H - padB + 15} textAnchor="middle" className="num fill-slate-500 text-[10px] font-semibold">{d.s.time}</text>
+                  <text x={x0 + colW / 2} y={H - padB + 15} textAnchor="middle" className="num fill-slate-500 text-[10px] font-semibold">{d.s.time || "s/ hora"}</text>
                   <text x={x0 + colW / 2} y={H - padB + 28} textAnchor="middle" className="fill-slate-600 text-[10px]">{d.s.label.length > 16 ? `${d.s.label.slice(0, 15)}…` : d.s.label}</text>
                 </g>
               );
