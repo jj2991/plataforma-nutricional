@@ -176,13 +176,14 @@ export function sumEntries(list: Pick<FinanceEntry, "kind" | "amountCents" | "pa
 }
 
 /** Controle anual: lançamentos do ano (consultório e pacientes juntos), total do ano e de cada mês. */
-export async function financeYear(actor: Actor, year: number) {
+export async function financeYear(actor: Actor, year: number, opts: { fullCpf?: boolean } = {}) {
   requireFinance(actor);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Invalid("Ano inválido");
   const rows = await db.select(entryCols).from(charges).leftJoin(patients, eq(patients.id, charges.patientId))
     .where(and(eq(charges.nutritionistId, actor.nutritionistId), isNull(charges.deletedAt), gte(charges.entryDate, `${year}-01-01`), lte(charges.entryDate, `${year}-12-31`)))
     .orderBy(desc(charges.entryDate), desc(charges.createdAt));
-  const entries = rows.map(publicEntry);
+  const entries = rows.map((r) => ({ ...publicEntry(r), patientCpf: opts.fullCpf && r.cpfEncrypted ? decrypt(r.cpfEncrypted) : null }));
+  if (opts.fullCpf) await audit(actor, "export_finance", "finance", String(year));
   const months = Array.from({ length: 12 }, (_, i) => sumEntries(entries.filter((e) => Number(e.entryDate.slice(5, 7)) === i + 1)));
   const [{ anos }] = await db.select({ anos: sql<number[]>`coalesce(array_agg(distinct extract(year from entry_date)::int order by extract(year from entry_date)::int), '{}')` })
     .from(charges).where(and(eq(charges.nutritionistId, actor.nutritionistId), isNull(charges.deletedAt)));

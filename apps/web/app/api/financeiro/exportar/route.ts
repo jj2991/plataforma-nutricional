@@ -12,11 +12,11 @@ export async function GET(req: Request) {
   const month = Number(q.get("mes")) || null;
   if (month != null && (month < 1 || month > 12)) return new Response("Mês inválido", { status: 422 });
   try {
-    const f = await clinic.financeYear(actor, year);
+    const f = await clinic.financeYear(actor, year, { fullCpf: true });
     const entries = month ? f.entries.filter((e) => Number(e.entryDate.slice(5, 7)) === month) : f.entries;
     const total = month ? f.months[month - 1] : f.total;
-    const pro = actor.role === "nutritionist" ? await settingsSvc.professionalData(actor) : null;
-    const report = { year, month, total, months: f.months, entries, professional: pro?.fullName || undefined };
+    const pro = await settingsSvc.professionalData(actor);
+    const report = { year, month, total, months: f.months, entries, professional: pro };
     const base = `financeiro-${year}${month ? `-${String(month).padStart(2, "0")}-${MESES[month - 1].toLowerCase()}` : ""}`.normalize("NFD").replace(/[̀-ͯ]/g, "");
     if (q.get("formato") === "xlsx") {
       const buf = await renderFinanceXlsx(report);
