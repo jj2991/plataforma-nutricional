@@ -17,6 +17,7 @@ import { MacroLine, NutritionSummary } from "./Nutrition";
 import { PlanMealModal, type PlanMealDraft } from "./meals/PlanMealModal";
 import { Sheet } from "./meals/Sheet";
 import { useConfirm } from "./ConfirmDialog";
+import { NumberInput } from "./NumberInput";
 import { DistributionTable, Legend, MacroDonut, MacroRows, MealBarChart, OtherNutrients } from "./diet/DietCharts";
 
 interface Props {
@@ -132,7 +133,13 @@ export function DietBuilder(p: Props) {
 
   const totals = useMemo(() => (day ? E.computeDay(day, simulate) : E.emptyTotals()), [day, simulate]);
   const simulating = Object.keys(simulate).some((sid) => day?.slots.some((s) => s.id === sid && s.referenceOptionId !== simulate[sid]));
-  const weightKg = p.targets?.referenceWeightKg ?? p.weightKg;
+  const baseWeightKg = p.targets?.referenceWeightKg ?? p.weightKg;
+  // Jorge (11/12): o nutricionista pode trocar o peso usado no g/kg do Resumo de nutrientes (fica salvo neste navegador, por plano)
+  const wKey = `porcao:peso-gkg:${p.plan.id}`;
+  const [weightOverride, setWeightOverride] = useState<number | null>(null);
+  useEffect(() => { const v = Number(localStorage.getItem(wKey)); if (v > 0) setWeightOverride(v); }, [wKey]);
+  const changeWeight = (n: number | null) => { setWeightOverride(n && n > 0 ? n : null); try { if (n && n > 0) localStorage.setItem(wKey, String(n)); else localStorage.removeItem(wKey); } catch { /* ignora */ } };
+  const weightKg = weightOverride ?? baseWeightKg;
 
   // ── Cardápios (topo) ──
   const loadMenus = () => api<DayTpl[]>("/day-templates").then(setMenus).catch(() => setMenus([]));
@@ -335,6 +342,14 @@ export function DietBuilder(p: Props) {
           {simulating && <div className="mb-2 rounded-xl bg-amber-50 px-2 py-1 text-xs text-amber-800">Simulando substituição (não altera o plano)</div>}
           <div className="flex justify-center py-1"><MacroDonut totals={totals} size={150} stroke={20} /></div>
           <MacroRows totals={totals} weightKg={weightKg} />
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500" data-testid="peso-gkg">
+            <label htmlFor="peso-gkg">g/kg calculado com</label>
+            <NumberInput id="peso-gkg" className="input num h-7 w-16 px-2 py-0 text-right text-xs" value={weightKg ?? null} onValue={changeWeight} aria-label="Peso usado no g/kg (kg)" />
+            <span>kg</span>
+            {weightOverride !== null
+              ? <button type="button" className="underline hover:text-navy-900" onClick={() => changeWeight(null)}>voltar ao {baseWeightKg ? `peso da ${p.targets ? "meta" : "avaliação"} (${E.fmt(baseWeightKg, 1)} kg)` : "padrão"}</button>
+              : <span>({p.targets ? "peso da meta" : baseWeightKg ? "última avaliação" : "informe o peso"})</span>}
+          </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("graficos")} data-action="ver-graficos"><BarChart3 size={15} /> Gráficos</button>
             <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("distribuicao")} data-action="ver-distribuicao"><Table2 size={15} /> Distribuição</button>
@@ -586,7 +601,7 @@ function OptionItems({ o, s, dayId, apply, isRef, onEdit }: { o: MealOption; s: 
 
 /** Distribuição por refeição: calorias e, igual, carboidrato, proteína e gordura. */
 const PER_MEAL = [
-  { key: "energy_kcal", label: "Calorias", color: "var(--color-brand-500, #469D53)" },
+  { key: "energy_kcal", label: "Calorias", color: "#E4572E" }, // laranja-avermelhado (Jorge, 11/12)
   { key: "carbohydrate_g", label: "Carboidrato", color: "var(--color-cho)" },
   { key: "protein_g", label: "Proteína", color: "var(--color-ptn)" },
   { key: "lipids_g", label: "Gordura", color: "var(--color-lip)" },

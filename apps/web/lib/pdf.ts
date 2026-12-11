@@ -40,7 +40,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     return Math.max(a, b) + 6;
   };
   const noteText = (label: string, s?: string | null) => (s?.trim() ? { label, text: s.trim() } : null);
-  const noteH = (n: { label: string; text: string }) => { doc.font(R).fontSize(9); return doc.heightOfString(`${n.label}: ${n.text}`, { width: width - 32 }) + 16; };
+  const noteH = (n: { label: string; text: string }) => { doc.font(R).fontSize(9); return doc.heightOfString(`${n.label}: ${n.text}`, { width: width - 32 }) + 8; };
   const optionLabelH = 20;
   const headH = 32; // pílula do horário + filete
   const contH = 26; // "Almoço (continuação)"
@@ -50,7 +50,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     let h = s.options.length > 1 ? optionLabelH + (idx > 0 ? 6 : 0) : 0;
     for (const i of o.items) h += itemH(itemText(i));
     const n = noteText("Obs.", o.notes);
-    if (n) h += noteH(n) + 2;
+    if (n) h += noteH(n);
     return h;
   };
   const mealHeight = (s: MealSlot) => {
@@ -58,7 +58,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     s.options.forEach((o, idx) => (h += optHeight(s, o, idx)));
     if (!s.options.length) h += 18;
     const sn = noteText("Observação", s.notes);
-    if (sn) h += noteH(sn) + 6;
+    if (sn) h += noteH(sn);
     return h + 16;
   };
 
@@ -108,7 +108,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
       y += ih;
     }
     const n = noteText("Obs.", o.notes);
-    if (n) { y += 2; drawNote(n); }
+    if (n) drawNote(n);
   }
 
   function drawMeal(s: MealSlot) {
@@ -124,14 +124,14 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     cont = s;
     if (!s.options.length) { doc.font(R).fontSize(10).fillColor(SOFT).text("Livre / a combinar", textX, y); y += 18; }
     const sn = noteText("Observação", s.notes);
-    const slotNoteH = sn ? noteH(sn) + 6 : 0;
+    const slotNoteH = sn ? noteH(sn) : 0;
     s.options.forEach((o, idx) => {
       // a observação da refeição acompanha a última opção (nunca fica sozinha na página seguinte)
       const oh = optHeight(s, o, idx) + (idx === s.options.length - 1 ? slotNoteH : 0);
       if (idx > 0 && y + oh > bottom && oh <= pageRoom - contH) ensure(oh); // opção inteira na próxima página
       drawOption(s, o, idx);
     });
-    if (sn) { y += 6; drawNote(sn); }
+    if (sn) drawNote(sn); // Jorge (11/12): Observação mais perto da refeição
     cont = null;
     y += 16;
   }
@@ -139,8 +139,8 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     const nh = noteH(n);
     ensure(nh);
     // Jorge (11/12): sem o fundo cinza; fica só o filete verde
-    doc.rect(M + 8, y + 2, 2.5, nh - 4).fill(COLOR.green);
-    doc.font(B).fontSize(9).fillColor(COLOR.greenDark).text(`${n.label}: `, M + 20, y + 8, { width: width - 32, continued: true })
+    doc.rect(M + 8, y + 1, 2.5, nh - 4).fill(COLOR.green);
+    doc.font(B).fontSize(9).fillColor(COLOR.greenDark).text(`${n.label}: `, M + 20, y + 3, { width: width - 32, continued: true })
       .font(R).fillColor(MUTED).text(n.text);
     y += nh;
   }
