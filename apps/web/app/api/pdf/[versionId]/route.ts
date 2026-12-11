@@ -10,10 +10,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ versionId: str
   const { versionId } = await ctx.params;
   try {
     const v = await plans.getVersion(actor, versionId);
-    const view = actor.role === "patient" ? plans.patientView(v) : v;
-    const { patientsSvc } = await import("@porcao/db/services");
-    const p = await patientsSvc.getPatient(actor, v.patientId);
-    const pdf = await renderPlanPdf({ patientName: p.fullName, versionNumber: v.versionNumber, validFrom: v.validFrom, document: view.document, totalsByDay: view.totalsByDay });
+    const src = await plans.pdfSource({ versionId: v.id });
+    const view = actor.role === "patient" ? plans.patientView(src) : src;
+    const pdf = await renderPlanPdf(view);
     return new Response(new Uint8Array(pdf), { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="plano-v${v.versionNumber}.pdf"` } });
   } catch (e) {
     return new Response((e as Error).message, { status: (e as { status?: number }).status ?? 500 });

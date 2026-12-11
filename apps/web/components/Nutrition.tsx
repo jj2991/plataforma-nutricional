@@ -27,13 +27,13 @@ export function NutritionSummary({ totals, targets, weightKg, compact = false, s
   return (
     <div data-testid="resumo" className="text-sm">
       {simulating && <div className="mb-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">Simulando alternativa (não altera o plano)</div>}
-      <table className="num w-full">
+      <table className={`num w-full ${compact ? "whitespace-nowrap text-[13px]" : ""}`}>
         <thead>
           <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
             <th className="py-1 font-semibold"></th>
             <th className="py-1 text-right font-semibold">Meta</th>
-            <th className="py-1 text-right font-semibold">Total montado</th>
-            <th className="py-1 text-right font-semibold">Falta/excede</th>
+            <th className="py-1 text-right font-semibold">{compact ? "Montado" : "Total montado"}</th>
+            <th className="py-1 text-right font-semibold">{compact ? "Diferença" : "Falta/excede"}</th>
           </tr>
         </thead>
         <tbody>

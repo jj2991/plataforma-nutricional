@@ -67,10 +67,10 @@ test("plano alimentar: resumo, PDF, enviar, duplicar e excluir", async ({ page, 
   await anon.close();
   await env.getByRole("button", { name: "Fechar" }).click();
 
-  // Duplicar: novo cartão (rascunho)
+  // Duplicar: novo cartão (em montagem)
   await cartao.getByRole("button", { name: "Duplicar" }).click();
   const copia = page.getByTestId("plano").filter({ has: page.getByText("Plano base (cópia)", { exact: true }) });
-  await expect(copia).toContainText("rascunho");
+  await expect(copia).toContainText("em montagem");
   await copia.locator("button[aria-expanded]").first().click(); // o mais novo fica no topo; abre ao clicar
   await expect(copia).toContainText("Café da manhã");
 
@@ -99,7 +99,7 @@ test("montar dieta: cardápios no topo, biblioteca no editar, gráfico e distrib
 
   // Contagem à direita e janelas
   await expect(page.getByTestId("contagem").getByTestId("rosca-macros")).toBeVisible();
-  await page.getByRole("button", { name: "Nutrientes em gráfico" }).click();
+  await page.getByRole("button", { name: "Gráficos" }).click();
   const g = page.getByTestId("janela-graficos");
   await expect(g.getByTestId("grafico-refeicoes")).toBeVisible();
   await g.getByRole("button", { name: "Agrupar macronutrientes" }).click();

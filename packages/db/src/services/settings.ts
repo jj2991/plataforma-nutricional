@@ -99,8 +99,8 @@ export async function deleteLocation(actor: Actor, id: string) {
 }
 
 // ───── Dados profissionais (entram no recibo) ─────
-export interface ProfessionalData { fullName: string; crn: string; cpf: string; phone: string; address: string; city: string }
-const PRO_KEYS: (keyof ProfessionalData)[] = ["fullName", "crn", "cpf", "phone", "address", "city"];
+export interface ProfessionalData { fullName: string; crn: string; cpf: string; phone: string; address: string; city: string; email: string; instagram: string }
+const PRO_KEYS: (keyof ProfessionalData)[] = ["fullName", "crn", "cpf", "phone", "address", "city", "email", "instagram"];
 
 export function normalizeProfessional(raw: Partial<ProfessionalData> | null | undefined): ProfessionalData {
   const out = {} as ProfessionalData;
@@ -114,6 +114,12 @@ export function normalizeProfessional(raw: Partial<ProfessionalData> | null | un
 export async function professionalData(actor: Actor): Promise<ProfessionalData> {
   if (actor.role === "patient") throw new Forbidden();
   const row = await db.query.nutritionistSettings.findFirst({ where: eq(nutritionistSettings.userId, actor.nutritionistId) });
+  return normalizeProfessional(row?.professional);
+}
+
+/** Dados profissionais do dono do paciente (PDF do plano enviado por link, sem usuário logado). */
+export async function professionalDataOf(nutritionistId: string): Promise<ProfessionalData> {
+  const row = await db.query.nutritionistSettings.findFirst({ where: eq(nutritionistSettings.userId, nutritionistId) });
   return normalizeProfessional(row?.professional);
 }
 

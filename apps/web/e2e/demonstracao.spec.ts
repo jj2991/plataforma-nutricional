@@ -312,10 +312,10 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   let v1 = "";
   let senhaPaciente = "";
   await test.step("8. Publicar, entrar como paciente e conferir app e PDF", async () => {
-    await page.getByRole("button", { name: "Publicar" }).click();
-    await expect(page.getByRole("dialog", { name: "Publicar" })).toContainText("lactose");
-    await page.getByRole("button", { name: "Confirmar publicação" }).click();
-    await expect(page.getByText("Versão 1 publicada para o paciente")).toBeVisible();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Salvar plano" })).toContainText("lactose");
+    await page.getByRole("button", { name: "Confirmar e salvar" }).click();
+    await expect(page.getByText("Plano salvo (versão 1) e liberado no app do paciente")).toBeVisible();
     // duplo envio não cria nova versão
     const versoes = await (await page.request.get(`/api/v1/patients/${patientId}/versions`)).json();
     expect(versoes).toHaveLength(1);
@@ -347,7 +347,10 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     expect(pdf.headers()["content-type"]).toBe("application/pdf");
     writeFileSync(`${SHOTS}/plano-v1.pdf`, await pdf.body());
     const texto = execFileSync("pdftotext", ["-layout", `${SHOTS}/plano-v1.pdf`, "-"]).toString();
-    for (const t of ["Arroz, tipo 1, cozido — 120 g", "Frango, peito, sem pele, grelhado — 180 g", "Pão, trigo, francês — 1 unidade (50 g)", "ou Opção 2 (substituição)", "12:30", "20:00"]) expect(texto).toContain(t);
+    // PDF em duas colunas: alimento à esquerda e quantidade à direita, na mesma linha
+    const linha = (food: string, qty: string) => expect(texto).toMatch(new RegExp(`${food.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s{2,}${qty.replace(/[()]/g, "\\$&")}`));
+    linha("Arroz, tipo 1, cozido", "120 g"); linha("Frango, peito, sem pele, grelhado", "180 g"); linha("Pão, trigo, francês", "1 unidade (50 g)");
+    for (const t of ["Plano alimentar", PACIENTE, "OU OPÇÃO 2 (SUBSTITUIÇÃO)", "12:30", "20:00"]) expect(texto).toContain(t);
     log("Publicado v1; paciente vê nomes, porções (120 g de arroz), horários e substituição no app e no PDF");
   });
 
@@ -359,9 +362,9 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await slot(page, "Jantar").getByLabel(`Quantidade de Batata, doce, cozida em ${NOMES.jantar}`).fill("180");
     await slot(page, "Jantar").getByLabel(`Quantidade de Batata, doce, cozida em ${NOMES.jantar}`).press("Enter");
     await waitSaved(page);
-    await page.getByRole("button", { name: "Publicar" }).click();
-    await page.getByRole("button", { name: "Confirmar publicação" }).click();
-    await expect(page.getByText("Versão 2 publicada para o paciente")).toBeVisible();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await page.getByRole("button", { name: "Confirmar e salvar" }).click();
+    await expect(page.getByText("Plano salvo (versão 2) e liberado no app do paciente")).toBeVisible();
     await page.goto(`/pacientes/${patientId}?aba=planos`);
     await expect(page.getByTestId("linha-planos").getByText(/versão 2/)).toBeVisible();
     expect(await (await page.request.get(`/api/v1/patients/${patientId}/versions`)).json()).toHaveLength(2); // v1 continua guardada

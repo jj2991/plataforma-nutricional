@@ -50,7 +50,7 @@ export function SendPlanDialog({ patient, plan, version, onClose, onPublished }:
     setBusy(true); setErr("");
     try {
       await api(`/plans/${plan.id}/publish`, { body: { idempotencyKey: crypto.randomUUID(), expectedRevision: plan.draftRevision } });
-      onPublished(); await makeLink(); setMsg("Alterações publicadas. O PDF já sai com elas.");
+      onPublished(); await makeLink(); setMsg("Alterações salvas. O PDF já sai com elas.");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function shareFile() {
@@ -69,11 +69,11 @@ export function SendPlanDialog({ patient, plan, version, onClose, onPublished }:
     <Sheet title={`Enviar “${plan.name}”`} onClose={onClose} testId="enviar-plano">
       {pending && (
         <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Há alterações feitas depois da versão {version!.versionNumber}. O PDF enviado mostra a versão publicada.
-          <button className="btn-ghost ml-1 bg-white/70" disabled={busy} onClick={publishNow}>Publicar alterações agora</button>
+          Há alterações feitas depois da versão {version!.versionNumber}. O PDF enviado mostra a última versão salva.
+          <button className="btn-ghost ml-1 bg-white/70" disabled={busy} onClick={publishNow}>Salvar alterações agora</button>
         </div>
       )}
-      {!version && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Este plano ainda é rascunho: o PDF sai com o rascunho atual e o app do paciente ainda não mostra o plano.</p>}
+      {!version && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Este plano ainda está em montagem: o PDF sai como está agora e o app do paciente ainda não mostra o plano.</p>}
       {msg && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800" role="status">{msg}</p>}
       {err && <p className="text-sm font-medium text-over" role="alert">{err}</p>}
 

@@ -82,14 +82,14 @@ export function Planos({ patient, newOn }: { patient: PatientInfo; newOn?: strin
           return {
             key: p.id, date: v?.validFrom ?? p.createdAt, title: p.name, testId: "plano",
             chips: <>
-              {v ? <span className="chip bg-brand-50 text-brand-800">enviado ao paciente · versão {v.versionNumber}</span> : <span className="chip bg-amber-50 text-amber-800">rascunho</span>}
-              {pending && <span className="chip bg-amber-50 text-amber-800">alterações não publicadas</span>}
+              {v ? <span className="chip bg-brand-50 text-brand-800">enviado ao paciente · versão {v.versionNumber}</span> : <span className="chip bg-amber-50 text-amber-800">em montagem</span>}
+              {pending && <span className="chip bg-amber-50 text-amber-800">alterações não salvas para o paciente</span>}
               {ds.map((d) => <span key={d.name} className="chip num">{ds.length > 1 ? `${d.name}: ` : ""}{fmt(d.kcal)} kcal</span>)}
             </>,
             body: <>
               <p className="mb-2 text-xs text-slate-500">
-                {v ? <>Publicado em {new Date(v.publishedAt).toLocaleString("pt-BR")} · vale a partir de {new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}.</> : <>Rascunho salvo em {new Date(p.draftSavedAt).toLocaleString("pt-BR")}. Ainda não publicado para o paciente.</>}
-                {pending && <> Há alterações feitas depois da última publicação: o PDF e o app mostram a versão {v!.versionNumber}.</>}
+                {v ? <>Salvo em {new Date(v.publishedAt).toLocaleString("pt-BR")} · vale a partir de {new Date(v.validFrom + "T12:00").toLocaleDateString("pt-BR")}.</> : <>Em montagem (alterações guardadas em {new Date(p.draftSavedAt).toLocaleString("pt-BR")}). Ainda não foi salvo para o paciente: use “Salvar” na montagem.</>}
+                {pending && <> Há alterações feitas depois do último “Salvar”: o PDF enviado e o app mostram a versão {v!.versionNumber}.</>}
               </p>
               {ds.length ? <DietView days={ds} /> : <p className="text-sm text-slate-500">Nenhuma refeição montada ainda.</p>}
             </>,

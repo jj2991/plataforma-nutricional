@@ -5,6 +5,7 @@ import { db } from "../client";
 import { dietPlans, planVersions, targets, dayTemplates, patients } from "../schema";
 import { assertPatientAccess, audit, Conflict, Invalid, NotFound, requireNutritionist, type Actor } from "./context";
 import { latestRestrictions } from "./patients";
+import { professionalDataOf } from "./settings";
 
 export async function createPlan(actor: Actor, patientId: string, name: string, from?: { planVersionId?: string; dayTemplateId?: string; planId?: string }) {
   requireNutritionist(actor);
@@ -175,15 +176,17 @@ export function patientView<T extends { document: PlanDocument; totalsByDay: Rec
  * Conteúdo do PDF de um plano: a última versão publicada; sem versão, o rascunho.
  * Sem checagem de acesso: chame só depois de validar o usuário ou o link assinado.
  */
-export async function pdfSource(ref: { versionId?: string; planId?: string }) {
-  const v = ref.versionId
+export async function pdfSource(ref: { versionId?: string; planId?: string; draft?: boolean }) {
+  const v = ref.draft ? undefined : ref.versionId
     ? await db.query.planVersions.findFirst({ where: eq(planVersions.id, ref.versionId) })
     : await db.query.planVersions.findFirst({ where: eq(planVersions.planId, ref.planId!), orderBy: desc(planVersions.versionNumber) });
   const plan = await db.query.dietPlans.findFirst({ where: eq(dietPlans.id, v?.planId ?? ref.planId!) });
   if (!plan || plan.status === "arquivado") throw new NotFound("Plano não encontrado");
   const pat = await db.query.patients.findFirst({ where: eq(patients.id, plan.patientId) });
-  if (v) return { planId: plan.id, patientId: plan.patientId, patientName: pat?.fullName ?? "", planName: plan.name, versionId: v.id, versionNumber: v.versionNumber, validFrom: v.validFrom, document: v.document, totalsByDay: v.totalsByDay, draft: false };
-  return { planId: plan.id, patientId: plan.patientId, patientName: pat?.fullName ?? "", planName: plan.name, versionId: null, versionNumber: 0, validFrom: new Date().toISOString().slice(0, 10), document: plan.draft, totalsByDay: totalsByDay(plan.draft), draft: true };
+  const professional = pat ? await professionalDataOf(pat.nutritionistId) : null;
+  const base = { planId: plan.id, patientId: plan.patientId, patientName: pat?.fullName ?? "", planName: plan.name, professional };
+  if (v) return { ...base, versionId: v.id, versionNumber: v.versionNumber, validFrom: v.validFrom, document: v.document, totalsByDay: v.totalsByDay, draft: false };
+  return { ...base, versionId: null, versionNumber: 0, validFrom: new Date().toISOString().slice(0, 10), document: plan.draft, totalsByDay: totalsByDay(plan.draft), draft: true };
 }
 
 /**

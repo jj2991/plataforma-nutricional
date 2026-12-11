@@ -7,7 +7,7 @@
  * Toda alteração passa pelas operações puras de @porcao/core (editor.ts) e o motor recalcula o dia.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Copy, CopyPlus, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
+import { BarChart3, Check, Copy, CopyPlus, FileText, FolderDown, Pencil, Plus, Save, Table2, Trash2 } from "lucide-react";
 import * as E from "@porcao/core";
 import type { MealItem, MealOption, MealSlot, PlanDocument, ResolvedTargets, PatientRestrictions, MealCategory } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
@@ -75,6 +75,7 @@ export function DietBuilder(p: Props) {
   const [planName, setPlanName] = useState(p.plan.name);
   const { confirm, dialog } = useConfirm();
   const dirty = useRef(false);
+  const dirtyRef = dirty;
   const loadedAt = useRef(Date.now());
   const firstRender = useRef(true);
 
@@ -177,8 +178,15 @@ export function DietBuilder(p: Props) {
     try { await api(`/plans/${p.plan.id}`, { method: "PUT", body: { name: n.trim() } }); flash("Nome do plano salvo"); } catch (e) { flash((e as Error).message); }
   }
 
+  /** PDF do que está na tela: espera o salvamento automático terminar e abre o rascunho atual. */
+  async function openPdf() {
+    const w = window.open("about:blank", "_blank");
+    for (let i = 0; i < 40 && dirtyRef.current; i++) await new Promise((r) => setTimeout(r, 250));
+    const url = `/api/pdf/plano/${p.plan.id}?rascunho=1&t=${Date.now()}`;
+    if (w) w.location.href = url; else window.open(url, "_blank");
+  }
   async function startPublish() {
-    if (save !== "salvo") return flash("Aguarde o salvamento do rascunho");
+    if (save !== "salvo") return flash("Aguarde, guardando as últimas alterações…");
     const issues = await api<string[]>(`/plans/${p.plan.id}/check`, { body: { draft: doc } });
     setPublishing({ issues, key: crypto.randomUUID() });
   }
@@ -188,7 +196,7 @@ export function DietBuilder(p: Props) {
       const r = await api(`/plans/${p.plan.id}/publish`, { body: { idempotencyKey: publishing.key, expectedRevision: revision, validFrom } });
       setVersions((v) => (v.some((x) => x.id === r.version.id) ? v : [{ id: r.version.id, versionNumber: r.version.versionNumber, publishedAt: r.version.publishedAt, validFrom: r.version.validFrom }, ...v]));
       setPublishing(null);
-      flash(`Versão ${r.version.versionNumber} publicada para o paciente`);
+      flash(`Plano salvo (versão ${r.version.versionNumber}) e liberado no app do paciente`);
     } catch (e) { flash((e as Error).message); }
   }
 
@@ -305,7 +313,7 @@ export function DietBuilder(p: Props) {
           <div className="flex justify-center py-1"><MacroDonut totals={totals} size={150} stroke={20} /></div>
           <MacroRows totals={totals} weightKg={weightKg} />
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("graficos")} data-action="ver-graficos"><BarChart3 size={15} /> Nutrientes em gráfico</button>
+            <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("graficos")} data-action="ver-graficos"><BarChart3 size={15} /> Gráficos</button>
             <button className="btn w-full px-2 text-[13px]" onClick={() => setSheet("distribuicao")} data-action="ver-distribuicao"><Table2 size={15} /> Distribuição</button>
           </div>
         </div>
@@ -352,13 +360,13 @@ export function DietBuilder(p: Props) {
         <input className="input w-auto min-w-40 max-w-72 border-transparent bg-transparent py-1 text-sm font-semibold shadow-none hover:border-slate-200" value={planName} aria-label="Nome do plano"
           onChange={(e) => setPlanName(e.target.value)} onBlur={(e) => renamePlan(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
         <span className={`chip ${save === "salvo" ? "bg-green-50 text-ok" : save === "conflito" || save === "erro" ? "bg-red-50 text-over" : ""}`} data-testid="save-state" data-state={save} suppressHydrationWarning>
-          {save === "salvo" ? `Rascunho salvo ${new Date(savedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : save === "salvando" ? "Salvando…" : save === "pendente" ? "Alterações pendentes" : save === "conflito" ? "Alterado em outra janela — recarregue" : save === "offline" ? "Sem conexão: cópia local guardada" : "Erro ao salvar: cópia local guardada"}
+          {save === "salvo" ? `Alterações guardadas ${new Date(savedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : save === "salvando" ? "Salvando…" : save === "pendente" ? "Alterações pendentes" : save === "conflito" ? "Alterado em outra janela — recarregue" : save === "offline" ? "Sem conexão: cópia local guardada" : "Erro ao salvar: cópia local guardada"}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="btn" onClick={undo} disabled={!hist.past.length} title={hist.labels.at(-1)}>↶ Desfazer{hist.labels.length ? `: ${hist.labels.at(-1)}` : ""}</button>
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={doc.showNutrientsToPatient} onChange={(e) => apply("Visibilidade de kcal/macros", (d) => ({ ...d, showNutrientsToPatient: e.target.checked }))} /> Paciente vê kcal e macros</label>
-          <a className="btn" href={`/api/pdf/plano/${p.plan.id}`} target="_blank" rel="noreferrer">PDF</a>
-          <button className="btn-primary" onClick={startPublish}>Publicar</button>
+          <button className="btn" onClick={openPdf} title="Abre o PDF do plano como está agora, sem salvar para o paciente" data-action="ver-pdf"><FileText size={15} /> Ver PDF</button>
+          <button className="btn-primary" onClick={startPublish} title="Salva esta versão e libera no app do paciente" data-action="salvar-plano"><Check size={16} /> Salvar</button>
         </div>
       </header>
       {recover && (
@@ -369,12 +377,12 @@ export function DietBuilder(p: Props) {
         </div>
       )}
       {publishing && (
-        <div className="border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm" role="dialog" aria-label="Publicar">
-          <div className="font-semibold">Publicar a dieta para {p.patient.fullName}?</div>
+        <div className="border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm" role="dialog" aria-label="Salvar plano">
+          <div className="font-semibold">Salvar o plano e liberar para {p.patient.fullName}?</div>
           {publishing.issues.length ? <ul className="my-1 list-disc pl-5 text-amber-800">{publishing.issues.map((i) => <li key={i}>{i}</li>)}</ul> : <p className="text-slate-600">Nenhuma pendência encontrada.</p>}
           <label className="my-1 flex items-center gap-2 text-xs font-semibold text-slate-600">Vale a partir de <input type="date" className="input w-auto py-1" aria-label="Vale a partir de" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /> <span className="font-normal">(entra na consulta deste dia)</span></label>
-          <p className="text-xs text-slate-600">O paciente verá exatamente as quantidades aprovadas. Alterações futuras na biblioteca não mudam esta versão.{versions[0] ? ` Última versão publicada: ${versions[0].versionNumber}.` : ""}</p>
-          <div className="mt-1 flex gap-2"><button className="btn-primary" onClick={confirmPublish}>Confirmar publicação</button><button className="btn" onClick={() => setPublishing(null)}>Cancelar</button></div>
+          <p className="text-xs text-slate-600">O paciente verá exatamente estas quantidades no app e no PDF. Alterações futuras na biblioteca não mudam esta versão.{versions[0] ? ` Última versão salva: ${versions[0].versionNumber}.` : ""}</p>
+          <div className="mt-1 flex gap-2"><button className="btn-primary" onClick={confirmPublish}>Confirmar e salvar</button><button className="btn" onClick={() => setPublishing(null)}>Cancelar</button></div>
         </div>
       )}
       {menuBar}
@@ -382,7 +390,7 @@ export function DietBuilder(p: Props) {
       <div className="no-print flex justify-center border-b border-navy-900/10 bg-white/55 p-2 backdrop-blur-xl lg:hidden"><div className="segmented w-full">
         {(["dia", "resumo"] as const).map((t) => <button key={t} className={`flex-1 ${mobileTab === t ? "tab-active" : "tab"}`} onClick={() => setMobileTab(t)}>{t === "dia" ? "Refeições" : "Resumo"}</button>)}
       </div></div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(420px,1.7fr)_minmax(340px,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(480px,2fr)_minmax(350px,1fr)]">
         <div className={`min-h-0 ${mobileTab === "dia" ? "flex" : "hidden"} flex-col lg:flex`}>{dayPanel}</div>
         <div className={`min-h-0 border-l border-navy-900/10 bg-white/30 ${mobileTab === "resumo" ? "flex" : "hidden"} flex-col lg:flex`}>{summaryPanel}</div>
       </div>
