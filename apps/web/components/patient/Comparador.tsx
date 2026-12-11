@@ -11,7 +11,8 @@ import type { PatientInfo } from "./PatientChart";
 export function Comparador({ list, patient }: { list: AssessmentLike[]; patient: PatientInfo }) {
   const sorted = useMemo(() => [...list].sort((a, b) => a.date.localeCompare(b.date)), [list]);
   const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<Set<string>>(() => new Set(sorted.length > 1 ? [sorted[0].id, sorted[sorted.length - 1].id] : sorted.map((a) => a.id)));
+  // Abre sem nenhuma avaliação marcada: o nutricionista escolhe quais comparar.
+  const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(""); const [err, setErr] = useState("");
   const chosen = sorted.filter((a) => sel.has(a.id));
   const c = useMemo(() => compareAssessments(chosen, patient), [chosen, patient]); // eslint-disable-line react-hooks/exhaustive-deps

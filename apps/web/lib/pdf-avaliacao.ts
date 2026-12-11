@@ -7,15 +7,15 @@ import { BRAND } from "./brand";
 import { COLOR, FONT, FOOTER_SPACE, M, crnText, drawFooters, drawHeader, emittedToday, join, newPdf, sectionTitle } from "./pdf-layout";
 import { axisDate, chartLabels, shortDate, type Comparison } from "./assessment-compare";
 
+// Ordem pedida pelo Jorge (11/12): peso, % gordura, % massa magra, massa gorda, massa magra, cintura, abdômen.
 const CHARTS: { key: keyof Comparison["points"][number]; label: string; unit: string; color: string; downGood: boolean }[] = [
   { key: "weightKg", label: "Peso", unit: "kg", color: BRAND.colors.navy, downGood: true },
   { key: "fatPct", label: "% de gordura", unit: "%", color: BRAND.colors.green, downGood: true },
-  { key: "leanKg", label: "Massa magra", unit: "kg", color: "#3B6FD8", downGood: false },
+  { key: "leanPct", label: "% de massa magra", unit: "%", color: "#0F766E", downGood: false },
   { key: "fatKg", label: "Massa gorda", unit: "kg", color: "#C2410C", downGood: true },
-  { key: "skinSum", label: "Soma de dobras", unit: "mm", color: "#7C3AED", downGood: true },
+  { key: "leanKg", label: "Massa magra", unit: "kg", color: "#3B6FD8", downGood: false },
   { key: "waistCm", label: "Cintura", unit: "cm", color: "#B45309", downGood: true },
   { key: "abdomenCm", label: "Abdômen", unit: "cm", color: "#0E7490", downGood: true },
-  { key: "bmi", label: "IMC", unit: "kg/m²", color: "#475569", downGood: true },
 ];
 const GOOD = BRAND.colors.greenDark, BAD = "#B42318", MUTED = "#6B7280", INK = "#1F2937";
 
@@ -105,7 +105,8 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
   const charts = CHARTS.map((m) => ({ m, pts: c.points.map((p) => ({ date: p.date, v: p[m.key] as number | null })).filter((p) => typeof p.v === "number") as { date: string; v: number }[] })).filter((x) => x.pts.length >= 2);
   if (charts.length) {
     const perRow = 3, gap = 12, cw = (inner - gap * (perRow - 1)) / perRow, ch = 132;
-    if (y + 30 + ch > bottom) { doc.addPage(); y = M; }
+    // Gráficos sempre em página própria, separados das medidas
+    doc.addPage(); y = M;
     y = sectionTitle(doc, "Evolução", M, y, inner, `da primeira (${shortDate(charts[0].pts[0].date)}) à última avaliação`);
     for (let i = 0; i < charts.length; i += perRow) {
       if (y + ch > bottom) { doc.addPage(); y = M; }

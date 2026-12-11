@@ -123,17 +123,17 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   await test.step("1. Nutricionista entra, cadastra paciente, anamnese, peso e avaliação física", async () => {
     await login(page, NUTRI_USER, NUTRI_PASSWORD);
     await page.goto("/pacientes/novo");
-    await page.getByLabel("1. Nome completo").fill(PACIENTE);
-    await page.getByLabel("2. Data de nascimento").pressSequentially("15031996");
-    await expect(page.getByLabel("2. Data de nascimento")).toHaveValue("15/03/1996");
-    await page.getByLabel("3. E-mail").fill(EMAIL);
+    await page.getByLabel("Nome completo").fill(PACIENTE);
+    await page.getByLabel("Data de nascimento").pressSequentially("15031996");
+    await expect(page.getByLabel("Data de nascimento")).toHaveValue("15/03/1996");
+    await page.getByLabel("E-mail", { exact: true }).fill(EMAIL);
     await expect(page.getByLabel("País (DDI)")).toHaveValue("55");
-    await page.getByLabel("4. Celular").pressSequentially("21998765432");
-    await expect(page.getByLabel("4. Celular")).toHaveValue("(21) 99876-5432");
-    await page.getByLabel("5. CPF").pressSequentially(CPF.replace(/\D/g, ""));
-    await expect(page.getByLabel("5. CPF")).toHaveValue(CPF);
+    await page.getByLabel("Celular", { exact: true }).pressSequentially("21998765432");
+    await expect(page.getByLabel("Celular", { exact: true })).toHaveValue("(21) 99876-5432");
+    await page.getByLabel("CPF", { exact: true }).pressSequentially(CPF.replace(/\D/g, ""));
+    await expect(page.getByLabel("CPF", { exact: true })).toHaveValue(CPF);
     await page.getByLabel("Observação").fill("Atleta de corrida (fictício)");
-    await page.getByLabel("Sexo").selectOption("M");
+    await page.getByLabel("Sexo (para fórmulas e protocolos)").selectOption("M");
     await expect(page.getByText("✓ CPF válido")).toBeVisible();
     await page.getByRole("button", { name: "Salvar e ir para a anamnese" }).click();
     await page.waitForURL(/aba=anamnese/);

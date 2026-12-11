@@ -2,17 +2,17 @@
 import { fmt } from "@porcao/core";
 import { axisDate, chartLabels } from "@/lib/assessment-compare";
 
-export interface EvolutionPoint { date: string; weightKg: number | null; fatPct: number | null; leanKg: number | null; waistCm: number | null; fatKg?: number | null; bmi?: number | null; skinSum?: number | null; abdomenCm?: number | null }
+export interface EvolutionPoint { date: string; weightKg: number | null; fatPct: number | null; leanPct?: number | null; leanKg: number | null; waistCm: number | null; fatKg?: number | null; bmi?: number | null; skinSum?: number | null; abdomenCm?: number | null }
 
+// Ordem pedida pelo Jorge (11/12): peso, % gordura, % massa magra, massa gorda, massa magra, cintura, abdômen.
 const METRICS: { key: keyof Omit<EvolutionPoint, "date">; label: string; unit: string; color: string; goodWhenDown: boolean }[] = [
   { key: "weightKg", label: "Peso", unit: "kg", color: "#1B1C38", goodWhenDown: true },
   { key: "fatPct", label: "% de gordura", unit: "%", color: "#469D53", goodWhenDown: true },
-  { key: "leanKg", label: "Massa magra", unit: "kg", color: "#3B6FD8", goodWhenDown: false },
+  { key: "leanPct", label: "% de massa magra", unit: "%", color: "#0F766E", goodWhenDown: false },
   { key: "fatKg", label: "Massa gorda", unit: "kg", color: "#C2410C", goodWhenDown: true },
-  { key: "skinSum", label: "Soma de dobras", unit: "mm", color: "#7C3AED", goodWhenDown: true },
+  { key: "leanKg", label: "Massa magra", unit: "kg", color: "#3B6FD8", goodWhenDown: false },
   { key: "waistCm", label: "Cintura", unit: "cm", color: "#B45309", goodWhenDown: true },
   { key: "abdomenCm", label: "Abdômen", unit: "cm", color: "#0E7490", goodWhenDown: true },
-  { key: "bmi", label: "IMC", unit: "kg/m²", color: "#475569", goodWhenDown: true },
 ];
 
 /** Um gráfico por medida (escalas diferentes não dividem o mesmo eixo), 3 por linha. */

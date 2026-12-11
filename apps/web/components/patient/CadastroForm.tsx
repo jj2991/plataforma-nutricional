@@ -33,37 +33,38 @@ export function CadastroForm({ initial = EMPTY_CADASTRO, title, submitLabel, onS
     }
   }
   const hint = (k: string) => (errors[k]?.[0] ?? hints[k]) ? <div className={`mt-0.5 text-xs ${errors[k] ? "text-red-700" : "text-slate-500"}`}>{errors[k]?.[0] ?? hints[k]}</div> : null;
+  const req = <span className="ml-0.5 text-red-600" aria-hidden>*</span>;
   return (
-    <form onSubmit={submit} className="mx-auto max-w-xl space-y-3 p-4 lg:p-6">
+    <form onSubmit={submit} className="max-w-3xl space-y-3 p-4 lg:p-6">
       <h1 className="large-title">{title}</h1>
       {note && <p className="text-sm text-slate-600">{note}</p>}
-      <div className="card space-y-3 p-4">
-        <div><label className="label" htmlFor="p-fullName">1. Nome completo</label><input id="p-fullName" className="input text-base" autoFocus={!initial.fullName} required value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} />{hint("fullName")}</div>
-        <div><label className="label" htmlFor="p-birthDate">2. Data de nascimento</label>
+      <div className="card grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2">
+        <div className="sm:col-span-2"><label className="label" htmlFor="p-fullName">Nome completo{req}</label><input id="p-fullName" className="input text-base" autoFocus={!initial.fullName} required value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} />{hint("fullName")}</div>
+        <div><label className="label" htmlFor="p-birthDate">Data de nascimento{req}</label>
           <input id="p-birthDate" className="input text-base" inputMode="numeric" placeholder="dd/mm/aaaa" required maxLength={10} value={v.birthDate} onChange={(e) => setV({ ...v, birthDate: maskDate(e.target.value) })} />{hint("birthDate")}</div>
-        <div><label className="label" htmlFor="p-email">3. E-mail</label><input id="p-email" type="email" className="input text-base" required value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />{hint("email")}</div>
+        <div><label className="label" htmlFor="p-sex">Sexo (para fórmulas e protocolos)</label>
+          <select id="p-sex" className="input" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })}><option value="">Não informado</option><option value="F">Feminino</option><option value="M">Masculino</option></select>{hint("sex")}</div>
+        <div><label className="label" htmlFor="p-email">E-mail</label><input id="p-email" type="email" className="input text-base" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />{hint("email")}</div>
         <div>
-          <label className="label" htmlFor="p-mobile">4. Celular</label>
+          <label className="label" htmlFor="p-mobile">Celular</label>
           <div className="flex gap-2">
-            <select aria-label="País (DDI)" className="input w-[8.5rem] shrink-0 pr-7 sm:w-44" value={v.ddi} onChange={(e) => setV({ ...v, ddi: e.target.value, mobile: maskPhone(v.mobile, e.target.value) })}>
+            <select aria-label="País (DDI)" className="input w-[7.5rem] shrink-0 pr-7" value={v.ddi} onChange={(e) => setV({ ...v, ddi: e.target.value, mobile: maskPhone(v.mobile, e.target.value) })}>
               {COUNTRIES.map((c) => <option key={c.ddi + c.name} value={c.ddi}>{c.flag} +{c.ddi} {c.name}</option>)}
             </select>
-            <input id="p-mobile" className="input min-w-0 flex-1 text-base" inputMode="tel" required autoComplete="off" value={v.mobile} placeholder={v.ddi === "55" ? "(11) 98765-4321" : ""} onChange={(e) => setV({ ...v, mobile: maskPhone(e.target.value, v.ddi) })} />
+            <input id="p-mobile" className="input min-w-0 flex-1 text-base" inputMode="tel" autoComplete="off" value={v.mobile} placeholder={v.ddi === "55" ? "(11) 98765-4321" : ""} onChange={(e) => setV({ ...v, mobile: maskPhone(e.target.value, v.ddi) })} />
           </div>
           {hint("mobile")}
         </div>
-        <div><label className="label" htmlFor="p-cpf">5. CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" required={!cpfOnFile} autoComplete="off" placeholder={cpfOnFile ? `${cpfOnFile} (em branco mantém o atual)` : "000.000.000-00"} value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
-        <div><label className="label" htmlFor="p-sex">Sexo (para fórmulas e protocolos)</label>
-          <select id="p-sex" className="input" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })} required><option value="">Selecione</option><option value="F">Feminino</option><option value="M">Masculino</option></select></div>
+        <div><label className="label" htmlFor="p-cpf">CPF</label><input id="p-cpf" className="input text-base" inputMode="numeric" autoComplete="off" placeholder={cpfOnFile ? `${cpfOnFile} (em branco mantém o atual)` : "000.000.000-00"} value={v.cpf} onChange={(e) => setV({ ...v, cpf: maskCpf(e.target.value) })} />{hint("cpf")}</div>
         <div><label className="label" htmlFor="p-location">Local de atendimento</label>
           <select id="p-location" className="input" value={v.locationId} onChange={(e) => setV({ ...v, locationId: e.target.value })}>
             <option value="">{locations.length ? "Selecione" : "Nenhum local cadastrado"}</option>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           {!locations.length && <div className="mt-0.5 text-xs text-slate-500">Cadastre os locais em Configurações › Locais de atendimento.</div>}</div>
-        <div><label className="label" htmlFor="p-notes">Observação</label><textarea id="p-notes" className="input" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Ex.: indicado por…, horário preferido, atleta de…" /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="p-notes">Observação</label><textarea id="p-notes" className="input" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Ex.: indicado por…, horário preferido, atleta de…" /></div>
       </div>
-      <p className="text-xs text-slate-500">O CPF é guardado criptografado e exibido mascarado. O cadastro registra o consentimento para tratamento de dados de saúde.</p>
+      <p className="text-xs text-slate-500"><span className="text-red-600">*</span> Obrigatórios: nome e data de nascimento. O CPF é guardado criptografado e exibido mascarado. O cadastro registra o consentimento para tratamento de dados de saúde.</p>
       {err && <p className="text-sm text-red-700">{err}</p>}
       <div className="flex gap-2"><button className="btn-primary">{submitLabel}</button>{backHref && <a className="btn" href={backHref}>Cancelar</a>}</div>
     </form>

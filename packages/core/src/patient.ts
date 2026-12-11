@@ -90,18 +90,25 @@ export const patientSchema = z.object({
     if (!v) ctx.addIssue({ code: "custom", message: "Data de nascimento inválida" });
     return v ?? "";
   }),
-  email: z.string().trim().toLowerCase().email("E-mail inválido"),
-  mobile: z.string().transform((s, ctx) => {
+  // Só nome e nascimento são obrigatórios; o resto, se preenchido, é validado (vazio = não informado).
+  email: z.string().optional().default("").transform((s, ctx) => {
+    const v = s.trim().toLowerCase();
+    if (v && !z.string().email().safeParse(v).success) ctx.addIssue({ code: "custom", message: "E-mail inválido" });
+    return v || null;
+  }),
+  mobile: z.string().optional().default("").transform((s, ctx) => {
+    if (!onlyDigits(s) || /^\+?\d{1,3}$/.test(s.trim())) return null; // só o DDI = vazio
     const v = normalizeIntlMobile(s) ?? normalizeMobile(s);
     if (!v) ctx.addIssue({ code: "custom", message: s.trim().startsWith("+") && !onlyDigits(s).startsWith("55") ? "Celular inválido para o país escolhido" : "Celular inválido: informe DDD + 9 dígitos" });
-    return v ?? "";
+    return v ?? null;
   }),
-  cpf: z.string().transform((s, ctx) => {
+  cpf: z.string().optional().default("").transform((s, ctx) => {
     const v = onlyDigits(s);
+    if (!v) return null;
     if (!isValidCpf(v)) ctx.addIssue({ code: "custom", message: "CPF inválido" });
     return v;
   }),
-  sex: z.enum(["M", "F"]),
+  sex: z.preprocess((v) => (v === "" || v == null ? null : v), z.enum(["M", "F"]).nullable()),
   notes: z.string().trim().max(4000).optional().default(""),
   /** local de atendimento (opcional; vazio = sem local) */
   locationId: z.string().trim().optional().default(""),

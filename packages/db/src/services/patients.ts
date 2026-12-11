@@ -40,12 +40,12 @@ export async function createPatient(actor: Actor, input: PatientInput) {
   const r = patientSchema.safeParse(input);
   if (!r.success) throw new Invalid("Verifique os campos", r.error.flatten().fieldErrors);
   const v = r.data;
-  const cpfHash = hmac(v.cpf);
-  const dup = await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.cpfHash, cpfHash)) });
+  const cpfHash = v.cpf ? hmac(v.cpf) : null;
+  const dup = cpfHash ? await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.cpfHash, cpfHash)) }) : null;
   if (dup) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
   const [p] = await db.insert(patients).values({
     nutritionistId: actor.nutritionistId, fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
-    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId), consentDataAt: new Date(),
+    cpfEncrypted: v.cpf ? encrypt(v.cpf) : null, cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId), consentDataAt: new Date(),
   }).returning();
   await audit(actor, "create", "patient", p.id, p.id);
   return publicPatient(p);
@@ -60,12 +60,12 @@ export async function updatePatient(actor: Actor, id: string, input: PatientInpu
   const r = patientSchema.safeParse(input);
   if (!r.success) throw new Invalid("Verifique os campos", r.error.flatten().fieldErrors);
   const v = r.data;
-  const cpfHash = hmac(v.cpf);
-  const dup = await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.cpfHash, cpfHash)) });
+  const cpfHash = v.cpf ? hmac(v.cpf) : null;
+  const dup = cpfHash ? await db.query.patients.findFirst({ where: and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.cpfHash, cpfHash)) }) : null;
   if (dup && dup.id !== id) throw new Conflict("Já existe paciente com este CPF", { id: dup.id });
   const [p] = await db.update(patients).set({
     fullName: v.fullName, birthDate: v.birthDate, email: v.email, mobile: v.mobile,
-    cpfEncrypted: encrypt(v.cpf), cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId),
+    cpfEncrypted: v.cpf ? encrypt(v.cpf) : null, cpfHash, sex: v.sex, notes: v.notes || null, locationId: await resolveLocationId(actor, v.locationId),
   }).where(eq(patients.id, id)).returning();
   await audit(actor, "update", "patient", id, id);
   return publicPatient(p);

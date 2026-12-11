@@ -28,7 +28,7 @@ export interface Comparison {
   dates: string[]; methods: string[]; methodChanged: boolean[];
   groups: CompareGroup[];
   /** Pontos para os gráficos (mesmo formato da Evolução geral) */
-  points: { date: string; weightKg: number | null; fatPct: number | null; leanKg: number | null; fatKg: number | null; bmi: number | null; skinSum: number | null; waistCm: number | null; abdomenCm: number | null }[];
+  points: { date: string; weightKg: number | null; fatPct: number | null; leanPct: number | null; leanKg: number | null; fatKg: number | null; bmi: number | null; skinSum: number | null; waistCm: number | null; abdomenCm: number | null }[];
 }
 
 type Def = { key: string; label: string; unit: string; dec: number; get: (a: AssessmentLike, s: CompositionSummary) => number | null | undefined; downGood?: boolean };
@@ -70,7 +70,7 @@ export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comp
     methods: sorted.map((a) => methodName(a.method)),
     methodChanged: sorted.map((a, i) => i > 0 && !!a.method && !!sorted[i - 1].method && sorted[i - 1].method !== a.method),
     groups,
-    points: rows.map(({ a, s }) => ({ date: a.date, weightKg: num(a.weightKg), fatPct: s.fatPct, leanKg: s.leanKg, fatKg: s.fatKg, bmi: s.bmi, skinSum: s.skinfoldSumMm, waistCm: num(a.circumferences?.waist?.value), abdomenCm: num(a.circumferences?.abdomen?.value) })),
+    points: rows.map(({ a, s }) => ({ date: a.date, weightKg: num(a.weightKg), fatPct: s.fatPct, leanPct: s.leanPct, leanKg: s.leanKg, fatKg: s.fatKg, bmi: s.bmi, skinSum: s.skinfoldSumMm, waistCm: num(a.circumferences?.waist?.value), abdomenCm: num(a.circumferences?.abdomen?.value) })),
   };
 }
 

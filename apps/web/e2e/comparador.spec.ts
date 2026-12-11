@@ -23,7 +23,10 @@ test("comparador: escolher avaliações, números, gráficos, PDF e link para o 
   await expect(page.getByTestId("editar-cadastro")).toHaveAttribute("href", `/pacientes/${id}/cadastro`);
   const comp = page.getByTestId("comparador");
   await comp.getByRole("button", { name: /Comparar avaliações/ }).click();
-  await expect(comp).toContainText("2 de 3 escolhidas"); // primeira e última
+  await expect(comp).toContainText("0 de 3 escolhidas"); // abre sem nenhuma marcada
+  await expect(comp).toContainText("Escolha ao menos uma avaliação");
+  await comp.getByRole("button", { name: "Primeira e última" }).click();
+  await expect(comp).toContainText("2 de 3 escolhidas");
   await expect(comp.getByTestId("quadro-comparador").locator("thead th")).toHaveCount(4); // medida + 2 datas + diferença
   await expect(comp.getByTestId("quadro-comparador")).toContainText("-6,0"); // peso 92 → 86
   await expect(comp.getByTestId("graficos-evolucao")).toBeVisible();
