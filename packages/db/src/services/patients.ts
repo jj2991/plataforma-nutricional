@@ -316,6 +316,14 @@ export async function appEvolution(patientId: string) {
   const rows = await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(assessments.date, assessments.createdAt);
   return { patient: { sex: p.sex ?? null, birthDate: p.birthDate ?? null }, assessments: rows.map((a) => ({ id: a.id, date: a.date, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, circumferences: a.circumferences, skinfolds: a.skinfolds, bioimpedance: a.bioimpedance, result: a.result })) };
 }
+/** App do paciente: local de atendimento e contato do nutricionista (nome, telefone, Instagram). */
+export async function appContact(patientId: string) {
+  const p = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
+  if (!p) return null;
+  const pro = await professionalDataOf(p.nutritionistId);
+  const loc = p.locationId ? await db.query.serviceLocations.findFirst({ where: eq(serviceLocations.id, p.locationId) }) : null;
+  return { name: pro.fullName, phone: pro.phone, instagram: pro.instagram, location: loc && !loc.deletedAt ? loc.name : null };
+}
 export async function latestWeight(patientId: string) {
   return db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt)), orderBy: desc(assessments.date) });
 }
@@ -433,8 +441,8 @@ export async function assessmentsForPdf(actor: Actor | null, patientId: string, 
     if (!verifyAssessmentPdf(patientId, list.join(","), signed.exp, signed.sig)) throw new Invalid("Link expirado ou inválido");
   } else {
     if (!actor) throw new Invalid("Faça login");
-    requireNutritionist(actor);
-    await assertPatientAccess(actor, patientId, { clinical: true });
+    if (actor.role === "patient") await assertPatientAccess(actor, patientId, { patientMay: true }); // o paciente baixa a própria evolução
+    else { requireNutritionist(actor); await assertPatientAccess(actor, patientId, { clinical: true }); }
   }
   const p = await db.query.patients.findFirst({ where: and(eq(patients.id, patientId), isNull(patients.deletedAt)) });
   if (!p) throw new Invalid("Paciente não encontrado");

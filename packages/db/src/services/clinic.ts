@@ -91,6 +91,16 @@ export async function setAppointmentStatus(actor: Actor, id: string, status: App
 export async function nextAppointment(patientId: string) {
   return db.query.appointments.findFirst({ where: and(eq(appointments.patientId, patientId), gt(appointments.startsAt, new Date()), ne(appointments.status, "cancelada"), eq(appointments.allDay, false)), orderBy: appointments.startsAt });
 }
+/** App do paciente: próximo compromisso dele, consulta com horário ou previsão de retorno (só a data), a partir de hoje. */
+export async function nextVisit(patientId: string) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()); // AAAA-MM-DD em Brasília
+  const startOfToday = new Date(`${day}T00:00:00-03:00`);
+  const rows = await db.select().from(appointments).where(and(eq(appointments.patientId, patientId), gt(appointments.startsAt, startOfToday), ne(appointments.status, "cancelada"))).orderBy(appointments.startsAt).limit(10);
+  const now = Date.now();
+  const r = rows.find((a) => (a.kind === "consulta" || a.kind === "retorno" ? a.startsAt.getTime() > now : a.kind === "previsao"));
+  if (!r) return null;
+  return { startsAt: r.startsAt.toISOString(), forecast: r.kind === "previsao" || r.allDay, modality: r.modality };
+}
 export async function listServices(actor: Actor) {
   requireStaff(actor);
   return db.select().from(services).where(eq(services.nutritionistId, actor.nutritionistId));

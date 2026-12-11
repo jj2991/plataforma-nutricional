@@ -1,152 +1,141 @@
 "use client";
-/** Aplicativo do paciente (versão web). O app Expo em apps/mobile consome a mesma API. */
+/**
+ * Aplicativo do paciente (versão web). O app Expo em apps/mobile consome a mesma API.
+ * Só visualização (pedido do Jorge, 11/12): três abas — Início, Meu plano e Evolução. Quem edita é o nutricionista.
+ */
 import { useEffect, useMemo, useState } from "react";
-import { itemText, computeSlot, describeQuantity, fmt, referenceOption, shoppingList, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, computeSlot, fmt, referenceOption, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
-import { NumberInput } from "./NumberInput";
 import { EvolutionCharts } from "./patient/EvolutionCharts";
 import { ComparisonView } from "./patient/ComparisonView";
-import { compareAssessments, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
+import { waPhone } from "./patient/Comparador";
+import { compareAssessments, shortDate, type AssessmentLike, type Comparison, type PatientLike } from "@/lib/assessment-compare";
 import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
 import { MacroLine } from "./Nutrition";
 import { BRAND } from "@/lib/brand";
-import { BookOpenText, House, ShoppingBasket, TrendingUp } from "lucide-react";
+import { BookOpenText, CalendarDays, ChevronDown, Download, House, MessageCircle, TrendingUp } from "lucide-react";
 
-const TAB_ICONS = { hoje: House, evolucao: TrendingUp, plano: BookOpenText, compras: ShoppingBasket } as const;
-const TAB_LABELS = { hoje: "Hoje", evolucao: "Evolução", plano: "Plano", compras: "Compras" } as const;
+type Tab = "inicio" | "plano" | "evolucao";
+const TABS: { key: Tab; label: string; Icon: typeof House }[] = [
+  { key: "inicio", label: "Início", Icon: House },
+  { key: "plano", label: "Meu plano", Icon: BookOpenText },
+  { key: "evolucao", label: "Evolução", Icon: TrendingUp },
+];
 
-interface Today { patientId: string; name: string; plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null; waterMl: number; beforeAfter?: BeforeAfterData | null; nextAppointment: { startsAt: string; modality: string } | null; messages: { text: string; createdAt: string }[]; evolution?: { patient: PatientLike; assessments: AssessmentLike[] } | null }
-type Tab = "hoje" | "evolucao" | "plano" | "compras";
+interface Today {
+  patientId: string; name: string;
+  plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null;
+  beforeAfter?: BeforeAfterData | null;
+  evolution?: { patient: PatientLike; assessments: AssessmentLike[] } | null;
+  nextVisit?: { startsAt: string; forecast: boolean; modality: string } | null;
+  contact?: { name: string; phone: string; instagram: string; location: string | null } | null;
+}
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
   return doc.days.find((d) => d.weekdays.includes(date.getDay())) ?? doc.days.find((d) => !d.weekdays.length) ?? doc.days[0];
 }
 
-/** Com `previewPatientId`, o nutricionista vê exatamente a tela do paciente. O paciente só visualiza: nada é gravado pelo app. */
+/** Com `previewPatientId`, o nutricionista vê exatamente a tela do paciente. */
 export function PatientApp({ previewPatientId }: { previewPatientId?: string } = {}) {
   const [t, setT] = useState<Today | null>(null);
-  const [tab, setTab] = useState<Tab>("hoje");
-  const load = () => api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT);
-  useEffect(() => { load(); }, []);
+  const [tab, setTab] = useState<Tab>("inicio");
+  useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
+  const go = (x: Tab) => { setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900/[0.92] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-2xl backdrop-saturate-150">
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {t.name.split(" ")[0]}</div></div></div>
         {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
       </header>
-      <fieldset disabled={!!previewPatientId} className="m-0 min-w-0 border-0 p-4 pb-28">
-        {tab === "hoje" && <Hoje t={t} goEvolution={() => setTab("evolucao")} />}
-        {tab === "evolucao" && <Evolucao t={t} />}
+      <div className="p-4 pb-28">
+        {tab === "inicio" && <Inicio t={t} go={go} />}
         {tab === "plano" && <Plano t={t} />}
-        {tab === "compras" && <Compras t={t} />}
-      </fieldset>
+        {tab === "evolucao" && <Evolucao t={t} />}
+      </div>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
-        {(["hoje", "evolucao", "plano", "compras"] as Tab[]).map((x) => { const I = TAB_ICONS[x]; return <button key={x} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === x ? "text-brand-700" : "text-slate-500"}`} onClick={() => setTab(x)}><I aria-hidden size={22} strokeWidth={tab === x ? 2.4 : 1.8} />{TAB_LABELS[x]}</button>; })}
+        {TABS.map(({ key, label, Icon }) => <button key={key} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === key ? "text-brand-700" : "text-slate-500"}`} onClick={() => go(key)}><Icon aria-hidden size={22} strokeWidth={tab === key ? 2.4 : 1.8} />{label}</button>)}
       </nav>
     </div>
   );
 }
 
-function Hoje({ t, goEvolution }: { t: Today; goEvolution: () => void }) {
+// ───────────── Início ─────────────
+function Inicio({ t, go }: { t: Today; go: (x: Tab) => void }) {
   const day = t.plan ? todaysDay(t.plan.document) : undefined;
   const now = new Date().toTimeString().slice(0, 5);
   const slots = day ? sortSlots(day.slots) : [];
   const next = slots.find((s) => s.time >= now) ?? slots[0];
-  const ev = t.evolution;
-  const last = ev?.assessments.length ? ev.assessments[ev.assessments.length - 1] : null;
-  const ls = last && ev ? summaryOf(last, ev.patient) : null;
+  const c = useEvolution(t);
+  const last = c?.points.at(-1);
+  const wa = waPhone(t.contact?.phone ?? null);
   return (
-    <div className="space-y-4">
-      {t.beforeAfter && <BeforeAfter d={t.beforeAfter} compact />}
-      {!t.plan && <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu nutricionista ainda não publicou seu plano.</p>}
-      {next && (
-        <section className="rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao">
+    <div className="space-y-4" data-testid="inicio-paciente">
+      <ProximaVisita t={t} />
+      {next ? (
+        <button type="button" onClick={() => go("plano")} className="block w-full rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-left text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] transition active:scale-[0.99] [&_b]:text-white" data-testid="proxima-refeicao">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição · {next.time}</div>
           <div className="text-xl font-bold">{next.label}</div>
           <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
-        </section>
-      )}
-      {last && ls && (
-        <button type="button" className="card block w-full p-4 text-left transition active:scale-[0.99]" onClick={goEvolution} data-testid="ultima-avaliacao">
+          <div className="mt-2 text-xs font-semibold text-white/80">Ver plano completo ›</div>
+        </button>
+      ) : !t.plan && <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu plano alimentar ainda não foi liberado. Assim que o seu nutricionista publicar, ele aparece aqui.</p>}
+      {last && c && (
+        <button type="button" className="card block w-full p-4 text-left transition active:scale-[0.99]" onClick={() => go("evolucao")} data-testid="ultima-avaliacao">
           <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-            <Stat label="Peso" value={last.weightKg} unit="kg" />
-            <Stat label="Gordura" value={ls.fatPct} unit="%" />
-            <Stat label="Massa magra" value={ls.leanKg} unit="kg" />
+            <Stat label="Peso" value={last.weightKg} unit="kg" delta={since(c, "weightKg")} downGood />
+            <Stat label="Gordura" value={last.fatPct} unit="%" delta={since(c, "fatPct")} downGood />
+            <Stat label="Massa magra" value={last.leanKg} unit="kg" delta={since(c, "leanKg")} downGood={false} />
           </div>
-          <div className="mt-2 text-xs font-semibold text-brand-700">Ver minha evolução ›</div>
+          {c.points.length > 1 && <div className="mt-2 text-[11px] text-slate-500">Diferença desde a primeira avaliação com a medida</div>}
+          <div className="mt-1 text-xs font-semibold text-brand-700">Ver minha evolução ›</div>
         </button>
       )}
-      {day && <section className="card p-4"><div className="mb-1 font-semibold">Hoje: {day.name}</div>{slots.map((s) => <div key={s.id} className="flex justify-between border-t border-navy-900/[0.06] py-1 text-sm"><span>{s.time} {s.label}</span><span className="text-slate-500">{referenceOption(s)?.name}</span></div>)}</section>}
-      {t.nextAppointment && <section className="card p-4 text-sm"><b>Próxima consulta:</b> {new Date(t.nextAppointment.startsAt).toLocaleString("pt-BR")} ({t.nextAppointment.modality})</section>}
+      {t.beforeAfter && <BeforeAfter d={t.beforeAfter} compact />}
+      {wa && (
+        <a className="card flex items-center gap-3 p-4 transition active:scale-[0.99]" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" data-testid="falar-nutricionista">
+          <span className="grid size-10 place-items-center rounded-full bg-[#25D366]/15 text-[#128C7E]"><MessageCircle size={20} aria-hidden /></span>
+          <span className="flex-1"><span className="block font-semibold">Falar com {t.contact?.name ? t.contact.name.split(" ")[0] : "o nutricionista"}</span><span className="block text-xs text-slate-500">Dúvidas sobre o plano ou para remarcar, pelo WhatsApp</span></span>
+          <span className="text-slate-400">›</span>
+        </a>
+      )}
     </div>
   );
 }
 
-function Stat({ label, value, unit, delta, downGood }: { label: string; value: number | null | undefined; unit: string; delta?: number | null; downGood?: boolean }) {
-  const has = typeof value === "number" && Number.isFinite(value);
-  const good = delta == null || Math.abs(delta) < 1e-9 || downGood === undefined ? null : (delta < 0) === downGood;
+function ProximaVisita({ t }: { t: Today }) {
+  const v = t.nextVisit;
+  if (!v) return null;
+  const d = new Date(v.startsAt);
+  const data = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" });
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  const online = /online|video|vídeo|tele/i.test(v.modality);
   return (
-    <div className="rounded-2xl bg-navy-900/[0.04] px-2 py-2">
-      <div className="text-[11px] text-slate-500">{label}</div>
-      <div className="num text-base font-bold">{has ? fmt(value as number, 1) : "—"}{has && <span className="ml-0.5 text-[11px] font-medium text-slate-500">{unit}</span>}</div>
-      {delta != null && <div className={`num text-[11px] font-semibold ${good === null ? "text-slate-500" : good ? "text-brand-700" : "text-over"}`}>{delta > 0 ? "+" : ""}{fmt(delta, 1)} {unit}</div>}
-    </div>
+    <section className="card flex items-center gap-3 p-4" data-testid="proxima-consulta">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy-900/[0.06] text-navy-900"><CalendarDays size={20} aria-hidden /></span>
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{v.forecast ? "Previsão de retorno" : "Próxima consulta"}</div>
+        <div className="font-semibold first-letter:uppercase">{data}{!v.forecast && ` às ${hora}`}</div>
+        <div className="text-xs text-slate-500">{v.forecast ? "Seu nutricionista vai entrar em contato para confirmar o horário." : [online ? "Online" : "Presencial", !online && t.contact?.location].filter(Boolean).join(" · ")}</div>
+      </div>
+    </section>
   );
 }
 
-/** Evolução das avaliações físicas, só leitura: resumo, gráficos, primeira × última e histórico. */
-function Evolucao({ t }: { t: Today }) {
-  const ev = t.evolution;
-  const list = ev?.assessments ?? [];
-  const sorted = useMemo(() => [...list].sort((a, b) => a.date.localeCompare(b.date)), [list]);
-  const all = useMemo(() => (ev ? compareAssessments(sorted, ev.patient) : null), [ev, sorted]);
-  const firstLast = useMemo(() => (ev && sorted.length ? compareAssessments(sorted.length > 1 ? [sorted[0], sorted[sorted.length - 1]] : sorted, ev.patient) : null), [ev, sorted]);
-  if (!ev || !sorted.length || !all || !firstLast) return <p className="rounded-2xl bg-white/50 p-3 text-sm">Ainda não há avaliações físicas registradas.</p>;
-  const pts = all.points;
-  const first = pts[0], last = pts[pts.length - 1];
-  const d = (k: "weightKg" | "fatPct" | "leanKg" | "fatKg" | "waistCm") => (pts.length > 1 && first[k] != null && last[k] != null ? (last[k] as number) - (first[k] as number) : null);
-  return (
-    <div className="space-y-4" data-testid="evolucao-paciente">
-      <section className="card p-4">
-        <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
-        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-          <Stat label="Peso" value={last.weightKg} unit="kg" delta={d("weightKg")} downGood />
-          <Stat label="Gordura" value={last.fatPct} unit="%" delta={d("fatPct")} downGood />
-          <Stat label="Massa magra" value={last.leanKg} unit="kg" delta={d("leanKg")} downGood={false} />
-          <Stat label="Massa gorda" value={last.fatKg} unit="kg" delta={d("fatKg")} downGood />
-          <Stat label="Cintura" value={last.waistCm} unit="cm" delta={d("waistCm")} downGood />
-          <Stat label="IMC" value={last.bmi} unit="" />
-        </div>
-        {pts.length > 1 && <p className="mt-2 text-[11px] text-slate-500">Diferença desde a primeira avaliação ({shortDate(first.date)}). {sorted.length} avaliações no total.</p>}
-      </section>
-      {pts.length > 1 && <section><h2 className="mb-2 text-base font-semibold">Gráficos</h2><EvolutionCharts compact points={pts.filter((p) => p.weightKg !== null || p.fatPct !== null || p.waistCm !== null)} /></section>}
-      <section className="card p-4">
-        <h2 className="mb-2 text-base font-semibold">{sorted.length > 1 ? "Primeira × última avaliação" : "Sua avaliação"}</h2>
-        <ComparisonView c={{ ...firstLast, points: [] }} testId="quadro-paciente" footnote="Diferença entre a primeira e a última avaliação." />
-      </section>
-      <section className="card p-4">
-        <h2 className="mb-2 text-base font-semibold">Histórico</h2>
-        <table className="num w-full text-sm">
-          <thead><tr className="text-xs text-slate-500"><th className="py-1 text-left font-semibold">Data</th><th className="text-right font-semibold">Peso</th><th className="text-right font-semibold">% gordura</th><th className="text-right font-semibold">Cintura</th></tr></thead>
-          <tbody>{[...pts].reverse().map((p, i) => <tr key={i} className="border-t border-navy-900/[0.06]"><td className="py-1">{shortDate(p.date)}</td><td className="text-right">{p.weightKg == null ? "—" : `${fmt(p.weightKg, 1)} kg`}</td><td className="text-right">{p.fatPct == null ? "—" : `${fmt(p.fatPct, 1)}%`}</td><td className="text-right">{p.waistCm == null ? "—" : `${fmt(p.waistCm, 1)} cm`}</td></tr>)}</tbody>
-        </table>
-      </section>
-      <p className="text-center text-[11px] text-slate-500">Somente visualização. As avaliações são registradas pelo seu nutricionista.</p>
-    </div>
-  );
-}
-
+// ───────────── Meu plano ─────────────
 function Plano({ t }: { t: Today }) {
-  if (!t.plan) return <p className="text-sm">Plano ainda não publicado.</p>;
+  if (!t.plan) return <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu plano alimentar ainda não foi liberado. Assim que o seu nutricionista publicar, ele aparece aqui.</p>;
   const doc = t.plan.document;
   return (
     <div className="space-y-4" data-testid="plano-paciente">
-      <div className="flex items-center justify-between text-xs text-slate-500"><span>Versão {t.plan.versionNumber} · desde {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</span><a className="btn" href={`/api/pdf/${t.plan.id}`} target="_blank">Baixar PDF</a></div>
+      <div className="flex items-center justify-between gap-2">
+        <div><h2 className="text-base font-semibold">Meu plano alimentar</h2><div className="text-xs text-slate-500">Versão {t.plan.versionNumber} · atualizado em {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</div></div>
+        <a className="btn shrink-0" href={`/api/pdf/${t.plan.id}`} target="_blank" rel="noreferrer"><Download size={16} aria-hidden /> PDF</a>
+      </div>
       {doc.days.map((d) => (
         <section key={d.id}>
-          <h2 className="mb-1 text-base font-semibold">{d.name}</h2>
+          {doc.days.length > 1 && <h3 className="mb-1 text-sm font-semibold text-slate-600">{d.name}</h3>}
           {doc.showNutrientsToPatient && t.plan!.totalsByDay[d.id] && <MacroLine t={t.plan!.totalsByDay[d.id]} className="mb-2" />}
           {sortSlots(d.slots).map((s) => (
             <div key={s.id} className="mb-2 card p-3" data-testid="slot-paciente" data-slot={s.label}>
@@ -163,24 +152,86 @@ function Plano({ t }: { t: Today }) {
           ))}
         </section>
       ))}
-      {doc.guidance && <section className="rounded-2xl bg-white/50 p-3 text-sm"><b>Orientações</b><p className="whitespace-pre-wrap">{doc.guidance}</p></section>}
+      {doc.guidance && <section className="card p-4 text-sm"><b>Orientações do nutricionista</b><p className="mt-1 whitespace-pre-wrap">{doc.guidance}</p></section>}
     </div>
   );
 }
 
+// ───────────── Evolução ─────────────
+type PointKey = "weightKg" | "fatPct" | "leanKg" | "fatKg" | "waistCm";
+function useEvolution(t: Today): Comparison | null {
+  const ev = t.evolution;
+  return useMemo(() => (ev && ev.assessments.length ? compareAssessments(ev.assessments, ev.patient) : null), [ev]);
+}
+/** Diferença entre a primeira e a última avaliação que têm a medida. */
+function since(c: Comparison, k: PointKey): number | null {
+  const known = c.points.map((p) => p[k]).filter((v): v is number => typeof v === "number");
+  return known.length > 1 ? known[known.length - 1] - known[0] : null;
+}
 
-function Compras({ t }: { t: Today }) {
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const doc = t.plan?.document;
-  useEffect(() => { if (doc) setCounts(Object.fromEntries(doc.days.map((d) => [d.id, d.weekdays.length || 7]))); }, [doc]);
-  const list = useMemo(() => (doc ? shoppingList(doc, counts) : []), [doc, counts]);
-  if (!doc) return <p className="text-sm">Plano ainda não publicado.</p>;
+function Stat({ label, value, unit, delta, downGood }: { label: string; value: number | null | undefined; unit: string; delta?: number | null; downGood?: boolean }) {
+  const has = typeof value === "number" && Number.isFinite(value);
+  const good = delta == null || Math.abs(delta) < 1e-9 || downGood === undefined ? null : (delta < 0) === downGood;
   return (
-    <div className="space-y-2">
-      <div className="text-sm font-semibold">Lista de compras (1 semana)</div>
-      {doc.days.map((d) => <label key={d.id} className="flex items-center justify-between text-sm">{d.name}: <NumberInput integer className="input w-16" aria-label={`Dias de ${d.name}`} value={counts[d.id] ?? 0} onValue={(v) => setCounts({ ...counts, [d.id]: v ?? 0 })} /> dias</label>)}
-      <ul className="divide-y divide-navy-900/[0.06] text-sm">{list.map((l) => <li key={l.foodId} className="flex justify-between py-1"><span>{l.name}</span><b className="num">{l.grams >= 1000 ? `${fmt(l.grams / 1000, 2)} kg` : `${fmt(l.grams)} g`}</b></li>)}</ul>
-      <p className="text-[11px] text-slate-500">Considera a opção principal de cada refeição e expande receitas em ingredientes.</p>
+    <div className="rounded-2xl bg-navy-900/[0.04] px-2 py-2">
+      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="num text-base font-bold">{has ? fmt(value as number, 1) : "—"}{has && unit && <span className="ml-0.5 text-[11px] font-medium text-slate-500">{unit}</span>}</div>
+      {delta != null && <div className={`num text-[11px] font-semibold ${good === null ? "text-slate-500" : good ? "text-brand-700" : "text-over"}`}>{delta > 0 ? "+" : ""}{fmt(delta, 1)} {unit}</div>}
+    </div>
+  );
+}
+
+function Evolucao({ t }: { t: Today }) {
+  const ev = t.evolution;
+  const c = useEvolution(t);
+  const sorted = useMemo(() => [...(ev?.assessments ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [ev]);
+  // Primeira × última: só as medidas que existem nas duas (sem linhas de "—")
+  const firstLast = useMemo(() => {
+    if (!ev || sorted.length < 2) return null;
+    const fl = compareAssessments([sorted[0], sorted[sorted.length - 1]], ev.patient);
+    const groups = fl.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.values.every((v) => v !== null)) })).filter((g) => g.rows.length);
+    return groups.length ? { ...fl, groups, points: [] } : null;
+  }, [ev, sorted]);
+  const [hist, setHist] = useState(false);
+  if (!ev || !c) return <p className="rounded-2xl bg-white/50 p-3 text-sm">Ainda não há avaliações físicas registradas.</p>;
+  const pts = c.points;
+  const last = pts[pts.length - 1];
+  const pdf = `/api/avaliacoes/${t.patientId}?ids=${sorted.map((a) => a.id).join(",")}&dl=1`;
+  return (
+    <div className="space-y-4" data-testid="evolucao-paciente">
+      <section className="card p-4">
+        <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <Stat label="Peso" value={last.weightKg} unit="kg" delta={since(c, "weightKg")} downGood />
+          <Stat label="Gordura" value={last.fatPct} unit="%" delta={since(c, "fatPct")} downGood />
+          <Stat label="Massa magra" value={last.leanKg} unit="kg" delta={since(c, "leanKg")} downGood={false} />
+          <Stat label="Massa gorda" value={last.fatKg} unit="kg" delta={since(c, "fatKg")} downGood />
+          <Stat label="Cintura" value={last.waistCm} unit="cm" delta={since(c, "waistCm")} downGood />
+          <Stat label="IMC" value={last.bmi} unit="" />
+        </div>
+        {pts.length > 1 && <p className="mt-2 text-[11px] text-slate-500">Diferença desde a primeira avaliação com a medida · {sorted.length} avaliações</p>}
+        <a className="btn mt-3 w-full justify-center" href={pdf} target="_blank" rel="noreferrer" data-testid="pdf-evolucao"><Download size={16} aria-hidden /> Baixar PDF da evolução</a>
+      </section>
+      {pts.length > 1 && <section><h2 className="mb-2 text-base font-semibold">Gráficos</h2><EvolutionCharts compact points={pts.filter((p) => p.weightKg !== null || p.fatPct !== null || p.waistCm !== null)} /></section>}
+      {firstLast && (
+        <section className="card p-4">
+          <h2 className="mb-2 text-base font-semibold">Primeira × última avaliação</h2>
+          <ComparisonView c={firstLast} testId="quadro-paciente" footnote="Só as medidas feitas nas duas avaliações." />
+        </section>
+      )}
+      <section className="card p-4">
+        <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setHist(!hist)} aria-expanded={hist} data-testid="historico-toggle">
+          <span className="text-base font-semibold">Histórico de avaliações</span>
+          <span className="flex items-center gap-1 text-xs text-slate-500">{sorted.length}<ChevronDown size={18} className={`transition ${hist ? "rotate-180" : ""}`} aria-hidden /></span>
+        </button>
+        {hist && (
+          <table className="num mt-2 w-full text-sm" data-testid="historico">
+            <thead><tr className="text-xs text-slate-500"><th className="py-1 text-left font-semibold">Data</th><th className="text-right font-semibold">Peso</th><th className="text-right font-semibold">% gordura</th><th className="text-right font-semibold">Cintura</th></tr></thead>
+            <tbody>{[...pts].reverse().map((p, i) => <tr key={i} className="border-t border-navy-900/[0.06]"><td className="py-1">{shortDate(p.date)}</td><td className="text-right">{p.weightKg == null ? "—" : `${fmt(p.weightKg, 1)} kg`}</td><td className="text-right">{p.fatPct == null ? "—" : `${fmt(p.fatPct, 1)}%`}</td><td className="text-right">{p.waistCm == null ? "—" : `${fmt(p.waistCm, 1)} cm`}</td></tr>)}</tbody>
+          </table>
+        )}
+      </section>
+      <p className="text-center text-[11px] text-slate-500">Somente visualização. As avaliações são registradas pelo seu nutricionista.</p>
     </div>
   );
 }

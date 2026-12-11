@@ -333,7 +333,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await expect(page.getByText("Senha criada")).toBeVisible();
     await login(page, EMAIL, senhaPaciente);
     await page.waitForURL(/\/paciente/);
-    await page.getByRole("button", { name: "Plano" }).click();
+    await page.getByRole("button", { name: "Meu plano", exact: true }).click();
     const plano = page.getByTestId("plano-paciente");
     await expect(plano.locator('[data-slot="Almoço"]')).toContainText(NOMES.B.split(" ").slice(0, 3).join(" ") ? "Arroz, tipo 1, cozido" : "");
     await expect(plano.locator('[data-slot="Almoço"]')).toContainText("120 g");
