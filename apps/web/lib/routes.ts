@@ -166,6 +166,7 @@ export const ROUTES: Record<string, Handler> = {
       beforeAfter: await photosSvc.beforeAfter(actor, pid),
       nextAppointment: await clinic.nextAppointment(pid),
       messages: (await diary.listMessages(actor, pid)).slice(-5),
+      evolution: await patientsSvc.appEvolution(pid),
     };
   },
 
@@ -182,6 +183,7 @@ export const ROUTES: Record<string, Handler> = {
       beforeAfter: await photosSvc.beforeAfter(actor, p.id, { asPatient: true }),
       nextAppointment: await clinic.nextAppointment(p.id),
       messages: (await diary.listMessages(actor, p.id)).slice(-5),
+      evolution: await patientsSvc.appEvolution(p.id),
     };
   },
 

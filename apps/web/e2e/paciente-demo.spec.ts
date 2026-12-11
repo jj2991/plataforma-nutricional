@@ -158,3 +158,20 @@ test("antes e depois no topo: primeira e última foto", async ({ page, browser }
   await expect(p2.getByTestId("antes-depois").getByText("Depois", { exact: true })).toBeVisible();
   await ctx.close();
 });
+
+test("app do paciente: aba Evolução com as avaliações e somente visualização", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
+  const p = await ctx.newPage();
+  await login(p, "paciente@porcao.dev", "porcao123");
+  await expect(p.getByTestId("ultima-avaliacao")).toBeVisible();
+  await expect(p.getByRole("button", { name: "+200 ml" })).toHaveCount(0);
+  await p.getByTestId("ultima-avaliacao").click();
+  const ev = p.getByTestId("evolucao-paciente");
+  await expect(ev).toBeVisible();
+  await expect(ev.getByTestId("graficos-evolucao")).toBeVisible();
+  await expect(ev.getByTestId("quadro-paciente")).toContainText("Peso");
+  // Gravações pelo login de paciente são recusadas
+  const r = await p.request.post("/api/v1/patients/x/water", { data: { ml: 200 } });
+  expect(r.status()).toBe(403);
+  await ctx.close();
+});

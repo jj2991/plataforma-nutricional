@@ -29,6 +29,7 @@ async function handle(req: Request, ctx: { params: Promise<{ path: string[] }> }
     if (req.method === "POST" && p === "/files") {
       const actor = await currentActor();
       if (!actor) return NextResponse.json({ error: "Faça login" }, { status: 401 });
+      if (actor.role === "patient") return NextResponse.json({ error: "No app você só visualiza seus dados." }, { status: 403 });
       const form = await req.formData();
       const file = form.get("file");
       if (!(file instanceof File)) return NextResponse.json({ error: "Arquivo ausente" }, { status: 422 });
@@ -42,6 +43,8 @@ async function handle(req: Request, ctx: { params: Promise<{ path: string[] }> }
     if (!m) return NextResponse.json({ error: "Rota não encontrada" }, { status: 404 });
     const actor = await currentActor();
     if (!actor) return NextResponse.json({ error: "Faça login" }, { status: 401 });
+    // Paciente só visualiza (pedido do Jorge, 11/12): qualquer gravação é do nutricionista
+    if (actor.role === "patient" && req.method !== "GET") return NextResponse.json({ error: "No app você só visualiza seus dados. Alterações são feitas pelo seu nutricionista." }, { status: 403 });
     const out = await ROUTES[m.key]({ actor, params: m.params, body, query: url.searchParams, req });
     return NextResponse.json(out === undefined ? { ok: true } : out);
   } catch (e) {

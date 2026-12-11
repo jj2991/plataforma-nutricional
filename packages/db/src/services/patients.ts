@@ -309,6 +309,13 @@ export async function listAssessments(actor: Actor, patientId: string) {
   const rows = await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(assessments.date, assessments.createdAt);
   return actor.role === "patient" ? rows.filter((r) => r.sharedWithPatient) : rows;
 }
+/** App do paciente (e "Ver como paciente"): as avaliações do próprio paciente, só leitura. O acesso é controlado em "Acesso ao app". */
+export async function appEvolution(patientId: string) {
+  const p = await db.query.patients.findFirst({ where: eq(patients.id, patientId) });
+  if (!p || p.deletedAt) return null;
+  const rows = await db.select().from(assessments).where(and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt))).orderBy(assessments.date, assessments.createdAt);
+  return { patient: { sex: p.sex ?? null, birthDate: p.birthDate ?? null }, assessments: rows.map((a) => ({ id: a.id, date: a.date, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, circumferences: a.circumferences, skinfolds: a.skinfolds, bioimpedance: a.bioimpedance, result: a.result })) };
+}
 export async function latestWeight(patientId: string) {
   return db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt)), orderBy: desc(assessments.date) });
 }
