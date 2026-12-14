@@ -164,13 +164,17 @@ test("app do paciente: Início, Dieta, Avaliações e Seu nutri, somente visuali
   for (const n of ["Início", "Dieta", "Avaliações", "Seu nutri"]) await expect(p.getByRole("button", { name: n, exact: true })).toBeVisible();
   await expect(p.getByRole("button", { name: "+200 ml" })).toHaveCount(0);
   // Início: resumo da dieta com a próxima refeição e a última avaliação
-  await expect(p.getByTestId("resumo-dieta")).toBeVisible();
-  await expect(p.getByTestId("proxima-refeicao")).toBeVisible();
+  await expect(p.getByTestId("resumo-dieta")).toHaveCount(0); // só a próxima refeição, com setas
+  const nome = await p.getByTestId("refeicao-nome").textContent();
+  await p.getByTestId("refeicao-seguinte").click();
+  await expect(p.getByTestId("refeicao-nome")).not.toHaveText(nome!);
+  await p.getByTestId("refeicao-anterior").click();
+  await expect(p.getByTestId("refeicao-nome")).toHaveText(nome!);
   await expect(p.getByTestId("ultima-avaliacao")).toContainText("Peso");
   await expect(p.getByTestId("previsao-retorno")).toBeVisible(); // previsão da próxima consulta
   // Comparação breve: Última, Duas últimas, Três últimas, Primeira e última
   const breve = p.getByTestId("comparacao-breve");
-  await expect(breve.locator("thead th")).toHaveCount(2);
+  await expect(p.getByTestId("resumo-ultima").locator("> div")).toHaveCount(6); // começa na última, com 6 caixas
   await p.getByRole("button", { name: "Três últimas" }).click();
   await expect(breve.locator("thead th")).toHaveCount(5);
   await p.getByRole("button", { name: "Primeira e última" }).click();

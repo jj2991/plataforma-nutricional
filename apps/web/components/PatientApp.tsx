@@ -13,7 +13,7 @@ import { Comparador, waPhone } from "./patient/Comparador";
 import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
-import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
+import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
 
 type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
 const TABS: { key: Tab; label: string; Icon: typeof House }[] = [
@@ -100,31 +100,37 @@ function Inicio({ t, go }: { t: Today; go: (x: Tab, f?: string | null) => void }
   return (
     <div className="space-y-4" data-testid="inicio-paciente">
       <Visitas t={t} />
-      {!t.plan ? SEM_PLANO : (
-        <section className="card overflow-hidden p-0" data-testid="resumo-dieta">
-          {next && (
-            <button type="button" onClick={() => go("dieta", next.id)} className="block w-full bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-left text-white transition active:scale-[0.99] [&_b]:text-white" data-testid="proxima-refeicao">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição{next.time ? ` · ${next.time}` : ""}</div>
-              <div className="text-xl font-bold">{next.label}</div>
-              <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
-              {next.options.length > 1 && <div className="mt-1 text-xs text-white/80">+ {next.options.length - 1} opção(ões) de substituição</div>}
-            </button>
-          )}
-          <div className="p-4">
-            <div className="mb-1 flex items-center justify-between"><span className="font-semibold">Dieta atual</span><span className="text-xs text-slate-500">desde {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</span></div>
-            <ul className="text-sm" data-testid="resumo-refeicoes">
-              {slots.map((sl) => (
-                <li key={sl.id}><button type="button" onClick={() => go("dieta", sl.id)} className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition active:scale-[0.99] ${sl.id === next?.id ? "bg-brand-600/10 font-semibold text-brand-800" : ""}`}>
-                  <span>{slotHeading(sl)}</span>{sl.id === next?.id ? <span className="text-[11px]">próxima</span> : <span className="text-slate-400">›</span>}
-                </button></li>
-              ))}
-            </ul>
-            <button type="button" className="mt-1 text-xs font-semibold text-brand-700" onClick={() => go("dieta")}>Ver dieta completa ›</button>
-          </div>
-        </section>
-      )}
+      {!t.plan ? SEM_PLANO : next && <ProximaRefeicao slots={slots} next={next} go={go} />}
       {!last || !s ? SEM_AVALIACAO : <ComparacaoBreve t={t} list={list} go={go} />}
     </div>
+  );
+}
+
+/** Próxima refeição, com setas para ver a anterior e a seguinte (dá a volta no dia). */
+function ProximaRefeicao({ slots, next, go }: { slots: MealSlot[]; next: MealSlot; go: (x: Tab, f?: string | null) => void }) {
+  const start = Math.max(0, slots.findIndex((x) => x.id === next.id));
+  const [i, setI] = useState(start);
+  const sl = slots[i] ?? next;
+  const n = slots.length;
+  const titulo = sl.id === next.id ? "Próxima refeição" : "Refeição";
+  const arrow = "grid size-9 shrink-0 place-items-center rounded-full bg-white/15 text-white transition active:scale-90 disabled:opacity-30";
+  return (
+    <section className="rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao">
+      <div className="flex items-center gap-2">
+        <button type="button" className={arrow} aria-label="Refeição anterior" data-testid="refeicao-anterior" disabled={n < 2} onClick={() => setI((i - 1 + n) % n)}><ChevronLeft size={20} aria-hidden /></button>
+        <div className="min-w-0 flex-1 text-center">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75" data-testid="refeicao-titulo">{titulo}{sl.time ? ` · ${sl.time}` : ""}</div>
+          <div className="truncate text-xl font-bold" data-testid="refeicao-nome">{sl.label}</div>
+        </div>
+        <button type="button" className={arrow} aria-label="Próxima refeição" data-testid="refeicao-seguinte" disabled={n < 2} onClick={() => setI((i + 1) % n)}><ChevronRight size={20} aria-hidden /></button>
+      </div>
+      <button type="button" onClick={() => go("dieta", sl.id)} className="mt-3 block w-full text-left transition active:scale-[0.99]">
+        <ul className="divide-y divide-white/15 rounded-2xl bg-white/10 px-3 text-sm">
+          {referenceOption(sl)?.items.map((it) => { const x = itemText(it); return <li key={it.id} className="flex items-start justify-between gap-3 py-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0 text-right">{x.quantity}</b>}</li>; })}
+        </ul>
+        <div className="mt-2 flex justify-between text-xs text-white/80"><span>{sl.options.length > 1 ? `+ ${sl.options.length - 1} ${sl.options.length > 2 ? "opções" : "opção"} de substituição` : ""}</span><span className="font-semibold">Ver na dieta ›</span></div>
+      </button>
+    </section>
   );
 }
 
@@ -184,6 +190,15 @@ function ComparacaoBreve({ t, list, go }: { t: Today; list: AssessmentLike[]; go
           {opts.map((o) => <button key={o.key} type="button" onClick={() => setMode(o.key)} className={`chip ${mode === o.key ? "bg-brand-600 text-white" : ""}`} aria-pressed={mode === o.key}>{o.label}</button>)}
         </div>
       )}
+      {mode === "ultima" ? (() => { const s = summaryOf(last, t.evolution!.patient); return (
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center" data-testid="resumo-ultima">
+          <Stat label="Peso" value={last.weightKg} unit="kg" />
+          <Stat label="IMC" value={s.bmi} unit="" />
+          <Stat label="% gordura" value={s.fatPct} unit="%" />
+          <Stat label="% massa magra" value={s.leanPct} unit="%" />
+          <Stat label="Massa gorda" value={s.fatKg} unit="kg" />
+          <Stat label="Massa magra" value={s.leanKg} unit="kg" />
+        </div>); })() : (
       <table className="num mt-3 w-full text-sm" data-testid="comparacao-breve">
         <thead><tr className="text-[11px] text-slate-500">
           <th className="py-1 text-left font-semibold">Medida</th>
@@ -204,7 +219,7 @@ function ComparacaoBreve({ t, list, go }: { t: Today; list: AssessmentLike[]; go
             </tr>
           );
         })}</tbody>
-      </table>
+      </table>)}
       <button type="button" className="mt-2 text-xs font-semibold text-brand-700" onClick={() => go("avaliacoes", last.id)}>Ver avaliação completa ›</button>
     </section>
   );
@@ -242,13 +257,20 @@ function Dieta({ t, focus }: { t: Today; focus: string | null }) {
                 {isOpen && (
                   <div className="border-t border-navy-900/[0.06] px-3 pb-3 pt-2" data-testid="slot-aberto">
                     {s.options.map((o, idx) => (
-                      <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
-                        {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}
-                        <ul className="text-sm">{o.items.map((i) => { const x = itemText(i); return <li key={i.id} className="flex justify-between gap-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0" data-testid="qtd">{x.quantity}</b>}</li>; })}</ul>
-                        {o.notes && <p className="whitespace-pre-line text-xs text-slate-500">{o.notes}</p>}
+                      <div key={o.id}>
+                        {idx > 0 && <div className="my-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-400"><span className="h-px flex-1 bg-slate-200" />ou<span className="h-px flex-1 bg-slate-200" /></div>}
+                        <div className={s.options.length > 1 ? "rounded-2xl bg-navy-900/[0.03] px-3 py-2" : ""}>
+                          {s.options.length > 1 && <div className="mb-1 text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `Opção ${idx + 1} (substituição)`}{o.name ? `: ${o.name}` : ""}</div>}
+                          <ul className="divide-y divide-navy-900/[0.06] text-[15px]">{o.items.map((i) => { const x = itemText(i); return (
+                            <li key={i.id} className="flex items-start justify-between gap-4 py-2.5">
+                              <span className="min-w-0 whitespace-pre-line leading-snug">{x.text}</span>
+                              {x.quantity && <b className="num shrink-0 rounded-lg bg-brand-600/10 px-2 py-0.5 text-right text-sm text-brand-800" data-testid="qtd">{x.quantity}</b>}
+                            </li>); })}</ul>
+                          {o.notes && <p className="mt-1 whitespace-pre-line text-xs text-slate-500">{o.notes}</p>}
+                        </div>
                       </div>
                     ))}
-                    {s.notes && <p className="mt-1 whitespace-pre-line text-xs text-slate-600" data-testid="obs-refeicao">{s.notes}</p>}
+                    {s.notes && <p className="mt-3 whitespace-pre-line rounded-xl bg-amber-50 px-3 py-2 text-xs text-slate-700" data-testid="obs-refeicao">{s.notes}</p>}
                   </div>
                 )}
               </div>
@@ -310,6 +332,13 @@ function AvaliacaoItem({ a, patient, patientId, name, open, onToggle }: { a: Ass
 }
 
 // ───────────── Seu nutri ─────────────
+/** Igual ao crnValue dos PDFs: "CRN-3 12345" → "12345 (3ª Região)". */
+function crnValue(crn: string) {
+  const c = crn.trim();
+  const reg = c.match(/^crn\s*-?\s*(\d{1,2})\s*[/\s:-]\s*(\S.*)$/i);
+  if (reg) return `${reg[2].trim()} (${Number(reg[1])}ª Região)`;
+  return c.replace(/^crn\s*[:\-]?\s*(?=\d)/i, "").trim();
+}
 function SeuNutri({ c }: { c: Contact | null }) {
   if (!c || !(c.name || c.phone || c.email || c.instagram)) return <p className="rounded-2xl bg-white/50 p-3 text-sm" data-testid="seu-nutri">Os dados do seu nutricionista ainda não foram preenchidos.</p>;
   const wa = waPhone(c.phone || null);
@@ -319,7 +348,7 @@ function SeuNutri({ c }: { c: Contact | null }) {
     <div className="space-y-3" data-testid="seu-nutri">
       <section className="card p-4">
         <div className="text-lg font-bold">{c.name || "Seu nutricionista"}</div>
-        {c.crn && <div className="text-sm text-slate-500">{c.crn}</div>}
+        {c.crn && <div className="text-sm text-slate-500" data-testid="nutri-crn">CRN: {crnValue(c.crn)}</div>}
       </section>
       <section className="card divide-y divide-navy-900/[0.06] p-0 text-sm">
         {wa && <Linha href={`https://wa.me/${wa}`} Icon={MessageCircle} label="WhatsApp" value={c.phone} testId="nutri-whats" />}
