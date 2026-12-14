@@ -34,11 +34,11 @@ export function shortMethod(label: string) {
 export async function renderAssessmentComparisonPdf(v: { patientName: string; c: Comparison; brand?: string; professional?: { fullName?: string; crn?: string; phone?: string; email?: string; instagram?: string } | null }): Promise<Buffer> {
   const { c } = v;
   const pro = v.professional ?? {};
-  const { doc, done } = newPdf({ title: `Comparação de avaliações — ${v.patientName}`, author: pro.fullName });
+  const { doc, done } = newPdf({ title: `${v.c.dates.length === 1 ? "Avaliação física" : "Comparação de avaliações"} — ${v.patientName}`, author: pro.fullName });
   const W = doc.page.width, H = doc.page.height, inner = W - 2 * M, bottom = H - FOOTER_SPACE;
   const proLine = join([pro.fullName, crnText(pro.crn)]);
   // Jorge (11/12): sem a linha "N avaliações · data a data" no cabeçalho
-  let y = drawHeader(doc, { title: "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, v.brand ?? ""] }) + 22;
+  let y = drawHeader(doc, { title: v.c.dates.length === 1 ? "Avaliação física" : "Comparação de avaliações físicas", subtitle: v.patientName, lines: [proLine, v.brand ?? ""] }) + 22;
 
   // Quadro numérico: até 6 datas por bloco (8 quando passa de 12); com mais, os blocos são equilibrados e cada um começa numa página
   // (a coluna Diferença vai no último). Cada bloco cabe inteiro numa página.

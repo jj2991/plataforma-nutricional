@@ -322,18 +322,15 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     expect(versoes).toHaveLength(1);
     v1 = versoes[0].id;
     await page.goto(`/pacientes/${patientId}?aba=acesso`);
-    await page.getByRole("button", { name: "Convidar paciente" }).click();
-    const link = (await page.getByTestId("invite-link").locator("code").textContent())!;
+    // Login do paciente = e-mail do cadastro; senha = CPF do cadastro
+    await expect(page.getByTestId("acesso-login")).toContainText(EMAIL);
+    await expect(page.getByTestId("convite-whats")).toBeVisible();
     await logout(page);
-    await page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
-    senhaPaciente = "senha-do-bruno-1";
-    await page.getByLabel("Nova senha").fill(senhaPaciente);
-    await page.getByLabel("Repita a senha").fill(senhaPaciente);
-    await page.getByRole("button", { name: "Salvar senha" }).click();
-    await expect(page.getByText("Senha criada")).toBeVisible();
+    senhaPaciente = CPF;
     await login(page, EMAIL, senhaPaciente);
     await page.waitForURL(/\/paciente/);
-    await page.getByRole("button", { name: "Meu plano", exact: true }).click();
+    await page.getByRole("button", { name: "Dieta", exact: true }).click();
+    for (const sl of await page.getByTestId("slot-paciente").locator("button").all()) await sl.click(); // refeições abrem ao clicar
     const plano = page.getByTestId("plano-paciente");
     await expect(plano.locator('[data-slot="Almoço"]')).toContainText(NOMES.B.split(" ").slice(0, 3).join(" ") ? "Arroz, tipo 1, cozido" : "");
     await expect(plano.locator('[data-slot="Almoço"]')).toContainText("120 g");

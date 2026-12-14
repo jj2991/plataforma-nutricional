@@ -56,7 +56,7 @@ test("acesso ao app: desativar, regra automática e reativar", async ({ page, br
   await expect(sw).toHaveAttribute("aria-checked", "true");
   const tentar = async () => {
     const ctx = await browser.newContext();
-    const r = await ctx.request.post("/api/v1/auth/login", { data: { email: "paciente@porcao.dev", password: "porcao123" } });
+    const r = await ctx.request.post("/api/v1/auth/login", { data: { email: "paciente@porcao.dev", password: "11144477735" } });
     await ctx.close();
     return r.status();
   };

@@ -126,15 +126,15 @@ test("ver como paciente mostra a mesma tela do app", async ({ page, browser }) =
   await page.waitForURL(`**${href}/como-paciente`);
   const moldura = page.getByTestId("moldura-paciente");
   await expect(moldura.getByText("Olá, Lucas")).toBeVisible();
-  await moldura.getByRole("button", { name: "Meu plano", exact: true }).click();
+  await moldura.getByRole("button", { name: "Dieta", exact: true }).click();
   await expect(moldura.getByText("Pré-treino").first()).toBeVisible();
   await expect(moldura.getByRole("button", { name: "+200 ml" })).toHaveCount(0); // aba Hoje fechada
   // O próprio paciente vê o mesmo plano vigente (v3)
   const ctx = await browser.newContext();
   const p2 = await ctx.newPage();
-  await login(p2, "paciente@porcao.dev", "porcao123");
-  await p2.getByRole("button", { name: "Meu plano", exact: true }).click();
-  await expect(p2.getByText("Versão 3")).toBeVisible();
+  await login(p2, "paciente@porcao.dev", "11144477735");
+  await p2.getByRole("button", { name: "Dieta", exact: true }).click();
+  await expect(p2.getByText("Minha dieta")).toBeVisible();
   await expect(p2.getByText("Pré-treino").first()).toBeVisible();
   await ctx.close();
 });
@@ -150,38 +150,50 @@ test("antes e depois no topo: primeira e última foto", async ({ page, browser }
   const imgs = card.locator("img");
   await expect(imgs).toHaveCount(2);
   for (const i of await imgs.all()) expect(await i.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
-  // O paciente vê o mesmo comparativo no topo da tela Hoje
-  const ctx = await browser.newContext();
-  const p2 = await ctx.newPage();
-  await login(p2, "paciente@porcao.dev", "porcao123");
-  await expect(p2.getByTestId("antes-depois")).toBeVisible();
-  await expect(p2.getByTestId("antes-depois").getByText("Depois", { exact: true })).toBeVisible();
-  await ctx.close();
 });
 
-test("app do paciente: Início, Meu plano e Evolução, somente visualização", async ({ browser }) => {
+test("app do paciente: Início, Dieta, Avaliações e Seu nutri, somente visualização", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 400, height: 860 } });
   const p = await ctx.newPage();
-  await login(p, "paciente@porcao.dev", "porcao123");
-  // Só três abas, sem Compras e sem registro de água
-  for (const n of ["Início", "Meu plano", "Evolução"]) await expect(p.getByRole("button", { name: n, exact: true })).toBeVisible();
-  await expect(p.getByRole("button", { name: "Compras" })).toHaveCount(0);
+  // Senha = CPF, com ou sem pontuação; senha antiga não vale mais
+  const ruim = await p.request.post("/api/v1/auth/login", { data: { email: "paciente@porcao.dev", password: "porcao123" } });
+  expect(ruim.status()).toBe(401);
+  const pont = await p.request.post("/api/v1/auth/login", { data: { email: "PACIENTE@porcao.dev", password: "111.444.777-35" } });
+  expect(pont.status()).toBe(200);
+  await login(p, "paciente@porcao.dev", "11144477735");
+  for (const n of ["Início", "Dieta", "Avaliações", "Seu nutri"]) await expect(p.getByRole("button", { name: n, exact: true })).toBeVisible();
   await expect(p.getByRole("button", { name: "+200 ml" })).toHaveCount(0);
-  // Início: próxima consulta ou previsão, próxima refeição e última avaliação
-  await expect(p.getByTestId("proxima-consulta")).toBeVisible();
+  // Início: resumo da dieta com a próxima refeição e a última avaliação
+  await expect(p.getByTestId("resumo-dieta")).toBeVisible();
   await expect(p.getByTestId("proxima-refeicao")).toBeVisible();
-  await p.getByTestId("ultima-avaliacao").click();
-  const ev = p.getByTestId("evolucao-paciente");
-  await expect(ev.getByTestId("graficos-evolucao")).toBeVisible();
-  await expect(ev.getByTestId("quadro-paciente")).toContainText("Peso");
-  await expect(ev.getByTestId("quadro-paciente")).not.toContainText("—"); // só medidas presentes nas duas
-  await expect(ev.getByTestId("historico")).toHaveCount(0);
-  await ev.getByTestId("historico-toggle").click();
-  await expect(ev.getByTestId("historico")).toBeVisible();
-  // O paciente baixa o PDF da própria evolução
-  const pdf = await p.request.get((await ev.getByTestId("pdf-evolucao").getAttribute("href"))!);
-  expect(pdf.status()).toBe(200);
-  expect(pdf.headers()["content-type"]).toContain("application/pdf");
+  await expect(p.getByTestId("ultima-avaliacao")).toContainText("Peso");
+  // Dieta: refeições fechadas, abrem ao clicar
+  await p.getByTestId("aba-dieta").click();
+  await expect(p.getByTestId("slot-aberto")).toHaveCount(0);
+  await p.getByTestId("slot-paciente").first().locator("button").click();
+  await expect(p.getByTestId("slot-aberto")).toHaveCount(1);
+  const dpdf = await p.request.get((await p.getByTestId("dieta-salvar-pdf").getAttribute("href"))!);
+  expect(dpdf.headers()["content-type"]).toContain("application/pdf");
+  await expect(p.getByTestId("dieta-enviar-pdf")).toBeVisible();
+  // Avaliações: todas por data, abrem ao clicar, PDF de cada uma e comparador
+  await p.getByTestId("aba-avaliacoes").click();
+  await expect(p.getByTestId("avaliacao-item")).toHaveCount(3);
+  await p.getByTestId("avaliacao-item").first().locator("button").first().click();
+  await expect(p.getByTestId("avaliacao-medidas")).toContainText("Peso");
+  const apdf = await p.request.get((await p.getByTestId("avaliacao-pdf").getAttribute("href"))!);
+  expect(apdf.status()).toBe(200);
+  expect(apdf.headers()["content-type"]).toContain("application/pdf");
+  const comp = p.getByTestId("comparador");
+  await comp.locator("button").first().click();
+  await comp.getByRole("button", { name: "Primeira e última" }).click();
+  await expect(comp.getByTestId("quadro-comparador")).toContainText("Diferença");
+  await expect(comp.getByTestId("comparador-whats")).toHaveCount(0);
+  const cpdf = await p.request.get((await comp.getByTestId("comparador-salvar-pdf").getAttribute("href"))!);
+  expect(cpdf.status()).toBe(200);
+  // Seu nutri: sem CPF
+  await p.getByTestId("aba-nutri").click();
+  await expect(p.getByTestId("seu-nutri")).toBeVisible();
+  await expect(p.getByTestId("seu-nutri")).not.toContainText("CPF");
   // Gravações pelo login de paciente são recusadas
   const r = await p.request.post("/api/v1/patients/x/water", { data: { ml: 200 } });
   expect(r.status()).toBe(403);

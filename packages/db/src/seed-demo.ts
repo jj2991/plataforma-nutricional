@@ -1,7 +1,7 @@
 /**
  * Paciente de DEMONSTRAÇÃO (dados 100% fictícios): 3 consultas com 3 meses de intervalo,
  * avaliações JP7, metas por fórmula, 3 versões publicadas do plano e diário.
- * Login do paciente: paciente@porcao.dev / porcao123
+ * Login do paciente: paciente@porcao.dev / CPF 111.444.777-35
  */
 import { and, eq } from "drizzle-orm";
 import { addSlot, addDay, calculateEnergy, emptyPlan, newAdHocOption, offerAlternative, setReferenceOption, type MealItem, type PlanDocument } from "@porcao/core";
@@ -117,7 +117,7 @@ export async function seedDemoPatient(n: Actor) {
   await fixDemoAnamnesis(n, p.id);
   await seedDemoForecast(n, p.id);
   await backfillConsultations(p.id);
-  console.log("Paciente de demonstração criado: paciente@porcao.dev / porcao123");
+  console.log("Paciente de demonstração criado: paciente@porcao.dev / CPF 111.444.777-35");
   void users; void foods;
 }
 

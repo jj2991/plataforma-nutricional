@@ -1,22 +1,66 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNull, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "../client";
-import { accessTokens, sessions, users } from "../schema";
+import { accessTokens, patients, sessions, users } from "../schema";
 import { actorFromUser, Forbidden, Invalid, type Actor } from "./context";
-import { hashPassword, newToken, sha256, verifyPassword } from "./security";
+import { decrypt, hashPassword, newToken, sha256, verifyPassword } from "./security";
 
 const SESSION_DAYS = 30;
 
-/** Entra com e-mail ou nome de usuário. */
+const DISABLED = "Seu acesso ao aplicativo está desativado. Fale com o seu nutricionista.";
+
+/**
+ * Entra com e-mail ou nome de usuário.
+ * Paciente (pedido do Jorge, 14/12): login = e-mail do cadastro e senha = CPF do cadastro (com ou sem pontos).
+ * Vale sempre o que está no cadastro agora: trocar o e-mail ou o CPF lá troca o login na hora.
+ */
 export async function login(identifier: string, password: string): Promise<{ token: string; actor: Actor } | null> {
   const id = identifier.trim().toLowerCase();
-  const u = await db.query.users.findFirst({ where: or(eq(users.email, id), eq(users.username, id)) });
-  if (!u || !u.active || !verifyPassword(password, u.passwordHash)) return null;
-  const actor = await actorFromUser(u.id);
-  if (!actor && u.role === "patient") throw new Forbidden("Seu acesso ao aplicativo está desativado. Fale com o seu nutricionista.");
+  const pat = await patientUser(id, password);
+  let userId: string;
+  if (pat) userId = pat;
+  else {
+    const u = await db.query.users.findFirst({ where: or(eq(users.email, id), eq(users.username, id)) });
+    // Conta de paciente só entra pelo e-mail + CPF do cadastro (senha antiga não vale mais).
+    if (!u || !u.active || u.role === "patient" || !verifyPassword(password, u.passwordHash)) return null;
+    userId = u.id;
+  }
+  const actor = await actorFromUser(userId);
+  if (!actor && pat) throw new Forbidden(DISABLED);
   if (!actor) return null;
   const token = newToken();
-  await db.insert(sessions).values({ id: sha256(token), userId: u.id, expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) });
+  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) });
   return { token, actor };
+}
+
+/** Paciente cujo cadastro tem este e-mail e este CPF: devolve a conta dele (criada na hora, se ainda não existir). */
+async function patientUser(email: string, password: string): Promise<string | null> {
+  const cpf = password.replace(/\D/g, "");
+  if (!email.includes("@") || cpf.length !== 11) return null;
+  const list = await db.select().from(patients).where(and(sql`lower(${patients.email}) = ${email}`, isNull(patients.deletedAt), eq(patients.archived, false), isNotNull(patients.cpfEncrypted)));
+  const p = list.find((x) => { try { return decrypt(x.cpfEncrypted!).replace(/\D/g, "") === cpf; } catch { return false; } });
+  if (!p) return null;
+  const userId = await ensurePatientUser(p);
+  const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  return u?.active ? userId : null;
+}
+
+/** Garante a conta de login do paciente (sem senha própria: a senha é o CPF do cadastro). */
+export async function ensurePatientUser(p: typeof patients.$inferSelect): Promise<string> {
+  const email = (p.email ?? "").trim().toLowerCase();
+  if (p.userId) {
+    const u = await db.query.users.findFirst({ where: eq(users.id, p.userId) });
+    if (u) {
+      // Mantém o e-mail da conta igual ao do cadastro (se nenhuma outra conta usa esse e-mail).
+      if (email && u.email !== email && !(await db.query.users.findFirst({ where: eq(users.email, email) }))) {
+        await db.update(users).set({ email, name: p.fullName }).where(eq(users.id, u.id));
+      }
+      return u.id;
+    }
+  }
+  const taken = email ? await db.query.users.findFirst({ where: eq(users.email, email) }) : null;
+  const u = await createUser({ email: email && !taken ? email : `paciente-${p.id}@login.invalid`, name: p.fullName, role: "patient", nutritionistId: p.nutritionistId });
+  await db.update(patients).set({ userId: u.id }).where(eq(patients.id, p.id));
+  return u.id;
 }
 
 export async function actorFromToken(token: string | undefined | null): Promise<Actor | null> {

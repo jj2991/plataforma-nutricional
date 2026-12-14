@@ -82,8 +82,9 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   const pub = await page.request.post(`/api/v1/plans/${plano.id}/publish`, { data: { idempotencyKey: `t${stamp}`, expectedRevision: d.draftRevision } });
   expect(pub.ok()).toBe(true);
   await page.goto(`/pacientes/${pac.id}/como-paciente`);
-  await page.getByRole("button", { name: "Meu plano", exact: true }).click();
+  await page.getByRole("button", { name: "Dieta", exact: true }).click();
   const sp = page.locator('[data-testid="slot-paciente"][data-slot="Colação"]');
+  await sp.locator("button").first().click(); // refeição fechada: abre ao clicar
   await expect(sp).toContainText(opcoes);
   await expect(sp.getByTestId("obs-refeicao")).toContainText("Pode trocar");
 });

@@ -28,14 +28,15 @@ export default function Entrar() {
           <img src={BRAND.logo.green} alt="Logo" className="h-16 w-auto drop-shadow-[0_6px_20px_rgba(70,157,83,0.45)]" />
           <p className="text-[15px] font-semibold text-white/90">{BRAND.name}</p>
         </div>
-        <div><label className="label" htmlFor="email">Usuário ou e-mail</label><input id="email" className="input" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+        <div><label className="label" htmlFor="email">E-mail ou usuário</label><input id="email" className="input" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
         <div><label className="label" htmlFor="senha">Senha</label><input id="senha" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+        <p className="text-center text-xs text-white/70" data-testid="dica-paciente">Paciente: entre com o e-mail do seu cadastro. A senha é o seu CPF (só os números).</p>
         {err && <p className="rounded-xl bg-red-500/20 px-3 py-2 text-sm text-red-100" role="alert">{err}</p>}
         <button className="btn-primary w-full py-3 text-[15px]" disabled={busy}>Entrar</button>
         <button type="button" className="btn-ghost w-full justify-center text-white/80 hover:bg-white/10" onClick={async () => { await api("/auth/reset-request", { body: { email } }); setResetSent(true); }} disabled={!email}>
           Esqueci minha senha
         </button>
-        {resetSent && <p className="text-center text-xs text-white/70">Se o e-mail estiver cadastrado, enviaremos um link de recuperação.</p>}
+        {resetSent && <p className="text-center text-xs text-white/70">Paciente: a senha é sempre o seu CPF. Se ainda assim não entrar, fale com o seu nutricionista.</p>}
       </form>
     </main>
   );

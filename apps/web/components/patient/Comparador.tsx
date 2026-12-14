@@ -8,7 +8,8 @@ import { compareAssessments, comparisonText, shortDate, type AssessmentLike } fr
 import { ComparisonView } from "./ComparisonView";
 import type { PatientInfo } from "./PatientChart";
 
-export function Comparador({ list, patient }: { list: AssessmentLike[]; patient: PatientInfo }) {
+/** `asPatient`: no app do paciente — só ver e salvar o PDF (sem envio por e-mail/WhatsApp). */
+export function Comparador({ list, patient, asPatient }: { list: AssessmentLike[]; patient: PatientInfo; asPatient?: boolean }) {
   const sorted = useMemo(() => [...list].sort((a, b) => a.date.localeCompare(b.date)), [list]);
   const [open, setOpen] = useState(false);
   // Abre sem nenhuma avaliação marcada: o nutricionista escolhe quais comparar.
@@ -85,11 +86,11 @@ export function Comparador({ list, patient }: { list: AssessmentLike[]; patient:
             <div className="flex flex-wrap gap-2" data-testid="comparador-acoes">
               <a className="btn" href={pdfPath} target="_blank" rel="noreferrer" data-testid="comparador-ver-pdf"><FileText size={16} /> Visualizar PDF</a>
               <a className="btn" href={`${pdfPath}&dl=1`} download={fileName(patient.fullName, c.dates)} data-testid="comparador-salvar-pdf"><Download size={16} /> Salvar PDF</a>
-              <button className="btn" disabled={!!busy} onClick={() => run("email")} data-testid="comparador-email"><Mail size={16} /> {busy === "email" ? "Preparando…" : "Enviar por e-mail"}</button>
-              <button className="btn" disabled={!!busy} onClick={() => run("whats")} data-testid="comparador-whats"><MessageCircle size={16} /> {busy === "whats" ? "Preparando…" : "Enviar pelo WhatsApp"}</button>
+              {!asPatient && <button className="btn" disabled={!!busy} onClick={() => run("email")} data-testid="comparador-email"><Mail size={16} /> {busy === "email" ? "Preparando…" : "Enviar por e-mail"}</button>}
+              {!asPatient && <button className="btn" disabled={!!busy} onClick={() => run("whats")} data-testid="comparador-whats"><MessageCircle size={16} /> {busy === "whats" ? "Preparando…" : "Enviar pelo WhatsApp"}</button>}
             </div>
-            {!patient.mobile && <p className="text-xs text-slate-500">Sem celular no cadastro: o WhatsApp abre para você escolher o contato.</p>}
-            {!patient.email && <p className="text-xs text-slate-500">Sem e-mail no cadastro: o e-mail abre sem destinatário.</p>}
+            {!asPatient && !patient.mobile && <p className="text-xs text-slate-500">Sem celular no cadastro: o WhatsApp abre para você escolher o contato.</p>}
+            {!asPatient && !patient.email && <p className="text-xs text-slate-500">Sem e-mail no cadastro: o e-mail abre sem destinatário.</p>}
             {err && <p className="text-sm text-red-700">{err}</p>}
             <ComparisonView c={c} testId="quadro-comparador" footnote={chosen.length > 1 ? "Diferença entre as duas últimas avaliações escolhidas que têm a medida." : "Escolha duas ou mais para ver a diferença."} />
           </>}

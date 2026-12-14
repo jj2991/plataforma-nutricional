@@ -4,7 +4,7 @@ import { fmt } from "@porcao/core";
 import { EvolutionCharts } from "./EvolutionCharts";
 import { shortDate, type Comparison } from "@/lib/assessment-compare";
 
-export function ComparisonView({ c, testId = "quadro-evolucao", footnote = "Diferença entre as duas últimas avaliações com a medida." }: { c: Comparison; testId?: string; footnote?: string }) {
+export function ComparisonView({ c, testId = "quadro-evolucao", footnote = "Diferença entre as duas últimas avaliações com a medida.", legend = true }: { c: Comparison; testId?: string; footnote?: string; legend?: boolean }) {
   const n = c.dates.length;
   return (
     <>
@@ -37,7 +37,7 @@ export function ComparisonView({ c, testId = "quadro-evolucao", footnote = "Dife
           ))}
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">{footnote} Verde: melhora · vermelho: piora (peso, gordura e medidas descendo; massa magra subindo).</p>
+      {legend && <p className="mt-2 text-[11px] text-slate-500">{footnote} Verde: melhora · vermelho: piora (peso, gordura e medidas descendo; massa magra subindo).</p>}
     </>
   );
 }

@@ -1,156 +1,188 @@
 "use client";
 /**
  * Aplicativo do paciente (versão web). O app Expo em apps/mobile consome a mesma API.
- * Só visualização (pedido do Jorge, 11/12): três abas — Início, Meu plano e Evolução. Quem edita é o nutricionista.
+ * Só visualização. Abas (pedido do Jorge, 14/12): Início (dieta atual com a próxima refeição + última
+ * avaliação), Dieta (refeições fechadas que abrem ao clicar, salvar e enviar PDF), Avaliações (todas, por
+ * data, PDF de cada uma e comparador) e Seu nutri (Dados profissionais, sem o CPF).
  */
 import { useEffect, useMemo, useState } from "react";
-import { itemText, computeSlot, fmt, referenceOption, slotHeading, sortSlots, type DayPlan, type PlanDocument, type Totals } from "@porcao/core";
+import { itemText, fmt, referenceOption, slotHeading, sortSlots, type DayPlan, type MealSlot, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
-import { EvolutionCharts } from "./patient/EvolutionCharts";
 import { ComparisonView } from "./patient/ComparisonView";
-import { waPhone } from "./patient/Comparador";
-import { compareAssessments, shortDate, type AssessmentLike, type Comparison, type PatientLike } from "@/lib/assessment-compare";
-import { BeforeAfter, type BeforeAfterData } from "./BeforeAfter";
-import { MacroLine } from "./Nutrition";
+import { Comparador, waPhone } from "./patient/Comparador";
+import type { PatientInfo } from "./patient/PatientChart";
+import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
-import { BookOpenText, CalendarDays, ChevronDown, Download, House, MessageCircle, TrendingUp } from "lucide-react";
+import { AtSign, BookOpenText, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
 
-type Tab = "inicio" | "plano" | "evolucao";
+type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
 const TABS: { key: Tab; label: string; Icon: typeof House }[] = [
   { key: "inicio", label: "Início", Icon: House },
-  { key: "plano", label: "Meu plano", Icon: BookOpenText },
-  { key: "evolucao", label: "Evolução", Icon: TrendingUp },
+  { key: "dieta", label: "Dieta", Icon: BookOpenText },
+  { key: "avaliacoes", label: "Avaliações", Icon: Ruler },
+  { key: "nutri", label: "Seu nutri", Icon: UserRound },
 ];
 
+interface Contact { name: string; crn?: string; phone: string; email?: string; instagram: string; address?: string; city?: string; location: string | null }
 interface Today {
   patientId: string; name: string;
   plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null;
-  beforeAfter?: BeforeAfterData | null;
   evolution?: { patient: PatientLike; assessments: AssessmentLike[] } | null;
-  nextVisit?: { startsAt: string; forecast: boolean; modality: string } | null;
-  contact?: { name: string; phone: string; instagram: string; location: string | null } | null;
+  contact?: Contact | null;
 }
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
   return doc.days.find((d) => d.weekdays.includes(date.getDay())) ?? doc.days.find((d) => !d.weekdays.length) ?? doc.days[0];
+}
+/** Próxima refeição: a primeira com horário a partir de agora; depois da última do dia, a primeira de amanhã. */
+function nextSlot(slots: MealSlot[], now = new Date().toTimeString().slice(0, 5)) {
+  const timed = slots.filter((s) => s.time);
+  return timed.find((s) => s.time >= now) ?? timed[0] ?? slots[0];
+}
+const firstName = (n: string) => n.split(" ")[0];
+const fileSlug = (n: string) => firstName(n).normalize("NFD").replace(/[^\w]/g, "").toLowerCase();
+
+/** Baixa o PDF e abre o "compartilhar" do aparelho (WhatsApp, e-mail…); sem compartilhar, salva o arquivo. */
+async function sendPdf(url: string, name: string, title: string): Promise<string> {
+  const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("Não foi possível gerar o PDF.");
+  const file = new File([await res.blob()], name, { type: "application/pdf" });
+  if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return ""; }
+    catch (e) { if ((e as Error).name === "AbortError") return ""; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  return "PDF salvo no aparelho. Anexe no WhatsApp ou no e-mail para enviar.";
 }
 
 /** Com `previewPatientId`, o nutricionista vê exatamente a tela do paciente. */
 export function PatientApp({ previewPatientId }: { previewPatientId?: string } = {}) {
   const [t, setT] = useState<Today | null>(null);
   const [tab, setTab] = useState<Tab>("inicio");
+  /** Refeição ou avaliação que deve abrir ao trocar de aba (clique no resumo do Início). */
+  const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
-  const go = (x: Tab) => { setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
+  const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900/[0.92] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-2xl backdrop-saturate-150">
-        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {t.name.split(" ")[0]}</div></div></div>
+        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
         {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
       </header>
       <div className="p-4 pb-28">
         {tab === "inicio" && <Inicio t={t} go={go} />}
-        {tab === "plano" && <Plano t={t} />}
-        {tab === "evolucao" && <Evolucao t={t} />}
+        {tab === "dieta" && <Dieta t={t} focus={focus} />}
+        {tab === "avaliacoes" && <Avaliacoes t={t} focus={focus} />}
+        {tab === "nutri" && <SeuNutri c={t.contact ?? null} />}
       </div>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
-        {TABS.map(({ key, label, Icon }) => <button key={key} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === key ? "text-brand-700" : "text-slate-500"}`} onClick={() => go(key)}><Icon aria-hidden size={22} strokeWidth={tab === key ? 2.4 : 1.8} />{label}</button>)}
+        {TABS.map(({ key, label, Icon }) => <button key={key} data-testid={`aba-${key}`} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === key ? "text-brand-700" : "text-slate-500"}`} onClick={() => go(key)}><Icon aria-hidden size={22} strokeWidth={tab === key ? 2.4 : 1.8} />{label}</button>)}
       </nav>
     </div>
   );
 }
 
+const SEM_PLANO = <p className="rounded-2xl bg-white/50 p-3 text-sm">Sua dieta ainda não foi liberada. Assim que o seu nutricionista salvar, ela aparece aqui.</p>;
+const SEM_AVALIACAO = <p className="rounded-2xl bg-white/50 p-3 text-sm">Ainda não há avaliações físicas registradas.</p>;
+
 // ───────────── Início ─────────────
-function Inicio({ t, go }: { t: Today; go: (x: Tab) => void }) {
+function Inicio({ t, go }: { t: Today; go: (x: Tab, f?: string | null) => void }) {
   const day = t.plan ? todaysDay(t.plan.document) : undefined;
-  const now = new Date().toTimeString().slice(0, 5);
   const slots = day ? sortSlots(day.slots) : [];
-  const timed = slots.filter((s) => s.time);
-  const next = timed.find((s) => s.time >= now) ?? timed[0] ?? slots[0];
-  const c = useEvolution(t);
-  const last = c?.points.at(-1);
-  const wa = waPhone(t.contact?.phone ?? null);
+  const next = nextSlot(slots);
+  const list = useMemo(() => [...(t.evolution?.assessments ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [t.evolution]);
+  const last = list.at(-1);
+  const s = last && t.evolution ? summaryOf(last, t.evolution.patient) : null;
+  const prev = list.length > 1 && t.evolution ? summaryOf(list[list.length - 2], t.evolution.patient) : null;
+  const delta = (a: number | null | undefined, b: number | null | undefined) => (typeof a === "number" && typeof b === "number" ? a - b : null);
   return (
     <div className="space-y-4" data-testid="inicio-paciente">
-      <ProximaVisita t={t} />
-      {next ? (
-        <button type="button" onClick={() => go("plano")} className="block w-full rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-left text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] transition active:scale-[0.99] [&_b]:text-white" data-testid="proxima-refeicao">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição{next.time ? ` · ${next.time}` : ""}</div>
-          <div className="text-xl font-bold">{next.label}</div>
-          <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
-          <div className="mt-2 text-xs font-semibold text-white/80">Ver plano completo ›</div>
-        </button>
-      ) : !t.plan && <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu plano alimentar ainda não foi liberado. Assim que o seu nutricionista publicar, ele aparece aqui.</p>}
-      {last && c && (
-        <button type="button" className="card block w-full p-4 text-left transition active:scale-[0.99]" onClick={() => go("evolucao")} data-testid="ultima-avaliacao">
-          <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
-          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-            <Stat label="Peso" value={last.weightKg} unit="kg" delta={since(c, "weightKg")} downGood />
-            <Stat label="Gordura" value={last.fatPct} unit="%" delta={since(c, "fatPct")} downGood />
-            <Stat label="Massa magra" value={last.leanKg} unit="kg" delta={since(c, "leanKg")} downGood={false} />
+      {!t.plan ? SEM_PLANO : (
+        <section className="card overflow-hidden p-0" data-testid="resumo-dieta">
+          {next && (
+            <button type="button" onClick={() => go("dieta", next.id)} className="block w-full bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-left text-white transition active:scale-[0.99] [&_b]:text-white" data-testid="proxima-refeicao">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Próxima refeição{next.time ? ` · ${next.time}` : ""}</div>
+              <div className="text-xl font-bold">{next.label}</div>
+              <ul className="mt-1 text-sm">{referenceOption(next)?.items.map((i) => { const x = itemText(i); return <li key={i.id} className="whitespace-pre-line">{x.text}{x.quantity && <> — <b>{x.quantity}</b></>}</li>; })}</ul>
+              {next.options.length > 1 && <div className="mt-1 text-xs text-white/80">+ {next.options.length - 1} opção(ões) de substituição</div>}
+            </button>
+          )}
+          <div className="p-4">
+            <div className="mb-1 flex items-center justify-between"><span className="font-semibold">Dieta atual</span><span className="text-xs text-slate-500">desde {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</span></div>
+            <ul className="text-sm" data-testid="resumo-refeicoes">
+              {slots.map((sl) => (
+                <li key={sl.id}><button type="button" onClick={() => go("dieta", sl.id)} className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition active:scale-[0.99] ${sl.id === next?.id ? "bg-brand-600/10 font-semibold text-brand-800" : ""}`}>
+                  <span>{slotHeading(sl)}</span>{sl.id === next?.id ? <span className="text-[11px]">próxima</span> : <span className="text-slate-400">›</span>}
+                </button></li>
+              ))}
+            </ul>
+            <button type="button" className="mt-1 text-xs font-semibold text-brand-700" onClick={() => go("dieta")}>Ver dieta completa ›</button>
           </div>
-          {c.points.length > 1 && <div className="mt-2 text-[11px] text-slate-500">Diferença desde a primeira avaliação com a medida</div>}
-          <div className="mt-1 text-xs font-semibold text-brand-700">Ver minha evolução ›</div>
-        </button>
+        </section>
       )}
-      {t.beforeAfter && <BeforeAfter d={t.beforeAfter} compact />}
-      {wa && (
-        <a className="card flex items-center gap-3 p-4 transition active:scale-[0.99]" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" data-testid="falar-nutricionista">
-          <span className="grid size-10 place-items-center rounded-full bg-[#25D366]/15 text-[#128C7E]"><MessageCircle size={20} aria-hidden /></span>
-          <span className="flex-1"><span className="block font-semibold">Falar com {t.contact?.name ? t.contact.name.split(" ")[0] : "o nutricionista"}</span><span className="block text-xs text-slate-500">Dúvidas sobre o plano ou para remarcar, pelo WhatsApp</span></span>
-          <span className="text-slate-400">›</span>
-        </a>
+      {!last || !s ? SEM_AVALIACAO : (
+        <button type="button" className="card block w-full p-4 text-left transition active:scale-[0.99]" onClick={() => go("avaliacoes", last.id)} data-testid="ultima-avaliacao">
+          <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação física</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+            <Stat label="Peso" value={last.weightKg} unit="kg" delta={delta(last.weightKg, list.at(-2)?.weightKg)} downGood />
+            <Stat label="Gordura" value={s.fatPct} unit="%" delta={delta(s.fatPct, prev?.fatPct)} downGood />
+            <Stat label="Massa magra" value={s.leanKg} unit="kg" delta={delta(s.leanKg, prev?.leanKg)} downGood={false} />
+          </div>
+          {prev && <div className="mt-2 text-[11px] text-slate-500">Diferença em relação à avaliação anterior ({shortDate(list[list.length - 2].date)})</div>}
+          <div className="mt-1 text-xs font-semibold text-brand-700">Ver avaliação completa ›</div>
+        </button>
       )}
     </div>
   );
 }
 
-function ProximaVisita({ t }: { t: Today }) {
-  const v = t.nextVisit;
-  if (!v) return null;
-  const d = new Date(v.startsAt);
-  const data = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" });
-  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
-  const online = /online|video|vídeo|tele/i.test(v.modality);
-  return (
-    <section className="card flex items-center gap-3 p-4" data-testid="proxima-consulta">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy-900/[0.06] text-navy-900"><CalendarDays size={20} aria-hidden /></span>
-      <div className="min-w-0">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{v.forecast ? "Previsão de retorno" : "Próxima consulta"}</div>
-        <div className="font-semibold first-letter:uppercase">{data}{!v.forecast && ` às ${hora}`}</div>
-        <div className="text-xs text-slate-500">{v.forecast ? "Seu nutricionista vai entrar em contato para confirmar o horário." : [online ? "Online" : "Presencial", !online && t.contact?.location].filter(Boolean).join(" · ")}</div>
-      </div>
-    </section>
-  );
-}
-
-// ───────────── Meu plano ─────────────
-function Plano({ t }: { t: Today }) {
-  if (!t.plan) return <p className="rounded-2xl bg-white/50 p-3 text-sm">Seu plano alimentar ainda não foi liberado. Assim que o seu nutricionista publicar, ele aparece aqui.</p>;
+// ───────────── Dieta ─────────────
+function Dieta({ t, focus }: { t: Today; focus: string | null }) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set(focus ? [focus] : []));
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
+  useEffect(() => { if (focus) document.querySelector(`[data-slot-id="${focus}"]`)?.scrollIntoView({ block: "center" }); }, [focus]);
+  if (!t.plan) return SEM_PLANO;
   const doc = t.plan.document;
+  const pdf = `/api/pdf/${t.plan.id}`;
+  const name = `dieta-${fileSlug(t.name)}-${t.plan.validFrom}.pdf`;
+  const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
     <div className="space-y-4" data-testid="plano-paciente">
-      <div className="flex items-center justify-between gap-2">
-        <div><h2 className="text-base font-semibold">Meu plano alimentar</h2><div className="text-xs text-slate-500">Versão {t.plan.versionNumber} · atualizado em {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</div></div>
-        <a className="btn shrink-0" href={`/api/pdf/${t.plan.id}`} target="_blank" rel="noreferrer"><Download size={16} aria-hidden /> PDF</a>
+      <div><h2 className="text-base font-semibold">Minha dieta</h2><div className="text-xs text-slate-500">Atualizada em {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</div></div>
+      <div className="flex gap-2">
+        <a className="btn flex-1 justify-center" href={pdf} download={name} data-testid="dieta-salvar-pdf"><Download size={16} aria-hidden /> Salvar PDF</a>
+        <button className="btn flex-1 justify-center" disabled={busy} data-testid="dieta-enviar-pdf" onClick={async () => { setBusy(true); setMsg(""); try { setMsg(await sendPdf(pdf, name, "Minha dieta")); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } }}><Send size={16} aria-hidden /> {busy ? "Preparando…" : "Enviar PDF"}</button>
       </div>
+      {msg && <p className="text-xs text-slate-600">{msg}</p>}
       {doc.days.map((d) => (
         <section key={d.id}>
           {doc.days.length > 1 && <h3 className="mb-1 text-sm font-semibold text-slate-600">{d.name}</h3>}
-          {doc.showNutrientsToPatient && t.plan!.totalsByDay[d.id] && <MacroLine t={t.plan!.totalsByDay[d.id]} className="mb-2" />}
-          {sortSlots(d.slots).map((s) => (
-            <div key={s.id} className="mb-2 card p-3" data-testid="slot-paciente" data-slot={s.label}>
-              <div className="flex justify-between"><b>{slotHeading(s)}</b>{doc.showNutrientsToPatient && <span className="text-xs text-slate-500">{fmt(computeSlot(s).energy_kcal.value)} kcal</span>}</div>
-              {s.options.map((o, idx) => (
-                <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
-                  {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}
-                  <ul className="text-sm">{o.items.map((i) => { const x = itemText(i); return <li key={i.id} className="flex justify-between gap-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0" data-testid="qtd">{x.quantity}</b>}</li>; })}</ul>
-                  {o.notes && <p className="whitespace-pre-line text-xs text-slate-500">{o.notes}</p>}
-                </div>
-              ))}
-              {s.notes && <p className="mt-1 whitespace-pre-line text-xs text-slate-600" data-testid="obs-refeicao"><b>Observação:</b> {s.notes}</p>}
-            </div>
-          ))}
+          {sortSlots(d.slots).map((s) => {
+            const isOpen = open.has(s.id);
+            return (
+              <div key={s.id} className="mb-2 card p-0" data-testid="slot-paciente" data-slot={s.label} data-slot-id={s.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-2 p-3 text-left" onClick={() => toggle(s.id)} aria-expanded={isOpen}>
+                  <b>{slotHeading(s)}</b>
+                  <ChevronDown size={18} className={`shrink-0 text-slate-400 transition ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+                </button>
+                {isOpen && (
+                  <div className="border-t border-navy-900/[0.06] px-3 pb-3 pt-2" data-testid="slot-aberto">
+                    {s.options.map((o, idx) => (
+                      <div key={o.id} className={idx ? "mt-2 border-t border-dashed border-slate-300 pt-2" : ""}>
+                        {s.options.length > 1 && <div className="text-xs font-semibold text-brand-800">{idx === 0 ? "Opção 1" : `ou Opção ${idx + 1} (substituição)`}: {o.name}</div>}
+                        <ul className="text-sm">{o.items.map((i) => { const x = itemText(i); return <li key={i.id} className="flex justify-between gap-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0" data-testid="qtd">{x.quantity}</b>}</li>; })}</ul>
+                        {o.notes && <p className="whitespace-pre-line text-xs text-slate-500">{o.notes}</p>}
+                      </div>
+                    ))}
+                    {s.notes && <p className="mt-1 whitespace-pre-line text-xs text-slate-600" data-testid="obs-refeicao">{s.notes}</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </section>
       ))}
       {doc.guidance && <section className="card p-4 text-sm"><b>Orientações do nutricionista</b><p className="mt-1 whitespace-pre-wrap">{doc.guidance}</p></section>}
@@ -158,16 +190,81 @@ function Plano({ t }: { t: Today }) {
   );
 }
 
-// ───────────── Evolução ─────────────
-type PointKey = "weightKg" | "fatPct" | "leanKg" | "fatKg" | "waistCm";
-function useEvolution(t: Today): Comparison | null {
+// ───────────── Avaliações ─────────────
+function Avaliacoes({ t, focus }: { t: Today; focus: string | null }) {
   const ev = t.evolution;
-  return useMemo(() => (ev && ev.assessments.length ? compareAssessments(ev.assessments, ev.patient) : null), [ev]);
+  const list = useMemo(() => [...(ev?.assessments ?? [])].sort((a, b) => b.date.localeCompare(a.date)), [ev]);
+  const [open, setOpen] = useState<string | null>(focus);
+  useEffect(() => { if (focus) document.querySelector(`[data-aval-id="${focus}"]`)?.scrollIntoView({ block: "start" }); }, [focus]);
+  if (!ev || !list.length) return SEM_AVALIACAO;
+  // O comparador do nutricionista, sem os botões de envio (o paciente vê e salva em PDF).
+  const me = { id: t.patientId, fullName: t.name, sex: ev.patient.sex, birthDate: ev.patient.birthDate, email: null, mobile: null } as unknown as PatientInfo;
+  return (
+    <div className="space-y-3" data-testid="avaliacoes-paciente">
+      <h2 className="text-base font-semibold">Minhas avaliações físicas</h2>
+      {list.length > 1 && <Comparador list={list} patient={me} asPatient />}
+      {list.map((a) => <AvaliacaoItem key={a.id} a={a} patient={ev.patient} patientId={t.patientId} name={t.name} open={open === a.id} onToggle={() => setOpen(open === a.id ? null : a.id)} />)}
+      <p className="text-center text-[11px] text-slate-500">Somente visualização. As avaliações são registradas pelo seu nutricionista.</p>
+    </div>
+  );
 }
-/** Diferença entre a primeira e a última avaliação que têm a medida. */
-function since(c: Comparison, k: PointKey): number | null {
-  const known = c.points.map((p) => p[k]).filter((v): v is number => typeof v === "number");
-  return known.length > 1 ? known[known.length - 1] - known[0] : null;
+
+function AvaliacaoItem({ a, patient, patientId, name, open, onToggle }: { a: AssessmentLike; patient: PatientLike; patientId: string; name: string; open: boolean; onToggle: () => void }) {
+  const s = summaryOf(a, patient);
+  const c = useMemo(() => (open ? compareAssessments([a], patient) : null), [open, a, patient]);
+  const pdf = `/api/avaliacoes/${patientId}?ids=${a.id}&dl=1`;
+  return (
+    <section className="card p-0" data-testid="avaliacao-item" data-aval-id={a.id}>
+      <button type="button" className="flex w-full items-center justify-between gap-2 p-4 text-left" onClick={onToggle} aria-expanded={open}>
+        <span><span className="block font-semibold">{new Date(a.date + "T12:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })}</span>
+          <span className="block text-xs text-slate-500">{[a.weightKg != null && `${fmt(a.weightKg, 1)} kg`, s.fatPct != null && `${fmt(s.fatPct, 1)}% de gordura`].filter(Boolean).join(" · ") || methodName(a.method)}</span></span>
+        <ChevronDown size={18} className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && c && (
+        <div className="space-y-3 border-t border-navy-900/[0.06] px-4 pb-4 pt-3" data-testid="avaliacao-aberta">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <Stat label="Peso" value={a.weightKg} unit="kg" />
+            <Stat label="IMC" value={s.bmi} unit="" />
+            <Stat label="% gordura" value={s.fatPct} unit="%" />
+            <Stat label="% massa magra" value={s.leanPct} unit="%" />
+            <Stat label="Massa gorda" value={s.fatKg} unit="kg" />
+            <Stat label="Massa magra" value={s.leanKg} unit="kg" />
+          </div>
+          <ComparisonView c={c} testId="avaliacao-medidas" footnote="" legend={false} />
+          <a className="btn w-full justify-center" href={pdf} download={`avaliacao-fisica-${fileSlug(name)}-${a.date}.pdf`} data-testid="avaliacao-pdf"><Download size={16} aria-hidden /> Salvar esta avaliação em PDF</a>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ───────────── Seu nutri ─────────────
+function SeuNutri({ c }: { c: Contact | null }) {
+  if (!c || !(c.name || c.phone || c.email || c.instagram)) return <p className="rounded-2xl bg-white/50 p-3 text-sm" data-testid="seu-nutri">Os dados do seu nutricionista ainda não foram preenchidos.</p>;
+  const wa = waPhone(c.phone || null);
+  const insta = (c.instagram ?? "").replace(/^@/, "").trim();
+  const endereco = [c.address, c.city].filter(Boolean).join(" · ");
+  return (
+    <div className="space-y-3" data-testid="seu-nutri">
+      <section className="card p-4">
+        <div className="text-lg font-bold">{c.name || "Seu nutricionista"}</div>
+        {c.crn && <div className="text-sm text-slate-500">{c.crn}</div>}
+      </section>
+      <section className="card divide-y divide-navy-900/[0.06] p-0 text-sm">
+        {wa && <Linha href={`https://wa.me/${wa}`} Icon={MessageCircle} label="WhatsApp" value={c.phone} testId="nutri-whats" />}
+        {c.phone && <Linha href={`tel:+${wa}`} Icon={Phone} label="Telefone" value={c.phone} />}
+        {c.email && <Linha href={`mailto:${c.email}`} Icon={Mail} label="E-mail" value={c.email} />}
+        {insta && <Linha href={`https://instagram.com/${insta}`} Icon={AtSign} label="Instagram" value={`@${insta}`} />}
+        {(endereco || c.location) && <Linha href={endereco ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}` : undefined} Icon={MapPin} label={c.location ? `Atendimento · ${c.location}` : "Endereço"} value={endereco || c.location || ""} />}
+      </section>
+    </div>
+  );
+}
+function Linha({ href, Icon, label, value, testId }: { href?: string; Icon: typeof Phone; label: string; value: string; testId?: string }) {
+  const inner = <><span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600/10 text-brand-700"><Icon size={18} aria-hidden /></span><span className="min-w-0 flex-1"><span className="block text-[11px] text-slate-500">{label}</span><span className="block break-words font-medium">{value}</span></span>{href && <span className="text-slate-400">›</span>}</>;
+  return href
+    ? <a className="flex items-center gap-3 p-3 transition active:bg-navy-900/[0.03]" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" data-testid={testId}>{inner}</a>
+    : <div className="flex items-center gap-3 p-3">{inner}</div>;
 }
 
 function Stat({ label, value, unit, delta, downGood }: { label: string; value: number | null | undefined; unit: string; delta?: number | null; downGood?: boolean }) {
@@ -178,61 +275,6 @@ function Stat({ label, value, unit, delta, downGood }: { label: string; value: n
       <div className="text-[11px] text-slate-500">{label}</div>
       <div className="num text-base font-bold">{has ? fmt(value as number, 1) : "—"}{has && unit && <span className="ml-0.5 text-[11px] font-medium text-slate-500">{unit}</span>}</div>
       {delta != null && <div className={`num text-[11px] font-semibold ${good === null ? "text-slate-500" : good ? "text-brand-700" : "text-over"}`}>{delta > 0 ? "+" : ""}{fmt(delta, 1)} {unit}</div>}
-    </div>
-  );
-}
-
-function Evolucao({ t }: { t: Today }) {
-  const ev = t.evolution;
-  const c = useEvolution(t);
-  const sorted = useMemo(() => [...(ev?.assessments ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [ev]);
-  // Primeira × última: só as medidas que existem nas duas (sem linhas de "—")
-  const firstLast = useMemo(() => {
-    if (!ev || sorted.length < 2) return null;
-    const fl = compareAssessments([sorted[0], sorted[sorted.length - 1]], ev.patient);
-    const groups = fl.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => r.values.every((v) => v !== null)) })).filter((g) => g.rows.length);
-    return groups.length ? { ...fl, groups, points: [] } : null;
-  }, [ev, sorted]);
-  const [hist, setHist] = useState(false);
-  if (!ev || !c) return <p className="rounded-2xl bg-white/50 p-3 text-sm">Ainda não há avaliações físicas registradas.</p>;
-  const pts = c.points;
-  const last = pts[pts.length - 1];
-  const pdf = `/api/avaliacoes/${t.patientId}?ids=${sorted.map((a) => a.id).join(",")}&dl=1`;
-  return (
-    <div className="space-y-4" data-testid="evolucao-paciente">
-      <section className="card p-4">
-        <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
-        <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-          <Stat label="Peso" value={last.weightKg} unit="kg" delta={since(c, "weightKg")} downGood />
-          <Stat label="Gordura" value={last.fatPct} unit="%" delta={since(c, "fatPct")} downGood />
-          <Stat label="Massa magra" value={last.leanKg} unit="kg" delta={since(c, "leanKg")} downGood={false} />
-          <Stat label="Massa gorda" value={last.fatKg} unit="kg" delta={since(c, "fatKg")} downGood />
-          <Stat label="Cintura" value={last.waistCm} unit="cm" delta={since(c, "waistCm")} downGood />
-          <Stat label="IMC" value={last.bmi} unit="" />
-        </div>
-        {pts.length > 1 && <p className="mt-2 text-[11px] text-slate-500">Diferença desde a primeira avaliação com a medida · {sorted.length} avaliações</p>}
-        <a className="btn mt-3 w-full justify-center" href={pdf} target="_blank" rel="noreferrer" data-testid="pdf-evolucao"><Download size={16} aria-hidden /> Baixar PDF da evolução</a>
-      </section>
-      {pts.length > 1 && <section><h2 className="mb-2 text-base font-semibold">Gráficos</h2><EvolutionCharts compact points={pts.filter((p) => p.weightKg !== null || p.fatPct !== null || p.waistCm !== null)} /></section>}
-      {firstLast && (
-        <section className="card p-4">
-          <h2 className="mb-2 text-base font-semibold">Primeira × última avaliação</h2>
-          <ComparisonView c={firstLast} testId="quadro-paciente" footnote="Só as medidas feitas nas duas avaliações." />
-        </section>
-      )}
-      <section className="card p-4">
-        <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setHist(!hist)} aria-expanded={hist} data-testid="historico-toggle">
-          <span className="text-base font-semibold">Histórico de avaliações</span>
-          <span className="flex items-center gap-1 text-xs text-slate-500">{sorted.length}<ChevronDown size={18} className={`transition ${hist ? "rotate-180" : ""}`} aria-hidden /></span>
-        </button>
-        {hist && (
-          <table className="num mt-2 w-full text-sm" data-testid="historico">
-            <thead><tr className="text-xs text-slate-500"><th className="py-1 text-left font-semibold">Data</th><th className="text-right font-semibold">Peso</th><th className="text-right font-semibold">% gordura</th><th className="text-right font-semibold">Cintura</th></tr></thead>
-            <tbody>{[...pts].reverse().map((p, i) => <tr key={i} className="border-t border-navy-900/[0.06]"><td className="py-1">{shortDate(p.date)}</td><td className="text-right">{p.weightKg == null ? "—" : `${fmt(p.weightKg, 1)} kg`}</td><td className="text-right">{p.fatPct == null ? "—" : `${fmt(p.fatPct, 1)}%`}</td><td className="text-right">{p.waistCm == null ? "—" : `${fmt(p.waistCm, 1)} cm`}</td></tr>)}</tbody>
-          </table>
-        )}
-      </section>
-      <p className="text-center text-[11px] text-slate-500">Somente visualização. As avaliações são registradas pelo seu nutricionista.</p>
     </div>
   );
 }

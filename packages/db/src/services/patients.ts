@@ -5,7 +5,7 @@ import { anamneses, assessments, patients, records, serviceLocations, targets, u
 import { professionalDataOf, resolveLocationId } from "./settings";
 import { appAccessState, assertPatientAccess, audit, Conflict, Invalid, renewAppAccess, requireNutritionist, requireStaff, type Actor, type AppAccessRule } from "./context";
 import { decrypt, encrypt, hmac, signAssessmentPdf, verifyAssessmentPdf } from "./security";
-import { createUser, issueToken } from "./auth";
+import { ensurePatientUser } from "./auth";
 
 export type PatientRow = typeof patients.$inferSelect;
 
@@ -173,21 +173,22 @@ export async function deletePatient(actor: Actor, id: string) {
 }
 
 /** Convite individual: cria conta do paciente sem senha e devolve link de primeiro acesso. */
+/** O que falta no cadastro para o paciente entrar no app (login = e-mail, senha = CPF). */
+export function loginMissing(p: typeof patients.$inferSelect): string[] {
+  return [!p.email && "e-mail", !p.cpfEncrypted && "CPF"].filter(Boolean) as string[];
+}
+/**
+ * Convite para o app: prepara a conta e devolve o link do app.
+ * Login = e-mail do cadastro e senha = CPF (pedido do Jorge, 14/12); não há mais link de primeiro acesso.
+ */
 export async function invitePatient(actor: Actor, id: string) {
   requireStaff(actor);
   const p = await assertPatientAccess(actor, id);
-  let userId = p.userId;
-  if (!userId) {
-    if (!p.email) throw new Invalid("Cadastre o e-mail do paciente antes de convidar");
-    const existing = await db.query.users.findFirst({ where: eq(users.email, p.email) });
-    if (existing) throw new Conflict("Já existe uma conta com este e-mail");
-    const u = await createUser({ email: p.email, name: p.fullName, role: "patient", nutritionistId: p.nutritionistId });
-    userId = u.id;
-    await db.update(patients).set({ userId }).where(eq(patients.id, id));
-  }
-  const token = await issueToken(userId, "invite", 72);
+  const missing = loginMissing(p);
+  if (missing.length) throw new Invalid(`Cadastre o ${missing.join(" e o ")} do paciente para liberar o app`);
+  await ensurePatientUser(p);
   await audit(actor, "invite", "patient", id, id);
-  return { token, path: `/primeiro-acesso?token=${token}` };
+  return { path: "/entrar", email: p.email };
 }
 
 // ───── Anamnese (histórico preservado) ─────
@@ -322,7 +323,8 @@ export async function appContact(patientId: string) {
   if (!p) return null;
   const pro = await professionalDataOf(p.nutritionistId);
   const loc = p.locationId ? await db.query.serviceLocations.findFirst({ where: eq(serviceLocations.id, p.locationId) }) : null;
-  return { name: pro.fullName, phone: pro.phone, instagram: pro.instagram, location: loc && !loc.deletedAt ? loc.name : null };
+  // "Seu nutri": tudo dos Dados profissionais, menos o CPF.
+  return { name: pro.fullName, crn: pro.crn, phone: pro.phone, email: pro.email, instagram: pro.instagram, address: pro.address, city: pro.city, location: loc && !loc.deletedAt ? loc.name : null };
 }
 export async function latestWeight(patientId: string) {
   return db.query.assessments.findFirst({ where: and(eq(assessments.patientId, patientId), isNull(assessments.deletedAt)), orderBy: desc(assessments.date) });
@@ -394,7 +396,7 @@ export async function listPhotos(actor: Actor, patientId: string) {
 export async function getAppAccess(actor: Actor, id: string) {
   requireStaff(actor);
   const p = await assertPatientAccess(actor, id);
-  return appAccessState(p);
+  return { ...(await appAccessState(p)), login: { email: p.email, missing: loginMissing(p) } };
 }
 /** Liga/desliga o acesso e escolhe a regra de desativação automática. */
 export async function setAppAccess(actor: Actor, id: string, v: { enabled?: boolean; rule?: AppAccessRule }) {

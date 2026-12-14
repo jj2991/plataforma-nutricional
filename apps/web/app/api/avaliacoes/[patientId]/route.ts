@@ -20,7 +20,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ patientId: stri
     if (!data.assessments.length) return new Response("Nenhuma avaliação escolhida", { status: 422 });
     const c = compareAssessments(data.assessments as never, data.patient);
     const pdf = await renderAssessmentComparisonPdf({ patientName: data.patient.fullName, c, professional: data.professional });
-    const name = `comparacao-avaliacoes-${c.dates.at(-1)}.pdf`;
+    const name = `${c.dates.length === 1 ? "avaliacao-fisica" : "comparacao-avaliacoes"}-${c.dates.at(-1)}.pdf`;
     return new Response(new Uint8Array(pdf), { headers: { "content-type": "application/pdf", "cache-control": "private, no-store", "content-disposition": `${q.get("dl") ? "attachment" : "inline"}; filename="${name}"` } });
   } catch (err) {
     const status = (err as { status?: number }).status ?? 500;

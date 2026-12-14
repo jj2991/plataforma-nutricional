@@ -1,7 +1,7 @@
 /**
  * Dados FICTÍCIOS para desenvolvimento. Nunca use dados reais de pacientes aqui.
  * Nutricionista: usuário "ronicardoso" (senha definida pelo Jorge; aqui só o hash scrypt).
- * Fictícios: secretaria@porcao.dev / porcao123 · paciente@porcao.dev / porcao123
+ * Fictícios: secretaria@porcao.dev / porcao123 · paciente@porcao.dev / CPF 111.444.777-35
  */
 import "./env";
 import { eq } from "drizzle-orm";
