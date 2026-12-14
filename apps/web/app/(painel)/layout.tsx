@@ -18,7 +18,7 @@ export default async function PainelLayout({ children }: { children: React.React
   // Cores da agenda escolhidas em Configurações (valores já validados como #rrggbb).
   const agCss = `:root{--ag-consulta:${ag.colors.consulta};--ag-previsao:${ag.colors.previsao};--ag-livre:${ag.colors.livre}}`;
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
+    <div className="flex min-h-screen flex-col pt-[env(safe-area-inset-top)] lg:flex-row">
       <style dangerouslySetInnerHTML={{ __html: agCss }} />
       <PainelNav items={nav} userName={actor.name} />
       <main className="min-w-0 flex-1 pb-28 lg:pb-0">{children}</main>

@@ -13,6 +13,7 @@ import { Comparador, waPhone } from "./patient/Comparador";
 import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
+import { Moon, Sun } from "lucide-react";
 import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
 
 type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
@@ -65,13 +66,17 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
   /** Refeição ou avaliação que deve abrir ao trocar de aba (clique no resumo do Início). */
   const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
-  if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
+  const [dark, setDark] = useTheme(!previewPatientId);
+  if (!t) return <div className={`p-6 text-sm text-slate-500 ${dark ? "tema-escuro" : ""}`}>Carregando…</div>;
   const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
-    <div>
+    <div className={dark ? "tema-escuro min-h-screen" : ""} data-tema={dark ? "escuro" : "claro"}>
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900/[0.92] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-2xl backdrop-saturate-150">
-        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
+        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
+        <div className="flex items-center gap-2">
+        <button type="button" className="grid size-8 place-items-center rounded-full bg-white/10 text-white/90 transition active:scale-90" onClick={() => setDark(!dark)} aria-label={dark ? "Usar tema claro" : "Usar tema escuro"} title={dark ? "Tema claro" : "Tema escuro"} data-testid="tema-toggle">{dark ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}</button>
         {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
+        </div>
       </header>
       <div className="p-4 pb-28">
         {tab === "inicio" && <Inicio t={t} go={go} />}
@@ -84,6 +89,24 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
       </nav>
     </div>
   );
+}
+
+/** Tema claro ou escuro, escolhido pelo paciente e guardado no aparelho. Sem escolha, segue o celular. */
+const THEME_KEY = "porcao:tema-app";
+function useTheme(global: boolean): [boolean, (v: boolean) => void] {
+  const [dark, setDarkState] = useState(false);
+  useEffect(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    setDarkState(saved ? saved === "escuro" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }, []);
+  useEffect(() => {
+    if (!global) return;
+    // No app de verdade o fundo da página inteira (e da rolagem elástica) também escurece.
+    document.documentElement.classList.toggle("tema-escuro-app", dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0c18" : "#1B1C38");
+    return () => document.documentElement.classList.remove("tema-escuro-app");
+  }, [dark, global]);
+  return [dark, (v: boolean) => { setDarkState(v); localStorage.setItem(THEME_KEY, v ? "escuro" : "claro"); }];
 }
 
 const SEM_PLANO = <p className="rounded-2xl bg-white/50 p-3 text-sm">Sua dieta ainda não foi liberada. Assim que o seu nutricionista salvar, ela aparece aqui.</p>;
