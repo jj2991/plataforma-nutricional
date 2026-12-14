@@ -33,7 +33,13 @@
  * VISUAL ESTILO iOS — vidro fosco (glass), cantos arredondados, fonte do sistema.
  * Todos os componentes usam estas classes; mude aqui para alterar o app inteiro.
  */
-@utility glass { @apply border border-white/60 bg-white/65 shadow-[0_8px_32px_-12px_rgba(27,28,56,0.18)] backdrop-blur-2xl backdrop-saturate-150; }
+/* Liquid glass leve (pedido do Jorge, 14/12): vidro com brilho na borda de cima e reflexo suave na diagonal. */
+@utility glass {
+  @apply border border-white/60 backdrop-blur-2xl backdrop-saturate-[1.8];
+  background-color: rgba(255, 255, 255, 0.6);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 45%, rgba(255, 255, 255, 0.28) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(255, 255, 255, 0.35), inset 1px 0 0 rgba(255, 255, 255, 0.25), 0 8px 32px -12px rgba(27, 28, 56, 0.2);
+}
 @utility glass-dark { @apply border border-white/10 bg-navy-900/[0.93] text-white shadow-[0_12px_40px_-12px_rgba(27,28,56,0.55)] backdrop-blur-2xl backdrop-saturate-150; }
 @utility btn { @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200/80 bg-white/80 px-4 py-2 text-sm font-semibold text-navy-900 shadow-sm backdrop-blur transition active:scale-[0.97] hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed; }
 @utility btn-primary { @apply btn border-transparent bg-brand-700 text-white shadow-[0_6px_18px_-6px_rgba(52,119,63,0.6)] hover:bg-brand-800; }
@@ -97,7 +103,11 @@ html.tema-escuro body {
 }
 html.tema-escuro ::selection { background: rgba(70, 157, 83, 0.4); }
 /* Superfícies */
-html.tema-escuro .glass, html.tema-escuro .card { background-color: rgba(255, 255, 255, 0.055); border-color: rgba(255, 255, 255, 0.1); box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.6); }
+html.tema-escuro .glass, html.tema-escuro .card {
+  background-color: rgba(255, 255, 255, 0.045); border-color: rgba(255, 255, 255, 0.11);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.015) 45%, rgba(255, 255, 255, 0.05) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.04), inset 1px 0 0 rgba(255, 255, 255, 0.05), 0 10px 34px -14px rgba(0, 0, 0, 0.7);
+}
 html.tema-escuro nav.glass, html.tema-escuro [role="dialog"].glass, html.tema-escuro .glass[role="dialog"] { background-color: rgba(22, 24, 44, 0.92); }
 html.tema-escuro .bg-white, html.tema-escuro .bg-white\/95, html.tema-escuro .bg-white\/90 { background-color: #171a2e; }
 html.tema-escuro .bg-white\/80, html.tema-escuro .bg-white\/70, html.tema-escuro .bg-white\/65, html.tema-escuro .bg-white\/60, html.tema-escuro .bg-white\/55,

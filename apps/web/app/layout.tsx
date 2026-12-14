@@ -3,12 +3,12 @@ import type { Metadata, Viewport } from "next";
 import { THEME_BOOT } from "@/lib/theme-boot";
 
 export const metadata: Metadata = {
-  title: "Atendimento nutricional",
+  title: "Roni Cardoso",
   description: "Plataforma de atendimento nutricional",
-  applicationName: "Nutri Roni",
-  // Salvo na tela de início: nome "Nutri Roni", ícone verde com o logo branco e tela cheia
+  applicationName: "Ntr. Roni Cardoso",
+  // Salvo na tela de início: nome "Ntr. Roni Cardoso", ícone verde com o logo branco e tela cheia
   // (o conteúdo vai até o topo, atrás da barra de status, como em app nativo).
-  appleWebApp: { capable: true, title: "Nutri Roni", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Ntr. Roni Cardoso", statusBarStyle: "black-translucent" },
   icons: { apple: [{ url: "/app/apple-touch-icon.png", sizes: "180x180" }] },
   other: { "mobile-web-app-capable": "yes" },
 };

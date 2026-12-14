@@ -18,7 +18,7 @@ export interface PatientInfo { id: string; fullName: string; age: number | null;
 
 const TABS = [
   ["consultas", "Resumo"], ["anamnese", "Anamnese"], ["avaliacao", "Avaliação física"], ["metas", "Gasto energético"],
-  ["planos", "Plano alimentar"], ["financeiro", "Financeiro"], ["acesso", "Cadastro e acesso"],
+  ["planos", "Plano alimentar"], ["agendamentos", "Agendamentos"], ["financeiro", "Financeiro"], ["acesso", "Cadastro e acesso"],
 ] as const;
 /** Links antigos (?aba=resumo, ?aba=diario) caem no Resumo. */
 const normalize = (t: string) => (TABS.some(([k]) => k === t) ? t : "consultas");
@@ -97,8 +97,49 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
       {tab === "avaliacao" && <Avaliacao key={`av-${newOn}`} patient={patient} newOn={newOn} />}
       {tab === "metas" && <Metas key={`mt-${newOn}`} patient={patient} newOn={newOn} />}
       {tab === "planos" && <Planos key={`pl-${newOn}`} patient={patient} newOn={newOn} />}
+      {tab === "agendamentos" && <Agendamentos appts={appts} onEdit={edit} onNew={schedule} />}
       {tab === "financeiro" && <Financeiro patient={patient} />}
       {tab === "acesso" && <Acesso patient={patient} role={role} />}
+    </div>
+  );
+}
+
+/** Aba Agendamentos (pedido do Jorge, 14/12): consultas e previsões de retorno do paciente, próximas e anteriores. */
+function Agendamentos({ appts, onEdit, onNew }: { appts: Appt[]; onEdit: (a: Appt) => void; onNew: (k: "consulta" | "previsao") => void }) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const sorted = [...appts].filter((a) => a.kind !== "bloqueio").sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const next = sorted.filter((a) => new Date(a.startsAt) >= today);
+  const past = sorted.filter((a) => new Date(a.startsAt) < today).reverse();
+  const Row = ({ a }: { a: Appt }) => {
+    const d = new Date(a.startsAt);
+    const prev = a.kind === "previsao";
+    const k = prev ? KIND.previsao : KIND.consulta;
+    const off = a.status === "cancelada" || a.status === "faltou";
+    return (
+      <button type="button" onClick={() => onEdit(a)} className={`flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-white/50 ${off ? "opacity-60" : ""}`} data-testid="agendamento">
+        <span className={`h-9 w-1.5 shrink-0 rounded-full ${prev ? "ag-dot-previsao" : "ag-dot-consulta"}`} />
+        <span className="w-28 shrink-0"><span className="block font-semibold first-letter:uppercase">{d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" })}</span><span className="block text-xs text-slate-500">{prev || a.allDay ? "sem horário" : hm(d)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{prev ? "Previsão de retorno" : a.kind === "retorno" ? "Retorno" : a.kind === "livre" ? "Livre" : "Consulta"}</span>{a.notes && <span className="block truncate text-xs text-slate-500">{a.notes}</span>}</span>
+        {!prev && <span className="hidden text-xs text-slate-500 sm:block">{/online|video|vídeo|tele/i.test(a.modality) ? "Online" : "Presencial"}</span>}
+        <span className={`chip ${k.chip}`}>{statusLabel(a.kind, a.status)}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="max-w-3xl space-y-4" data-testid="aba-agendamentos">
+      <div className="flex flex-wrap gap-2">
+        <button className="btn" onClick={() => onNew("consulta")}><CalendarPlus size={16} /> Agendar consulta</button>
+        <button className="btn" onClick={() => onNew("previsao")}><CalendarHeart size={16} /> Marcar previsão de retorno</button>
+      </div>
+      <section className="card overflow-hidden">
+        <h3 className="px-4 pt-3 text-sm font-semibold">Próximos</h3>
+        {next.length ? <div className="divide-y divide-navy-900/[0.06]">{next.map((a) => <Row key={a.id} a={a} />)}</div> : <p className="px-4 pb-3 pt-1 text-sm text-slate-500">Nenhuma consulta ou previsão de retorno marcada.</p>}
+      </section>
+      <section className="card overflow-hidden">
+        <h3 className="px-4 pt-3 text-sm font-semibold">Anteriores</h3>
+        {past.length ? <div className="divide-y divide-navy-900/[0.06]">{past.map((a) => <Row key={a.id} a={a} />)}</div> : <p className="px-4 pb-3 pt-1 text-sm text-slate-500">Nenhum agendamento anterior.</p>}
+      </section>
+      <p className="text-xs text-slate-500">Clique num agendamento para editar, mudar a situação ou apagar.</p>
     </div>
   );
 }

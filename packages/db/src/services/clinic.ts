@@ -78,7 +78,7 @@ export async function deleteAppointment(actor: Actor, id: string) {
 export async function patientAppointments(actor: Actor, patientId: string) {
   requireStaff(actor);
   await assertPatientAccess(actor, patientId);
-  return db.select().from(appointments).where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.patientId, patientId))).orderBy(desc(appointments.startsAt)).limit(30);
+  return db.select().from(appointments).where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.patientId, patientId))).orderBy(desc(appointments.startsAt)).limit(200);
 }
 export async function setAppointmentStatus(actor: Actor, id: string, status: AppointmentStatus) {
   requireStaff(actor);

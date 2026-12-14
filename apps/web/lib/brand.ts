@@ -5,7 +5,7 @@
  * App Expo: apps/mobile/src/theme.ts. PDF: lib/pdf.ts usa BRAND abaixo.
  */
 export const BRAND = {
-  name: "Atendimento nutricional",
+  name: "Roni Cardoso",
   colors: { navy: "#1B1C38", green: "#469D53", greenDark: "#34773F" },
   logo: { white: "/marca/logo-branco.png", green: "/marca/logo-verde.png", navy: "/marca/logo-azul.png" },
   logoAspect: 1072 / 611,

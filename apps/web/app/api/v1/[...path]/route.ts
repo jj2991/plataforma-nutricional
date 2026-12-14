@@ -16,7 +16,7 @@ async function handle(req: Request, ctx: { params: Promise<{ path: string[] }> }
       const b = await req.json();
       const r = await auth.login(b.email ?? "", b.password ?? "");
       if (!r) return NextResponse.json({ error: "E-mail ou senha incorretos" }, { status: 401 });
-      (await cookies()).set(SESSION_COOKIE, r.token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 30 * 86400 });
+      (await cookies()).set(SESSION_COOKIE, r.token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: auth.SESSION_DAYS * 86400 });
       return NextResponse.json({ token: r.token, actor: r.actor });
     }
     if (req.method === "POST" && p === "/auth/logout") {
@@ -46,7 +46,11 @@ async function handle(req: Request, ctx: { params: Promise<{ path: string[] }> }
     // Paciente só visualiza (pedido do Jorge, 11/12): qualquer gravação é do nutricionista
     if (actor.role === "patient" && req.method !== "GET") return NextResponse.json({ error: "No app você só visualiza seus dados. Alterações são feitas pelo seu nutricionista." }, { status: 403 });
     const out = await ROUTES[m.key]({ actor, params: m.params, body, query: url.searchParams, req });
-    return NextResponse.json(out === undefined ? { ok: true } : out);
+    const res = NextResponse.json(out === undefined ? { ok: true } : out);
+    // Sessão renovada a cada uso (cookie e banco): o app não pede login de novo ao ser fechado.
+    const tok = (await cookies()).get(SESSION_COOKIE)?.value;
+    if (tok && (await auth.touchSession(tok))) res.cookies.set(SESSION_COOKIE, tok, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: auth.SESSION_DAYS * 86400 });
+    return res;
   } catch (e) {
     const err = e as Error & { status?: number; data?: unknown; issues?: unknown };
     const status = err.status ?? 500;

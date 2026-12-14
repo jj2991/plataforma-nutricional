@@ -13,8 +13,10 @@ import { Comparador, waPhone } from "./patient/Comparador";
 import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
+import { sendPdf } from "@/lib/share-pdf";
 import { Settings } from "lucide-react";
 import { ThemePicker } from "./ThemePicker";
+import { Eye } from "lucide-react";
 import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
 
 type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
@@ -45,20 +47,6 @@ function nextSlot(slots: MealSlot[], now = new Date().toTimeString().slice(0, 5)
 const firstName = (n: string) => n.split(" ")[0];
 const fileSlug = (n: string) => firstName(n).normalize("NFD").replace(/[^\w]/g, "").toLowerCase();
 
-/** Baixa o PDF e abre o "compartilhar" do aparelho (WhatsApp, e-mail…); sem compartilhar, salva o arquivo. */
-async function sendPdf(url: string, name: string, title: string): Promise<string> {
-  const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error("Não foi possível gerar o PDF.");
-  const file = new File([await res.blob()], name, { type: "application/pdf" });
-  if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title }); return ""; }
-    catch (e) { if ((e as Error).name === "AbortError") return ""; }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  return "PDF salvo no aparelho. Anexe no WhatsApp ou no e-mail para enviar.";
-}
 
 /** Com `previewPatientId`, o nutricionista vê exatamente a tela do paciente. */
 export function PatientApp({ previewPatientId }: { previewPatientId?: string } = {}) {
@@ -252,9 +240,10 @@ function Dieta({ t, focus }: { t: Today; focus: string | null }) {
   return (
     <div className="space-y-4" data-testid="plano-paciente">
       <div><h2 className="text-base font-semibold">Minha dieta</h2><div className="text-xs text-slate-500">Atualizada em {new Date(t.plan.validFrom + "T12:00").toLocaleDateString("pt-BR")}</div></div>
-      <div className="flex gap-2">
-        <a className="btn flex-1 justify-center" href={pdf} download={name} data-testid="dieta-salvar-pdf"><Download size={16} aria-hidden /> Salvar PDF</a>
-        <button className="btn flex-1 justify-center" disabled={busy} data-testid="dieta-enviar-pdf" onClick={async () => { setBusy(true); setMsg(""); try { setMsg(await sendPdf(pdf, name, "Minha dieta")); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } }}><Send size={16} aria-hidden /> {busy ? "Preparando…" : "Enviar PDF"}</button>
+      <div className="grid grid-cols-3 gap-2 [&_.btn]:px-2 [&_.btn]:text-[13px]">
+        <a className="btn justify-center" href={pdf} target="_blank" rel="noreferrer" data-testid="dieta-ver-pdf"><Eye size={16} aria-hidden /> Visualizar</a>
+        <a className="btn justify-center" href={pdf} download={name} data-testid="dieta-salvar-pdf"><Download size={16} aria-hidden /> Salvar PDF</a>
+        <button className="btn justify-center" disabled={busy} data-testid="dieta-enviar-pdf" onClick={async () => { setBusy(true); setMsg(""); try { setMsg(await sendPdf(pdf, name, "Minha dieta")); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } }}><Send size={16} aria-hidden /> {busy ? "Preparando…" : "Enviar PDF"}</button>
       </div>
       {msg && <p className="text-xs text-slate-600">{msg}</p>}
       {doc.days.map((d) => (
@@ -284,7 +273,7 @@ function Dieta({ t, focus }: { t: Today; focus: string | null }) {
                         </div>
                       </div>
                     ))}
-                    {s.notes && <p className="mt-3 whitespace-pre-line rounded-xl bg-amber-50 px-3 py-2 text-xs text-slate-700" data-testid="obs-refeicao">{s.notes}</p>}
+                    {s.notes && <p className="mt-3 whitespace-pre-line rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-700" data-testid="obs-refeicao">{s.notes}</p>}
                   </div>
                 )}
               </div>
@@ -319,7 +308,10 @@ function Avaliacoes({ t, focus }: { t: Today; focus: string | null }) {
 function AvaliacaoItem({ a, patient, patientId, name, open, onToggle }: { a: AssessmentLike; patient: PatientLike; patientId: string; name: string; open: boolean; onToggle: () => void }) {
   const s = summaryOf(a, patient);
   const c = useMemo(() => (open ? compareAssessments([a], patient) : null), [open, a, patient]);
-  const pdf = `/api/avaliacoes/${patientId}?ids=${a.id}&dl=1`;
+  const pdfView = `/api/avaliacoes/${patientId}?ids=${a.id}`;
+  const pdf = `${pdfView}&dl=1`;
+  const fname = `avaliacao-fisica-${fileSlug(name)}-${a.date}.pdf`;
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
   return (
     <section className="card p-0" data-testid="avaliacao-item" data-aval-id={a.id}>
       <button type="button" className="flex w-full items-center justify-between gap-2 p-4 text-left" onClick={onToggle} aria-expanded={open}>
@@ -338,7 +330,13 @@ function AvaliacaoItem({ a, patient, patientId, name, open, onToggle }: { a: Ass
             <Stat label="Massa magra" value={s.leanKg} unit="kg" />
           </div>
           <ComparisonView c={c} testId="avaliacao-medidas" footnote="" legend={false} />
-          <a className="btn w-full justify-center" href={pdf} download={`avaliacao-fisica-${fileSlug(name)}-${a.date}.pdf`} data-testid="avaliacao-pdf"><Download size={16} aria-hidden /> Salvar esta avaliação em PDF</a>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">PDF desta avaliação</div>
+          <div className="!mt-1.5 grid grid-cols-3 gap-2 [&_.btn]:whitespace-nowrap [&_.btn]:px-2 [&_.btn]:text-[13px]">
+            <a className="btn justify-center" href={pdfView} target="_blank" rel="noreferrer" data-testid="avaliacao-ver-pdf"><Eye size={16} aria-hidden /> Visualizar</a>
+            <a className="btn justify-center" href={pdf} download={fname} data-testid="avaliacao-pdf"><Download size={16} aria-hidden /> Salvar</a>
+            <button type="button" className="btn justify-center" disabled={busy} data-testid="avaliacao-enviar-pdf" onClick={async () => { setBusy(true); setMsg(""); try { setMsg(await sendPdf(pdfView, fname, "Avaliação física")); } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); } }}><Send size={16} aria-hidden /> {busy ? "…" : "Enviar"}</button>
+          </div>
+          {msg && <p className="text-xs text-slate-600">{msg}</p>}
         </div>
       )}
     </section>

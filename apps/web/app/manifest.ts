@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** Ícone e nome ao salvar na tela de início do celular (pedido do Jorge, 14/12): fundo verde, logo branco, "Nutri Roni". */
+/** Ícone e nome ao salvar na tela de início do celular (pedido do Jorge, 14/12): fundo verde, logo branco, "Ntr. Roni Cardoso". */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Nutri Roni",
-    short_name: "Nutri Roni",
+    name: "Ntr. Roni Cardoso",
+    short_name: "Ntr. Roni Cardoso",
     description: "Seu acompanhamento nutricional",
     start_url: "/paciente",
     scope: "/",

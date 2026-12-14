@@ -1,11 +1,12 @@
 "use client";
 /** Comparador: o nutricionista escolhe as avaliações, vê números e gráficos e envia em PDF. */
 import { useMemo, useState } from "react";
-import { ChevronDown, Download, FileText, GitCompareArrows, Mail, MessageCircle } from "lucide-react";
+import { ChevronDown, Download, FileText, GitCompareArrows, Mail, MessageCircle, Send } from "lucide-react";
 import { fmt } from "@porcao/core";
 import { api, ApiError } from "@/lib/api-client";
 import { compareAssessments, comparisonText, shortDate, type AssessmentLike } from "@/lib/assessment-compare";
 import { ComparisonView } from "./ComparisonView";
+import { sendPdf } from "@/lib/share-pdf";
 import type { PatientInfo } from "./PatientChart";
 
 /** `asPatient`: no app do paciente — só ver e salvar o PDF (sem envio por e-mail/WhatsApp). */
@@ -86,6 +87,7 @@ export function Comparador({ list, patient, asPatient }: { list: AssessmentLike[
             <div className="flex flex-wrap gap-2" data-testid="comparador-acoes">
               <a className="btn" href={pdfPath} target="_blank" rel="noreferrer" data-testid="comparador-ver-pdf"><FileText size={16} /> Visualizar PDF</a>
               <a className="btn" href={`${pdfPath}&dl=1`} download={fileName(patient.fullName, c.dates)} data-testid="comparador-salvar-pdf"><Download size={16} /> Salvar PDF</a>
+              {asPatient && <button className="btn" disabled={!!busy} data-testid="comparador-enviar-pdf" onClick={async () => { setErr(""); setBusy("send"); try { setErr(await sendPdf(pdfPath, fileName(patient.fullName, c.dates), "Comparação de avaliações")); } catch (e) { setErr((e as Error).message); } finally { setBusy(""); } }}><Send size={16} /> {busy === "send" ? "Preparando…" : "Enviar PDF"}</button>}
               {!asPatient && <button className="btn" disabled={!!busy} onClick={() => run("email")} data-testid="comparador-email"><Mail size={16} /> {busy === "email" ? "Preparando…" : "Enviar por e-mail"}</button>}
               {!asPatient && <button className="btn" disabled={!!busy} onClick={() => run("whats")} data-testid="comparador-whats"><MessageCircle size={16} /> {busy === "whats" ? "Preparando…" : "Enviar pelo WhatsApp"}</button>}
             </div>

@@ -11,9 +11,10 @@ export { THEME_KEY };
 
 
 export function readPref(): ThemePref {
-  if (typeof window === "undefined") return "auto";
+  // Sem escolha, começa sempre no escuro (pedido do Jorge, 14/12).
+  if (typeof window === "undefined") return "escuro";
   const v = localStorage.getItem(THEME_KEY) ?? localStorage.getItem(OLD_KEY);
-  return v === "claro" || v === "escuro" ? v : "auto";
+  return v === "claro" || v === "auto" ? v : "escuro";
 }
 export function applyTheme(pref: ThemePref) {
   const dark = pref === "escuro" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -21,7 +22,7 @@ export function applyTheme(pref: ThemePref) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0c18" : "#1B1C38");
 }
 export function useThemePref(): [ThemePref, (p: ThemePref) => void] {
-  const [pref, setPref] = useState<ThemePref>("auto");
+  const [pref, setPref] = useState<ThemePref>("escuro");
   useEffect(() => {
     setPref(readPref());
     // "Automático": acompanha quando o aparelho troca de claro para escuro.

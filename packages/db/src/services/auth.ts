@@ -4,7 +4,8 @@ import { accessTokens, patients, sessions, users } from "../schema";
 import { actorFromUser, Forbidden, Invalid, type Actor } from "./context";
 import { decrypt, hashPassword, newToken, sha256, verifyPassword } from "./security";
 
-const SESSION_DAYS = 30;
+/** Continua logado ao fechar o app (pedido do Jorge, 14/12): sessão longa e renovada a cada uso. */
+export const SESSION_DAYS = 365;
 
 const DISABLED = "Seu acesso ao aplicativo está desativado. Fale com o seu nutricionista.";
 
@@ -67,6 +68,15 @@ export async function actorFromToken(token: string | undefined | null): Promise<
   if (!token) return null;
   const s = await db.query.sessions.findFirst({ where: and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())) });
   return s ? actorFromUser(s.userId) : null;
+}
+
+/** Renova a sessão quando faltar menos de 11 meses: quem usa o app não precisa entrar de novo. */
+export async function touchSession(token: string): Promise<boolean> {
+  const id = sha256(token);
+  const s = await db.query.sessions.findFirst({ where: eq(sessions.id, id) });
+  if (!s || s.expiresAt.getTime() > Date.now() + (SESSION_DAYS - 30) * 864e5) return false;
+  await db.update(sessions).set({ expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) }).where(eq(sessions.id, id));
+  return true;
 }
 
 export async function logout(token: string) {

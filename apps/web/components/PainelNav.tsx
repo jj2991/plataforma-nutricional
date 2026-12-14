@@ -25,7 +25,7 @@ export function PainelNav({ items, userName }: { items: NavItem[]; userName: str
         <div className="glass-dark flex h-full flex-col rounded-[28px] p-3">
           <Link href="/" className="flex items-center gap-3 px-2 pb-4 pt-2">
             <img src={BRAND.logo.white} alt="Logo" className="h-9 w-auto" />
-            <span className="text-[13px] font-semibold leading-tight text-white/90">{BRAND.name}</span>
+            <span className="text-[15px] font-semibold leading-tight text-white">{BRAND.name}</span>
           </Link>
           <nav className="flex flex-1 flex-col gap-0.5">
             {items.map((n) => { const I = ICONS[n.href]; const on = active(n.href); return (
