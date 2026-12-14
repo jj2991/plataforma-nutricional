@@ -101,6 +101,19 @@ export async function nextVisit(patientId: string) {
   if (!r) return null;
   return { startsAt: r.startsAt.toISOString(), forecast: r.kind === "previsao" || r.allDay, modality: r.modality };
 }
+/** App do paciente: a próxima consulta marcada (com horário) e a próxima previsão de retorno, cada uma se houver. */
+export async function nextVisits(patientId: string) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const startOfToday = new Date(`${day}T00:00:00-03:00`);
+  const rows = await db.select().from(appointments).where(and(eq(appointments.patientId, patientId), gt(appointments.startsAt, startOfToday), ne(appointments.status, "cancelada"))).orderBy(appointments.startsAt).limit(20);
+  const now = Date.now();
+  const c = rows.find((a) => (a.kind === "consulta" || a.kind === "retorno") && !a.allDay && a.startsAt.getTime() > now);
+  const f = rows.find((a) => a.kind === "previsao");
+  return {
+    appointment: c ? { startsAt: c.startsAt.toISOString(), modality: c.modality } : null,
+    forecast: f ? { startsAt: f.startsAt.toISOString() } : null,
+  };
+}
 export async function listServices(actor: Actor) {
   requireStaff(actor);
   return db.select().from(services).where(eq(services.nutritionistId, actor.nutritionistId));

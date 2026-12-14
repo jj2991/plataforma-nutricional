@@ -13,7 +13,7 @@ import { Comparador, waPhone } from "./patient/Comparador";
 import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
-import { AtSign, BookOpenText, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
+import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
 
 type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
 const TABS: { key: Tab; label: string; Icon: typeof House }[] = [
@@ -29,6 +29,7 @@ interface Today {
   plan: { id: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals> } | null;
   evolution?: { patient: PatientLike; assessments: AssessmentLike[] } | null;
   contact?: Contact | null;
+  visits?: { appointment: { startsAt: string; modality: string } | null; forecast: { startsAt: string } | null } | null;
 }
 
 export function todaysDay(doc: PlanDocument, date = new Date()): DayPlan | undefined {
@@ -96,10 +97,9 @@ function Inicio({ t, go }: { t: Today; go: (x: Tab, f?: string | null) => void }
   const list = useMemo(() => [...(t.evolution?.assessments ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [t.evolution]);
   const last = list.at(-1);
   const s = last && t.evolution ? summaryOf(last, t.evolution.patient) : null;
-  const prev = list.length > 1 && t.evolution ? summaryOf(list[list.length - 2], t.evolution.patient) : null;
-  const delta = (a: number | null | undefined, b: number | null | undefined) => (typeof a === "number" && typeof b === "number" ? a - b : null);
   return (
     <div className="space-y-4" data-testid="inicio-paciente">
+      <Visitas t={t} />
       {!t.plan ? SEM_PLANO : (
         <section className="card overflow-hidden p-0" data-testid="resumo-dieta">
           {next && (
@@ -123,19 +123,90 @@ function Inicio({ t, go }: { t: Today; go: (x: Tab, f?: string | null) => void }
           </div>
         </section>
       )}
-      {!last || !s ? SEM_AVALIACAO : (
-        <button type="button" className="card block w-full p-4 text-left transition active:scale-[0.99]" onClick={() => go("avaliacoes", last.id)} data-testid="ultima-avaliacao">
-          <div className="flex items-center justify-between"><span className="font-semibold">Última avaliação física</span><span className="text-xs text-slate-500">{shortDate(last.date)}</span></div>
-          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-            <Stat label="Peso" value={last.weightKg} unit="kg" delta={delta(last.weightKg, list.at(-2)?.weightKg)} downGood />
-            <Stat label="Gordura" value={s.fatPct} unit="%" delta={delta(s.fatPct, prev?.fatPct)} downGood />
-            <Stat label="Massa magra" value={s.leanKg} unit="kg" delta={delta(s.leanKg, prev?.leanKg)} downGood={false} />
-          </div>
-          {prev && <div className="mt-2 text-[11px] text-slate-500">Diferença em relação à avaliação anterior ({shortDate(list[list.length - 2].date)})</div>}
-          <div className="mt-1 text-xs font-semibold text-brand-700">Ver avaliação completa ›</div>
-        </button>
-      )}
+      {!last || !s ? SEM_AVALIACAO : <ComparacaoBreve t={t} list={list} go={go} />}
     </div>
+  );
+}
+
+const TZ = "America/Sao_Paulo";
+function Visitas({ t }: { t: Today }) {
+  const a = t.visits?.appointment, f = t.visits?.forecast;
+  if (!a && !f) return null;
+  const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
+  const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  const online = a && /online|video|vídeo|tele/i.test(a.modality);
+  return (
+    <section className="card divide-y divide-navy-900/[0.06] p-0" data-testid="proxima-consulta">
+      {a && (
+        <div className="flex items-center gap-3 p-4" data-testid="consulta-agendada">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-600/10 text-brand-700"><CalendarCheck size={20} aria-hidden /></span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Consulta agendada</div>
+            <div className="font-semibold first-letter:uppercase">{dia(a.startsAt)} às {hora(a.startsAt)}</div>
+            <div className="text-xs text-slate-500">{[online ? "Online" : "Presencial", !online && t.contact?.location].filter(Boolean).join(" · ")}</div>
+          </div>
+        </div>
+      )}
+      {f && (
+        <div className="flex items-center gap-3 p-4" data-testid="previsao-retorno">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-violet-500/10 text-violet-700"><CalendarClock size={20} aria-hidden /></span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Previsão da próxima consulta</div>
+            <div className="font-semibold first-letter:uppercase">{dia(f.startsAt)}</div>
+            <div className="text-xs text-slate-500">Seu nutricionista vai entrar em contato para confirmar o horário.</div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Comparação breve no Início: Última, Duas últimas, Três últimas ou Primeira e última (só as medidas principais). */
+type Breve = "ultima" | "duas" | "tres" | "primeira";
+const BREVE: { key: Breve; label: string; min: number }[] = [
+  { key: "ultima", label: "Última", min: 1 }, { key: "duas", label: "Duas últimas", min: 2 },
+  { key: "tres", label: "Três últimas", min: 3 }, { key: "primeira", label: "Primeira e última", min: 3 },
+];
+const BREVE_ROWS = ["peso", "imc", "pmg", "pmm", "mg", "mm", "soma", "c-waist", "c-abdomen", "c-hip"];
+function ComparacaoBreve({ t, list, go }: { t: Today; list: AssessmentLike[]; go: (x: Tab, f?: string | null) => void }) {
+  const [mode, setMode] = useState<Breve>("ultima");
+  const opts = BREVE.filter((o) => list.length >= o.min);
+  const chosen = mode === "ultima" ? list.slice(-1) : mode === "duas" ? list.slice(-2) : mode === "tres" ? list.slice(-3) : [list[0], list[list.length - 1]];
+  const c = useMemo(() => compareAssessments(chosen, t.evolution!.patient), [chosen, t.evolution]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = c.groups.flatMap((g) => g.rows).filter((r) => BREVE_ROWS.includes(r.key)).sort((a, b) => BREVE_ROWS.indexOf(a.key) - BREVE_ROWS.indexOf(b.key));
+  const last = list[list.length - 1];
+  const n = c.dates.length;
+  return (
+    <section className="card p-4" data-testid="ultima-avaliacao">
+      <div className="flex items-center justify-between"><span className="font-semibold">Avaliação física</span><span className="text-xs text-slate-500">última em {shortDate(last.date)}</span></div>
+      {opts.length > 1 && (
+        <div className="mt-2 flex flex-wrap gap-1.5" data-testid="comparacao-breve-opcoes">
+          {opts.map((o) => <button key={o.key} type="button" onClick={() => setMode(o.key)} className={`chip ${mode === o.key ? "bg-brand-600 text-white" : ""}`} aria-pressed={mode === o.key}>{o.label}</button>)}
+        </div>
+      )}
+      <table className="num mt-3 w-full text-sm" data-testid="comparacao-breve">
+        <thead><tr className="text-[11px] text-slate-500">
+          <th className="py-1 text-left font-semibold">Medida</th>
+          {c.dates.map((d, i) => <th key={i} className="px-1 text-right font-semibold">{shortDate(d)}</th>)}
+          {n > 1 && <th className="pl-1 text-right font-semibold">Dif.</th>}
+        </tr></thead>
+        <tbody>{rows.map((r) => {
+          // Na comparação breve, a diferença é entre a primeira e a última coluna com a medida.
+          const known = r.values.filter((v): v is number => v !== null);
+          const d = known.length > 1 ? known[known.length - 1] - known[0] : null;
+          const down = ["peso", "imc", "pmg", "mg", "soma", "c-waist", "c-abdomen", "c-hip"].includes(r.key);
+          const good = d === null || Math.abs(d) < 1e-9 ? null : (d < 0) === down;
+          return (
+            <tr key={r.key} className="border-t border-navy-900/[0.06]">
+              <td className="py-1 pr-1 text-left">{r.label}{r.unit && r.unit !== "kg/m²" ? <span className="text-[11px] text-slate-500"> ({r.unit})</span> : null}</td>
+              {r.values.map((v, i) => <td key={i} className="px-1 text-right">{v === null ? "—" : fmt(v, r.dec)}</td>)}
+              {n > 1 && <td className={`pl-1 text-right font-semibold ${good === null ? "text-slate-500" : good ? "text-brand-700" : "text-over"}`}>{d === null ? "—" : `${d > 0 ? "+" : ""}${fmt(d, r.dec)}`}</td>}
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      <button type="button" className="mt-2 text-xs font-semibold text-brand-700" onClick={() => go("avaliacoes", last.id)}>Ver avaliação completa ›</button>
+    </section>
   );
 }
 

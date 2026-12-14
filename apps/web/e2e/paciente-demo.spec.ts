@@ -167,6 +167,14 @@ test("app do paciente: Início, Dieta, Avaliações e Seu nutri, somente visuali
   await expect(p.getByTestId("resumo-dieta")).toBeVisible();
   await expect(p.getByTestId("proxima-refeicao")).toBeVisible();
   await expect(p.getByTestId("ultima-avaliacao")).toContainText("Peso");
+  await expect(p.getByTestId("previsao-retorno")).toBeVisible(); // previsão da próxima consulta
+  // Comparação breve: Última, Duas últimas, Três últimas, Primeira e última
+  const breve = p.getByTestId("comparacao-breve");
+  await expect(breve.locator("thead th")).toHaveCount(2);
+  await p.getByRole("button", { name: "Três últimas" }).click();
+  await expect(breve.locator("thead th")).toHaveCount(5);
+  await p.getByRole("button", { name: "Primeira e última" }).click();
+  await expect(breve).toContainText("-6,0"); // peso 92,0 → 86,0
   // Dieta: refeições fechadas, abrem ao clicar
   await p.getByTestId("aba-dieta").click();
   await expect(p.getByTestId("slot-aberto")).toHaveCount(0);
