@@ -17,10 +17,10 @@ export const COLOR = {
 /** Espaço reservado ao rodapé no fim de cada página. */
 export const FOOTER_SPACE = 56;
 
-export function newPdf(opts: { title: string; author?: string; layout?: "portrait" | "landscape" }) {
+export function newPdf(opts: { title: string; author?: string; layout?: "portrait" | "landscape"; size?: string | [number, number] }) {
   const info: PDFKit.DocumentInfo = { Title: opts.title };
   if (opts.author?.trim()) info.Author = opts.author.trim();
-  const doc = new PDFDocument({ size: "A4", layout: opts.layout ?? "portrait", margin: M, bufferPages: true, info });
+  const doc = new PDFDocument({ size: opts.size ?? "A4", layout: opts.layout ?? "portrait", margin: M, bufferPages: true, info });
   const chunks: Buffer[] = [];
   doc.on("data", (c) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));

@@ -153,7 +153,7 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   const pm = page.getByTestId("refeicao-plano");
   await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
-  await pm.getByLabel("Horário").fill("16:00");
+  await pm.getByRole("textbox", { name: "Horário" }).fill("16:00");
   await pm.getByRole("button", { name: "Salvar refeição" }).click();
   await expect(cp.getByTestId("cardapio-refeicao")).toHaveCount(1);
   await cp.getByRole("button", { name: "Salvar cardápio" }).click();

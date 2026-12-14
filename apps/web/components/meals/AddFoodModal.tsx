@@ -5,11 +5,12 @@
  * Em modo edição dá para mudar medida, quantidade e descrição, ou trocar o alimento ("Trocar alimento").
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Replace } from "lucide-react";
+import { ListTree, Replace } from "lucide-react";
 import { computeItem, defaultItemNote, fmt, FOOD_SOURCES, matchesQuery, recipeToFood, type FoodSnapshot, type MealItem, type RecipeDef, type Unit } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { NumberInput } from "@/components/NumberInput";
 import { MyFoodForm } from "./MyFoodForm";
+import { FoodComposition } from "./FoodComposition";
 import type { FoodRow } from "@/components/FoodPicker";
 import { Sheet } from "./Sheet";
 
@@ -30,6 +31,7 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
   const [err, setErr] = useState("");
   /** Editando um item e trocando o alimento: volta a mostrar a busca, mantendo quantidade e descrição. */
   const [swapping, setSwapping] = useState(false);
+  const [showComp, setShowComp] = useState(false);
   const searching = !initial || swapping;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -144,16 +146,31 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="af-medida">Detalhes do alimento</label>
               <select id="af-medida" className="input" value={unitKey} onChange={(e) => setUnitKey(e.target.value)}>
-                <option value="g">Grama</option>
+                <option value="g">Gramas</option>
                 {food.gramsPerMl ? <option value="ml">Mililitro</option> : null}
                 {(food.measures ?? []).map((m) => <option key={m.label} value={`m:${m.label}`}>{m.label} ({fmt(m.grams)} g)</option>)}
               </select></div>
             <div><label className="label" htmlFor="af-qtd">Quantidade</label><NumberInput id="af-qtd" value={qty} onValue={setQty} /></div>
           </div>
-          {preview && !preview.error && <div className="num text-xs text-slate-600"><span className="text-ptn">PTN <b>{fmt(preview.totals.protein_g.value, 1)} g</b></span> · <span className="text-cho">CHO <b>{fmt(preview.totals.carbohydrate_g.value, 1)} g</b></span> · <span className="text-lip">LIP <b>{fmt(preview.totals.lipids_g.value, 1)} g</b></span> · <b>{fmt(preview.totals.energy_kcal.value)} kcal</b>{preview.grams !== null && unit !== "g" ? ` · ${fmt(preview.grams)} g` : ""}</div>}
+          {/* Jorge (14/12): kcal junto de PTN/CHO/LIP, atualizando ao mudar a quantidade; composição completa numa janela */}
+          <div className="flex flex-wrap items-stretch gap-2" data-testid="previa-alimento">
+            {([["Kcal", preview && !preview.error ? fmt(preview.totals.energy_kcal.value) : "—", "", "text-navy-900"],
+              ["PTN", preview && !preview.error ? fmt(preview.totals.protein_g.value, 1) : "—", " g", "text-ptn"],
+              ["CHO", preview && !preview.error ? fmt(preview.totals.carbohydrate_g.value, 1) : "—", " g", "text-cho"],
+              ["LIP", preview && !preview.error ? fmt(preview.totals.lipids_g.value, 1) : "—", " g", "text-lip"]] as const).map(([l, v, u, c]) => (
+              <div key={l} className="num min-w-[72px] flex-1 rounded-xl border border-navy-900/[0.06] bg-white px-2.5 py-1.5" data-macro={l}>
+                <div className={`text-[10px] font-bold uppercase tracking-wide ${c}`}>{l}</div>
+                <div className="text-[15px] font-bold text-navy-900">{v}{v !== "—" ? u : ""}</div>
+              </div>
+            ))}
+            <button type="button" className="btn self-center" onClick={() => setShowComp(true)} data-action="composicao-completa"><ListTree size={14} /> Composição completa</button>
+          </div>
+          {preview && !preview.error && preview.grams !== null && unit !== "g" && <div className="num -mt-1 text-[11px] text-slate-500">= {fmt(preview.grams)} gramas</div>}
           <div>
             <label className="label" htmlFor="af-desc">Descrição para o paciente</label>
             <textarea id="af-desc" className="input" rows={3} value={note} onChange={(e) => { setNote(e.target.value); setTouched(true); }} placeholder="Ex.: Batata inglesa (50 g) OU Batata doce (30 g) OU Aipim (20 g)" />
+            {showComp && <FoodComposition food={food} result={preview} level={level + 1} onClose={() => setShowComp(false)}
+              quantityLabel={draft ? (unit === "g" ? `${fmt(qty ?? 0)} g` : unit === "ml" ? `${fmt(qty ?? 0)} ml` : `${fmt(preview?.grams ?? 0)} g`) : "—"} />}
             <p className="mt-1 text-[11px] text-slate-500">É o que aparece no plano do paciente. Escreva as opções de troca à vontade; a conta de macros usa o alimento e a quantidade acima.</p>
           </div>
         </div>

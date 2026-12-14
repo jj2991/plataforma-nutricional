@@ -89,12 +89,15 @@ export function itemGrams(item: Pick<MealItem, "quantity" | "unit" | "measure" |
   }
 }
 
-export function describeQuantity(item: MealItem): string {
+/** "50 g"; com long = true (descrição para o paciente, Jorge 14/12) escreve por extenso: "50 gramas", "200 ml". */
+export function describeQuantity(item: MealItem, long = false): string {
   const q = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(item.quantity);
-  if (item.unit === "g" || item.unit === "ml") return `${q} ${item.unit}`;
+  const gUnit = (n: number) => (long ? (n === 1 ? "grama" : "gramas") : "g");
+  if (item.unit === "g") return `${q} ${gUnit(item.quantity)}`;
+  if (item.unit === "ml") return `${q} ml`;
   const g = safeGrams(item);
   const label = item.measure?.label ?? UNIT_LABEL[item.unit];
-  const grams = g !== null ? ` (${Math.round(g)} g)` : "";
+  const grams = g !== null ? ` (${Math.round(g)} ${gUnit(Math.round(g))})` : "";
   // rótulos que já trazem número ("1 scoop", "2 fatias"): 1 → só o rótulo; outros → "2 × 1 scoop"
   if (/^\d/.test(label)) return `${item.quantity === 1 ? label : `${q} × ${label}`}${grams}`;
   return `${q} ${label}${grams}`;
@@ -115,7 +118,7 @@ export function shortFoodName(name: string): string {
 
 /** Texto padrão da "Descrição para o paciente": "Batata inglesa cozida (50 g)". O nutricionista completa com "OU …". */
 export function defaultItemNote(item: Pick<MealItem, "food" | "quantity" | "unit" | "measure">): string {
-  return `${shortFoodName(item.food.name)}${item.food.brand ? ` ${item.food.brand}` : ""} (${describeQuantity(item as MealItem)})`;
+  return `${shortFoodName(item.food.name)}${item.food.brand ? ` ${item.food.brand}` : ""} (${describeQuantity(item as MealItem, true)})`;
 }
 
 /** O que o paciente lê para o item: a descrição escrita pelo nutricionista ou, sem ela, nome + quantidade. */

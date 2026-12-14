@@ -14,12 +14,39 @@ export interface PlanPdfInput {
   patientName: string; versionNumber: number; validFrom: string; document: PlanDocument; totalsByDay: Record<string, Totals>;
   footer?: string; draft?: boolean; planName?: string; professional?: PdfProfessional | null;
 }
+export interface PlanPdfOptions {
+  /** Jorge (14/12): para VISUALIZAR, o plano sai corrido numa folha só (sem quebra de páginas). Salvar/enviar continua paginado em A4. */
+  continuous?: boolean;
+}
+/** Altura máxima de uma página de PDF (limite dos leitores: 200 polegadas). */
+const MAX_PAGE_H = 14400;
 const { R, B } = FONT;
 const { ink: INK, muted: MUTED, soft: SOFT, line: LINE } = COLOR;
 
-export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
+export async function renderPlanPdf(v: PlanPdfInput, opts: PlanPdfOptions = {}): Promise<Buffer> {
   const pro = v.professional ?? {};
-  const { doc, done } = newPdf({ title: `Plano alimentar — ${v.patientName}`, author: pro.fullName });
+  const title = `Plano alimentar — ${v.patientName}`;
+  if (!opts.continuous) {
+    const { doc, done } = newPdf({ title, author: pro.fullName });
+    layoutPlan(doc, v, false);
+    doc.end();
+    return done;
+  }
+  // Corrido: 1ª passada mede a altura numa folha bem alta; a 2ª desenha numa folha do tamanho exato do conteúdo.
+  const probe = newPdf({ title, author: pro.fullName, size: [595.28, MAX_PAGE_H] });
+  const usedH = layoutPlan(probe.doc, v, true);
+  probe.doc.end();
+  await probe.done;
+  const h = Math.min(MAX_PAGE_H, Math.max(841.89, Math.ceil(usedH + FOOTER_SPACE + 8)));
+  const { doc, done } = newPdf({ title, author: pro.fullName, size: [595.28, h] });
+  layoutPlan(doc, v, true);
+  doc.end();
+  return done;
+}
+
+/** Desenha o plano e devolve o y final (fim do conteúdo). */
+function layoutPlan(doc: PDFKit.PDFDocument, v: PlanPdfInput, continuous: boolean): number {
+  const pro = v.professional ?? {};
   const W = doc.page.width, H = doc.page.height;
   const right = W - M, width = right - M;
   const bottom = H - FOOTER_SPACE;
@@ -39,8 +66,9 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     const b = t.quantity ? doc.heightOfString(t.quantity, { width: qtyW }) : 0;
     return Math.max(a, b) + 6;
   };
+  // Jorge (14/12): sem a palavra "Observação" no PDF; fica só o texto com o filete verde
   const noteText = (label: string, s?: string | null) => (s?.trim() ? { label, text: s.trim() } : null);
-  const noteH = (n: { label: string; text: string }) => { doc.font(R).fontSize(9); return doc.heightOfString(`${n.label}: ${n.text}`, { width: width - 32 }) + 8; };
+  const noteH = (n: { label: string; text: string }) => { doc.font(R).fontSize(9); return doc.heightOfString(n.text, { width: width - 32 }) + 8; };
   const optionLabelH = 20;
   const headH = 32; // pílula do horário + filete
   const contH = 26; // "Almoço (continuação)"
@@ -140,8 +168,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     ensure(nh);
     // Jorge (11/12): sem o fundo cinza; fica só o filete verde
     doc.rect(M + 8, y + 1, 2.5, nh - 4).fill(COLOR.green);
-    doc.font(B).fontSize(9).fillColor(COLOR.greenDark).text(`${n.label}: `, M + 20, y + 3, { width: width - 32, continued: true })
-      .font(R).fillColor(MUTED).text(n.text);
+    doc.font(R).fontSize(9).fillColor(MUTED).text(n.text, M + 20, y + 3, { width: width - 32 });
     y += nh;
   }
 
@@ -150,7 +177,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     const named = multi || d.name.trim();
     const t = v.totalsByDay[d.id];
     const showTotals = v.document.showNutrientsToPatient && t;
-    if (di > 0) newPage(); // cada cardápio começa numa página nova
+    if (di > 0) { if (continuous) y += 18; else newPage(); } // salvo: cada cardápio começa numa página nova
     if (named || showTotals) {
       const ph = showTotals && named ? 46 : 32;
       doc.roundedRect(M, y, width, ph, 8).fill(COLOR.panel);
@@ -164,7 +191,14 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
       if (showTotals) doc.font(R).fontSize(9).fillColor(MUTED).text(`${fmt(t.energy_kcal.value)} kcal   ·   Proteínas ${fmt(t.protein_g.value, 1)} g   ·   Carboidratos ${fmt(t.carbohydrate_g.value, 1)} g   ·   Lipídios ${fmt(t.lipids_g.value, 1)} g`, M + 16, ty, { width: width - 28, lineBreak: false, ellipsis: true, height: 12 });
       y += ph + 18;
     }
-    for (const s of sortSlots(d.slots)) drawMeal(s);
+    // Jorge (14/12): no PDF salvo, as refeições com horário começam sempre numa folha nova, separadas das sem horário
+    let prevTimed: boolean | null = null;
+    for (const s of sortSlots(d.slots)) {
+      const timed = !!s.time?.trim();
+      if (!continuous && prevTimed === false && timed) newPage();
+      prevTimed = timed;
+      drawMeal(s);
+    }
   });
 
   const guidance = (v.document.guidance ?? "").split(/\r?\n/).map((l) => l.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
@@ -183,7 +217,7 @@ export async function renderPlanPdf(v: PlanPdfInput): Promise<Buffer> {
     });
   }
 
+  const end = y;
   drawFooters(doc, v.footer ?? join([proLine1, `emitido em ${emittedToday()}`]));
-  doc.end();
-  return done;
+  return end;
 }

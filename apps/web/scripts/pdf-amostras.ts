@@ -61,6 +61,13 @@ async function main() {
   const simples: PlanDocument = { days: [{ id: "u", name: "", weekdays: [], slots: dayTreino }], guidance: "", showNutrientsToPatient: false };
   writeFileSync(path.join(out, "plano-simples.pdf"), await renderPlanPdf({ patientName: "Ana Fictícia", versionNumber: 1, validFrom: "2026-12-11", document: simples, totalsByDay: {}, professional: pro }));
 
+  // Refeições sem horário + com horário: salvo (com horário em folha nova) e visualizar (corrido)
+  const semHora = [slot("", "Opções de lanche", [{ items: [it("Fruta da estação", 120, 60, 1, 15, 0.2)] }], "Use quando o lanche atrasar."), slot("", "Antes de dormir", [{ items: [it("Chá de camomila", 200, 1, 0, 0, 0)] }])];
+  const misto: PlanDocument = { days: [{ id: "m", name: "", weekdays: [], slots: [...semHora, ...dayTreino] }], guidance: plan.guidance, showNutrientsToPatient: false };
+  writeFileSync(path.join(out, "plano-misto-salvo.pdf"), await renderPlanPdf({ patientName: "Ana Fictícia", versionNumber: 1, validFrom: "2026-12-14", document: misto, totalsByDay: {}, professional: pro }));
+  writeFileSync(path.join(out, "plano-misto-visualizar.pdf"), await renderPlanPdf({ patientName: "Ana Fictícia", versionNumber: 1, validFrom: "2026-12-14", document: misto, totalsByDay: {}, professional: pro }, { continuous: true }));
+  writeFileSync(path.join(out, "plano-2-cardapios-visualizar.pdf"), await renderPlanPdf({ patientName: "Paciente Fictício da Silva", versionNumber: 3, validFrom: "2026-12-11", document: plan, totalsByDay, professional: pro }, { continuous: true }));
+
   // Caso extremo: refeição maior que uma página e orientações longas
   const big = slot("12:00", "Almoço livre com muitas opções", Array.from({ length: 6 }, (_, k) => ({ items: dayTreino[2].options[k % 2].items.concat(dayTreino[0].options[0].items), notes: k % 2 ? "Troque o tempero conforme a preferência." : undefined })), "Refeição com muitas substituições para testar a quebra de página.");
   const extremo: PlanDocument = { days: [{ id: "e", name: "", weekdays: [], slots: [...dayTreino.slice(0, 2), big, ...dayTreino.slice(3)] }], guidance: Array.from({ length: 14 }, (_, k) => `- Orientação ${k + 1}: ${plan.guidance!.split("\n")[k % 5]}`).join("\n"), showNutrientsToPatient: false };

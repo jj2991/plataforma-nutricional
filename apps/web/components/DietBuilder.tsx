@@ -314,6 +314,8 @@ export function DietBuilder(p: Props) {
   const dayPanel = (
     <section className="flex min-h-0 flex-col" aria-label="Refeições do cardápio">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 lg:p-4">
+        {/* Jorge (14/12): "Adicionar refeição" também no topo */}
+        {slots.length > 0 && <button className="btn w-full justify-center" onClick={openNewMeal} data-testid="adicionar-refeicao-topo"><Plus size={16} /> Adicionar refeição</button>}
         {slots.map((s) => (
           <MealCard key={s.id} s={s} dayId={day.id} apply={apply}
             simulateId={simulate[s.id]} setSimulate={(oid) => setSimulate((m) => { const n = { ...m }; if (oid) n[s.id] = oid; else delete n[s.id]; return n; })}
@@ -370,29 +372,7 @@ export function DietBuilder(p: Props) {
         </div>
         <div className="card p-4" data-testid="card-por-refeicao">
           <CollapseTitle open={open.refeicao} onToggle={() => toggle("refeicao")}>Por refeição</CollapseTitle>
-          {open.refeicao && <div className="mt-1.5 space-y-3">
-            {PER_MEAL.map((g) => {
-              const day = totals[g.key].value ?? 0;
-              return (
-                <div key={g.key} data-testid={`por-refeicao-${g.key}`}>
-                  {<div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i className="inline-block h-2 w-2 rounded-full" style={{ background: g.color }} aria-hidden />{g.label}</div>}
-                  <div className="space-y-1.5">
-                    {slots.map((s) => {
-                      const t = E.computeSlot(s, simulate[s.id]);
-                      const v = t[g.key].value ?? 0;
-                      const share = day ? (v / day) * 100 : 0;
-                      return (
-                        <div key={s.id} data-testid={g.key === "energy_kcal" ? "slot-total" : undefined} data-slot={s.label}>
-                          <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium">{s.time && <span className="num text-slate-500">{s.time}</span>} {s.label}</span><span className="num shrink-0 font-semibold">{g.key === "energy_kcal" ? `${E.fmt(v)} kcal` : `${E.fmt(v, 1)} g`} <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
-                          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-navy-900/[0.06]"><div className="h-full rounded-full" style={{ width: `${Math.min(100, share)}%`, background: g.color }} /></div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>}
+          {open.refeicao && <div className="mt-1.5"><PerMealBars slots={slots} simulate={simulate} totals={totals} withTestIds /></div>}
         </div>
         <p className="px-1 text-[11px] text-slate-500">
           kcal pela tabela: <b>{E.fmt(totals.energy_kcal.value)}</b> · por 4/4/9 dos macros: <b>{E.fmt(E.atwaterKcal(totals))}</b>
@@ -454,6 +434,10 @@ export function DietBuilder(p: Props) {
           <div className="grid items-center gap-4 rounded-2xl bg-white/60 p-4 sm:grid-cols-[auto_1fr]">
             <MacroDonut totals={totals} size={190} stroke={26} />
             <div><Legend /><div className="mt-2"><MacroRows totals={totals} weightKg={weightKg} targets={p.targets} /></div></div>
+          </div>
+          <div className="rounded-2xl bg-white/60 p-4" data-testid="graficos-por-refeicao">
+            <h3 className="mb-2 text-sm font-bold">Por refeição</h3>
+            <PerMealBars slots={slots} simulate={simulate} totals={totals} columns />
           </div>
           <div className="rounded-2xl bg-white/60 p-4">
             <h3 className="mb-2 text-sm font-bold">Distribuição energética das refeições</h3>
@@ -606,6 +590,36 @@ const PER_MEAL = [
   { key: "protein_g", label: "Proteína", color: "var(--color-ptn)" },
   { key: "lipids_g", label: "Gordura", color: "var(--color-lip)" },
 ] as const;
+
+/** Barras "Por refeição" (calorias, CHO, PTN e LIP de cada refeição e a % do dia). Usada no painel e na janela Gráficos. */
+function PerMealBars({ slots, simulate, totals, withTestIds, columns }: { slots: MealSlot[]; simulate: Record<string, string>; totals: E.Totals; withTestIds?: boolean; columns?: boolean }) {
+  return (
+    <div className={columns ? "grid gap-4 sm:grid-cols-2" : "space-y-3"}>
+      {PER_MEAL.map((g) => {
+        const day = totals[g.key].value ?? 0;
+        return (
+          <div key={g.key} data-testid={withTestIds ? `por-refeicao-${g.key}` : undefined}>
+            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500"><i className="inline-block h-2 w-2 rounded-full" style={{ background: g.color }} aria-hidden />{g.label}</div>
+            <div className="space-y-1.5">
+              {slots.map((s) => {
+                const t = E.computeSlot(s, simulate[s.id]);
+                const v = t[g.key].value ?? 0;
+                const share = day ? (v / day) * 100 : 0;
+                return (
+                  <div key={s.id} data-testid={withTestIds && g.key === "energy_kcal" ? "slot-total" : undefined} data-slot={s.label}>
+                    <div className="flex justify-between gap-2 text-xs"><span className="truncate font-medium">{s.time && <span className="num text-slate-500">{s.time}</span>} {s.label}</span><span className="num shrink-0 font-semibold">{g.key === "energy_kcal" ? `${E.fmt(v)} kcal` : `${E.fmt(v, 1)} g`} <span className="font-normal text-slate-400">({E.fmt(share, 0)}%)</span></span></div>
+                    <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-navy-900/[0.06]"><div className="h-full rounded-full" style={{ width: `${Math.min(100, share)}%`, background: g.color }} /></div>
+                  </div>
+                );
+              })}
+              {!slots.length && <p className="text-xs text-slate-400">Nenhuma refeição ainda.</p>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function CollapseTitle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (

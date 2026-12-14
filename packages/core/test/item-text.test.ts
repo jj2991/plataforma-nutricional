@@ -8,7 +8,7 @@ const item: MealItem = {
 
 describe("descrição para o paciente", () => {
   it("gera o texto padrão com nome curto e quantidade", () => {
-    expect(defaultItemNote(item)).toBe("Batata inglesa cozida (50 g)");
+    expect(defaultItemNote(item)).toBe("Batata inglesa cozida (50 gramas)");
   });
   it("paciente lê a descrição quando existe; senão nome + quantidade", () => {
     expect(itemText(item)).toEqual({ text: "Batata, inglesa, cozida", quantity: "50 g" });

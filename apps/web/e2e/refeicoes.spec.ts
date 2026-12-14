@@ -33,7 +33,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await af.getByLabel("Lista de alimentos").fill("batata inglesa cozida");
   await af.getByRole("option", { name: /^Batata, inglesa, cozida/ }).first().click();
   await af.getByLabel("Quantidade").fill("50");
-  await expect(af.getByLabel("Descrição para o paciente")).toHaveValue("Batata inglesa cozida (50 g)");
+  await expect(af.getByLabel("Descrição para o paciente")).toHaveValue("Batata inglesa cozida (50 gramas)");
   await af.getByLabel("Descrição para o paciente").fill(opcoes);
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(pop.getByTestId("item-row")).toContainText(opcoes);
@@ -50,7 +50,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await expect(pm.getByTestId("item-row")).toContainText(opcoes);
-  await pm.getByLabel("Horário").fill("10:00");
+  await pm.getByRole("textbox", { name: "Horário" }).fill("10:00");
   await pm.getByLabel("Descrição", { exact: true }).fill("Colação");
   await pm.getByLabel("Observação").fill("Pode trocar entre as opções no dia a dia");
   await pm.getByRole("button", { name: "Salvar refeição" }).click();

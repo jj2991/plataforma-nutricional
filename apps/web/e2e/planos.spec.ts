@@ -150,3 +150,44 @@ test("montar dieta: importar o último plano do paciente; sem opção de kcal pa
   await page.getByTestId("confirmar").getByRole("button", { name: "Importar" }).click();
   await expect(page.locator('[data-testid="slot"]')).toHaveCount(2);
 });
+
+test("montar dieta (14/12): adicionar no topo, Por refeição nos gráficos, kcal e composição no editor, PDF corrido", async ({ page }) => {
+  const stamp = String(Date.now());
+  await entrar(page);
+  const { pac, plano } = await pacienteComPlano(page, stamp);
+  await page.goto(`/pacientes/${pac.id}/dieta/${plano.id}`);
+  // "Adicionar refeição" no topo e no fim
+  await expect(page.getByTestId("adicionar-refeicao-topo")).toBeVisible();
+  await expect(page.getByTestId("adicionar-refeicao")).toBeVisible();
+  // Gráficos com "Por refeição"
+  await page.locator('[data-action="ver-graficos"]').click();
+  const g = page.getByTestId("janela-graficos");
+  await expect(g.getByTestId("graficos-por-refeicao")).toContainText("Café da manhã");
+  await expect(g.getByTestId("graficos-por-refeicao")).toContainText("Calorias");
+  await page.screenshot({ path: "test-results/graficos-por-refeicao.png" });
+  await g.getByRole("button", { name: "Fechar" }).first().click();
+  // Editor de alimento: Kcal com PTN/CHO/LIP, mudando com a quantidade; composição completa
+  await page.getByTestId("plan-item").first().locator("td").first().click();
+  const pm = page.getByTestId("refeicao-plano");
+  await pm.getByTestId("item-row").first().locator("td").nth(1).click();
+  const af = page.getByTestId("adicionar-alimento");
+  const kcal = af.locator('[data-macro="Kcal"]');
+  await expect(kcal).toContainText(/\d/);
+  const antes = await kcal.innerText();
+  await af.getByLabel("Quantidade").fill("200");
+  await expect(kcal).not.toHaveText(antes);
+  await expect(af.locator("#af-medida option[value=g]")).toHaveText("Gramas");
+  await expect(af.getByLabel("Descrição para o paciente")).toHaveValue(/200 gramas/);
+  await page.screenshot({ path: "test-results/editor-alimento.png" });
+  await af.locator('[data-action="composicao-completa"]').click();
+  const comp = page.getByTestId("composicao-alimento");
+  await expect(comp).toContainText("Vitaminas");
+  await expect(comp).toContainText("Minerais");
+  await expect(comp.locator('[data-nutriente="energy_kcal"]')).toContainText("kcal");
+  await page.screenshot({ path: "test-results/composicao.png" });
+  // PDF: ver = folha única (corrido); salvar = A4
+  const ver = await page.request.get(`/api/pdf/plano/${plano.id}?rascunho=1`);
+  expect((await ver.body()).toString("latin1")).toMatch(/\/Count 1\b/);
+  const salvo = await page.request.get(`/api/pdf/plano/${plano.id}?baixar=1`);
+  expect((await salvo.body()).toString("latin1")).toMatch(/MediaBox \[0 0 595\.28 841\.89\]/);
+});
