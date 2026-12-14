@@ -3,6 +3,7 @@ import { foodsSvc, settingsSvc } from "@porcao/db/services";
 import { AgendaConfig } from "@/components/config/AgendaConfig";
 import { LocationsConfig } from "@/components/config/LocationsConfig";
 import { ProfessionalConfig } from "@/components/config/ProfessionalConfig";
+import { ThemePicker } from "@/components/ThemePicker";
 
 export const dynamic = "force-dynamic";
 const INTEGRATIONS = [
@@ -16,12 +17,17 @@ const INTEGRATIONS = [
 ] as const;
 
 export default async function Config() {
-  const actor = await requireActor(["nutritionist"]);
+  const actor = await requireActor(["nutritionist", "secretary"]);
+  // A secretária só escolhe a aparência (modo noturno) do aparelho dela.
+  if (actor.role !== "nutritionist") return (
+    <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6"><h1 className="large-title">Configurações</h1><ThemePicker /></div>
+  );
   const [agenda, professional] = await Promise.all([settingsSvc.agendaSettings(actor), settingsSvc.professionalData(actor)]);
   const sources = await foodsSvc.listSources();
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
       <h1 className="large-title">Configurações</h1>
+      <ThemePicker />
       <ProfessionalConfig initial={professional} />
       <AgendaConfig initial={agenda} />
       <LocationsConfig />
