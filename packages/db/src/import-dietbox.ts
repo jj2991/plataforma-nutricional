@@ -187,6 +187,12 @@ export function protocolFor(p?: string | null): string | null {
   if (n.includes("bioimped")) return "bioimpedancia";
   return null;
 }
+/** Sem fórmula escolhida no Dietbox e com as 7 dobras medidas: usa Jackson & Pollock 7 dobras (pedido do Jorge, 16/12). */
+export function methodOrJP7(method: string | null, skinfolds: Record<string, number | null | undefined> | null | undefined): string | null {
+  if (method) return method;
+  const seven = ["chest", "midaxillary", "triceps", "subscapular", "abdominal", "suprailiac", "thigh"];
+  return seven.every((k) => { const v = skinfolds?.[k]; return typeof v === "number" && v > 0; }) ? "JP7" : null;
+}
 /** Data do Dietbox (UTC) no dia de Brasília. */
 export function brDate(iso: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
@@ -289,7 +295,7 @@ export async function importDietboxPatient(file: string, username = process.env.
     if (a.abdomen) circumferences.abdomen = { value: a.abdomen };
     if (a.chest) circumferences.chest = { value: a.chest };
     if (a.relaxedArm) circumferences.arm_relaxed = { right: a.relaxedArm };
-    const method = protocolFor(a.protocol);
+    const method = methodOrJP7(protocolFor(a.protocol), skinfolds as Record<string, number | null>);
     const row = await saveAssessment(actor, p.id, {
       date: brDate(a.date), weightKg: a.weight ?? null, heightCm, circumferences, method, skinfolds,
       bioimpedance: method === "bioimpedancia" && a.bodyFatPercentage != null ? { bodyFatPct: a.bodyFatPercentage } : null,
@@ -441,7 +447,7 @@ export async function importDietboxScreenMeasures(dir: string, username = proces
         // a integração às vezes grava a data um dia depois (fuso): aceita ±1 dia se não houver no mesmo dia
         const near = (e: (typeof existing)[number]) => Math.abs(new Date(e.date).getTime() - new Date(date).getTime()) <= 86400000;
         const match = existing.find((e) => sameWeight(e) && e.date === date) ?? existing.find((e) => sameWeight(e) && near(e) && !d.avaliacoes.some((x) => x.data === e.date.split("-").reverse().join("/")));
-        const method = protocolFor(a.protocolo) ?? match?.method ?? null;
+        const method = methodOrJP7(protocolFor(a.protocolo) ?? match?.method ?? null, { ...(match?.skinfolds ?? {}), ...skinfolds });
         if (match?.deletedAt) { used.add(match.id); report.unchanged++; continue; }
         if (match) {
           used.add(match.id);

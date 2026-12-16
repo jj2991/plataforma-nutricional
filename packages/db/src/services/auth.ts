@@ -11,6 +11,7 @@ const DISABLED = "Seu acesso ao aplicativo está desativado. Fale com o seu nutr
 
 /**
  * Entra com e-mail ou nome de usuário.
+ * Paciente: login/senha manuais, se o nutricionista definiu (16/12); senão e-mail + CPF.
  * Paciente (pedido do Jorge, 14/12): login = e-mail do cadastro e senha = CPF do cadastro (com ou sem pontos).
  * Vale sempre o que está no cadastro agora: trocar o e-mail ou o CPF lá troca o login na hora.
  */
@@ -33,12 +34,23 @@ export async function login(identifier: string, password: string): Promise<{ tok
   return { token, actor };
 }
 
-/** Paciente cujo cadastro tem este e-mail e este CPF: devolve a conta dele (criada na hora, se ainda não existir). */
-async function patientUser(email: string, password: string): Promise<string | null> {
+/**
+ * Paciente que entra com este login e esta senha: devolve a conta dele (criada na hora, se ainda não existir).
+ * Login = login manual (Cadastro e acesso) ou, sem ele, o e-mail do cadastro.
+ * Senha = senha manual ou, sem ela, o CPF do cadastro (pedido do Jorge, 14/12 e 16/12).
+ */
+async function patientUser(login: string, password: string): Promise<string | null> {
+  if (!login || !password) return null;
+  const list = await db.select().from(patients).where(and(
+    or(eq(patients.appLogin, login), and(isNull(patients.appLogin), sql`lower(${patients.email}) = ${login}`)),
+    isNull(patients.deletedAt), eq(patients.archived, false),
+  ));
   const cpf = password.replace(/\D/g, "");
-  if (!email.includes("@") || cpf.length !== 11) return null;
-  const list = await db.select().from(patients).where(and(sql`lower(${patients.email}) = ${email}`, isNull(patients.deletedAt), eq(patients.archived, false), isNotNull(patients.cpfEncrypted)));
-  const p = list.find((x) => { try { return decrypt(x.cpfEncrypted!).replace(/\D/g, "") === cpf; } catch { return false; } });
+  const p = list.find((x) => {
+    if (x.appPasswordEnc) { try { return decrypt(x.appPasswordEnc) === password; } catch { return false; } }
+    if (!x.cpfEncrypted || cpf.length !== 11) return false;
+    try { return decrypt(x.cpfEncrypted).replace(/\D/g, "") === cpf; } catch { return false; }
+  });
   if (!p) return null;
   const userId = await ensurePatientUser(p);
   const u = await db.query.users.findFirst({ where: eq(users.id, userId) });

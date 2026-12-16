@@ -1,5 +1,5 @@
 import { and, inArray, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
-import { weltman, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
+import { weltman, deurenberg, kyleBia, skinfoldSum, ageOn, anamnesisSchema, formatMobile, jacksonPollock7, skinfoldBodyFat, isSkinfoldProtocol, type SkinfoldValues, maskCpf, patientSchema, bmi, type Anamnesis, type PatientInput, type SkinfoldsMm, type TargetInput, type EnergyCalculation, targetInputSchema } from "@porcao/core";
 import { db } from "../client";
 import { anamneses, assessments, patients, records, serviceLocations, targets, users } from "../schema";
 import { professionalDataOf, resolveLocationId } from "./settings";
@@ -175,7 +175,7 @@ export async function deletePatient(actor: Actor, id: string) {
 /** Convite individual: cria conta do paciente sem senha e devolve link de primeiro acesso. */
 /** O que falta no cadastro para o paciente entrar no app (login = e-mail, senha = CPF). */
 export function loginMissing(p: typeof patients.$inferSelect): string[] {
-  return [!p.email && "e-mail", !p.cpfEncrypted && "CPF"].filter(Boolean) as string[];
+  return [!p.appLogin && !p.email && "e-mail", !p.appPasswordEnc && !p.cpfEncrypted && "CPF"].filter(Boolean) as string[];
 }
 /**
  * Convite para o app: prepara a conta e devolve o link do app.
@@ -188,7 +188,7 @@ export async function invitePatient(actor: Actor, id: string) {
   if (missing.length) throw new Invalid(`Cadastre o ${missing.join(" e o ")} do paciente para liberar o app`);
   await ensurePatientUser(p);
   await audit(actor, "invite", "patient", id, id);
-  return { path: "/entrar", email: p.email };
+  return { path: "/entrar", email: p.appLogin ?? p.email, password: p.appPasswordEnc ? decrypt(p.appPasswordEnc) : null };
 }
 
 // ───── Anamnese (histórico preservado) ─────
@@ -251,7 +251,7 @@ export interface AssessmentInput {
   /** Protocolo de dobras (JP7, GUEDES3, DURNIN4, FAULKNER4, PETROSKI4), "bioimpedancia" ou "manual". */
   method?: string | null;
   skinfolds?: SkinfoldsMm | SkinfoldValues;
-  bioimpedance?: { device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string } | null;
+  bioimpedance?: { device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string; resistance?: number; reactance?: number } | null;
   notes?: string;
   sharedWithPatient?: boolean;
   /** id da avaliação a editar (em vez de criar outra) */
@@ -278,6 +278,14 @@ export async function saveAssessment(actor: Actor, patientId: string, a: Assessm
     const abd = (a.circumferences as Record<string, { value?: number | null }> | undefined)?.abdomen?.value ?? null;
     const r = weltman({ sex, abdomenCm: abd, weightKg: a.weightKg, heightCm: a.heightCm });
     result.weltman = r;
+    if (r.status === "parcial") status = "parcial";
+  } else if (a.method === "DEURENBERG") {
+    const r = deurenberg({ sex, ageYears: age, bmi: (result.bmi as number | undefined) ?? null });
+    result.elderly = { method: "DEURENBERG", ...r };
+    if (r.status === "parcial") status = "parcial";
+  } else if (a.method === "KYLE_BIA") {
+    const r = kyleBia({ sex, weightKg: a.weightKg ?? null, heightCm: a.heightCm ?? null, resistance: a.bioimpedance?.resistance, reactance: a.bioimpedance?.reactance });
+    result.elderly = { method: "KYLE_BIA", ...r };
     if (r.status === "parcial") status = "parcial";
   } else if (a.method === "bioimpedancia") {
     if (a.bioimpedance?.bodyFatPct === undefined) status = "parcial";
@@ -396,7 +404,51 @@ export async function listPhotos(actor: Actor, patientId: string) {
 export async function getAppAccess(actor: Actor, id: string) {
   requireStaff(actor);
   const p = await assertPatientAccess(actor, id);
-  return { ...(await appAccessState(p)), login: { email: p.email, missing: loginMissing(p) } };
+  return { ...(await appAccessState(p)), login: loginInfo(p) };
+}
+function loginInfo(p: typeof patients.$inferSelect) {
+  return { email: p.appLogin ?? p.email, manualLogin: !!p.appLogin, manualPassword: !!p.appPasswordEnc, missing: loginMissing(p) };
+}
+/** Senha manual (só o nutricionista vê, para mandar ao paciente). */
+export async function revealAppPassword(actor: Actor, id: string) {
+  requireNutritionist(actor);
+  const p = await assertPatientAccess(actor, id);
+  await audit(actor, "reveal_app_password", "patient", id, id);
+  return { password: p.appPasswordEnc ? decrypt(p.appPasswordEnc) : null };
+}
+/**
+ * Login e senha do app definidos à mão (pedido do Jorge, 16/12). `login`/`password` vazios (null ou "")
+ * voltam ao padrão: e-mail do cadastro e CPF. Ausentes = não mexe.
+ */
+export async function setAppCredentials(actor: Actor, id: string, v: { login?: string | null; password?: string | null }) {
+  requireNutritionist(actor);
+  await assertPatientAccess(actor, id);
+  const set: Partial<typeof patients.$inferInsert> = {};
+  if (v.login !== undefined) {
+    const login = (v.login ?? "").trim().toLowerCase();
+    if (!login) set.appLogin = null;
+    else {
+      if (!/^[a-z0-9._@+-]{3,60}$/.test(login)) throw new Invalid("Login: de 3 a 60 caracteres, sem espaços nem acentos (letras, números, ponto, hífen, _ ou @).");
+      const other = await db.select({ id: patients.id }).from(patients).where(and(isNull(patients.deletedAt), sql`${patients.id} <> ${id}`,
+        or(eq(patients.appLogin, login), and(isNull(patients.appLogin), sql`lower(${patients.email}) = ${login}`))));
+      const staff = await db.query.users.findFirst({ where: and(or(eq(users.email, login), eq(users.username, login)), sql`${users.role} <> 'patient'`) });
+      if (other.length || staff) throw new Conflict("Esse login já está em uso. Escolha outro.");
+      set.appLogin = login;
+    }
+  }
+  if (v.password !== undefined) {
+    const pw = (v.password ?? "").trim();
+    if (!pw) set.appPasswordEnc = null;
+    else {
+      if (pw.length < 4 || pw.length > 60) throw new Invalid("A senha deve ter de 4 a 60 caracteres.");
+      set.appPasswordEnc = encrypt(pw);
+    }
+  }
+  if (Object.keys(set).length) {
+    await db.update(patients).set(set).where(eq(patients.id, id));
+    await audit(actor, "update", "app_credentials", id, id);
+  }
+  return getAppAccess(actor, id);
 }
 /** Liga/desliga o acesso e escolhe a regra de desativação automática. */
 export async function setAppAccess(actor: Actor, id: string, v: { enabled?: boolean; rule?: AppAccessRule }) {

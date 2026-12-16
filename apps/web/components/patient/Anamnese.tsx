@@ -9,7 +9,7 @@ import { Timeline } from "./Timeline";
 import { AnamneseView } from "./views";
 import type { PatientInfo } from "./PatientChart";
 
-const EMPTY: Anamnesis = { objective: "", exercise: [], conditions: "", medications: "", bowel: { timesPerWeek: null, notes: "" }, supplements: "", allergies: [], intolerances: [], aversions: [], freeNotes: "" };
+const EMPTY: Anamnesis = { objective: "", exercise: [], exerciseNotes: "", conditions: "", medications: "", bowel: { timesPerWeek: null, notes: "" }, supplements: "", allergies: [], intolerances: [], aversions: [], freeNotes: "" };
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const list = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 
@@ -23,7 +23,7 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
   const [adding, setAddingRaw] = useState(!!newOn);
   const [editing, setEditing] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
-  const fill = (d: Anamnesis) => { setA(d); setLists({ allergies: d.allergies.join(", "), intolerances: d.intolerances.join(", "), aversions: d.aversions.join(", ") }); };
+  const fill = (d: Anamnesis) => { setA({ ...d, exerciseNotes: d.exerciseNotes ?? "" }); setLists({ allergies: d.allergies.join(", "), intolerances: d.intolerances.join(", "), aversions: d.aversions.join(", ") }); };
   const load = () => api(`/patients/${patient.id}/anamnesis`).then((h) => { setHist(h); if (h[0]) fill(h[0].data); else setAddingRaw(true); });
   const setAdding = (v: boolean) => { setAddingRaw(v); if (v) { setEditing(null); setNote(""); setDate(newOn ?? hoje()); if (hist?.[0]) fill(hist[0].data); } };
   const startEdit = (h: { id: string; data: Anamnesis; createdAt: string; changeNote: string | null }) => { setAddingRaw(false); fill(h.data); setNote(h.changeNote ?? ""); setDate(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(h.createdAt))); setEditing(h.id); };
@@ -47,14 +47,16 @@ export function Anamnese({ patient, newOn }: { patient: PatientInfo; newOn?: str
         <div>
           <span className="label">2. Exercício físico</span>
           {a.exercise.map((x, i) => (
-            <div key={i} className="mb-1 grid grid-cols-2 gap-1 md:grid-cols-5">
+            <div key={i} className="mb-1 grid grid-cols-2 gap-1 md:grid-cols-[repeat(5,minmax(0,1fr))_auto]" data-testid="modalidade">
               <input className="input" placeholder="Modalidade" aria-label="Modalidade" value={x.modality} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, modality: e.target.value } : y)) })} />
               <NumberInput placeholder="vezes/semana" aria-label="Frequência semanal" value={x.frequencyPerWeek} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, frequencyPerWeek: v } : y)) })} />
               <NumberInput integer placeholder="minutos" aria-label="Duração em minutos" value={x.durationMin} onValue={(v) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, durationMin: v } : y)) })} />
               <textarea rows={1} className="input md:col-span-2" placeholder="Observações" aria-label="Observações do exercício" value={x.notes} onChange={(e) => setA({ ...a, exercise: a.exercise.map((y, j) => (j === i ? { ...y, notes: e.target.value } : y)) })} />
+              <button type="button" className="btn-ghost justify-center text-red-600" aria-label={`Excluir modalidade ${x.modality || i + 1}`} title="Excluir modalidade" data-testid="excluir-modalidade" onClick={() => setA({ ...a, exercise: a.exercise.filter((_, j) => j !== i) })}><Trash2 size={16} aria-hidden /></button>
             </div>
           ))}
           <button className="btn-ghost" onClick={() => setA({ ...a, exercise: [...a.exercise, { modality: "", frequencyPerWeek: null, durationMin: null, notes: "" }] })}>+ Modalidade</button>
+          <textarea rows={2} className="input mt-1" placeholder="Anotações sobre a rotina de exercícios (texto livre)" aria-label="Exercício físico: texto livre" data-testid="exercicio-livre" value={a.exerciseNotes ?? ""} onChange={(e) => setA({ ...a, exerciseNotes: e.target.value })} />
         </div>
         {T("3. Patologias ou condições de saúde", "conditions")}
         {T("4. Medicamentos em uso", "medications")}

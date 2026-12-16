@@ -128,6 +128,8 @@ export const anamnesisSchema = z.object({
       }),
     )
     .default([]),
+  /** Texto livre embaixo das modalidades (pedido do Jorge, 16/12). */
+  exerciseNotes: z.string().default(""),
   conditions: z.string().default(""),
   medications: z.string().default(""),
   bowel: z.object({ timesPerWeek: z.number().nullable().default(null), notes: z.string().default("") }).default({}),

@@ -40,7 +40,7 @@ export function Timeline({ title, newLabel, adding, setAdding, form, items, empt
             const o = isOpen(it.key, i);
             return (
               <li key={it.key} className="relative min-w-0">
-                <span className="absolute -left-5 top-6 grid h-4 w-4 sm:-left-6 sm:h-5 sm:w-5 place-items-center rounded-full bg-brand-600 ring-4 ring-[#f2f3f8]" aria-hidden />
+                <span className="absolute -left-5 top-6 grid h-4 w-4 sm:-left-6 sm:h-5 sm:w-5 place-items-center rounded-full bg-brand-600 ring-4 ring-[#f2f3f8] [.tema-escuro_&]:ring-0" aria-hidden />
                 <article className="card overflow-hidden" data-testid={it.testId ?? "item-linha-do-tempo"}>
                   <button className="flex w-full items-center gap-3 p-3 text-left sm:gap-4 sm:p-4 transition hover:bg-white/50" aria-expanded={o} onClick={() => setOpen({ ...open, [it.key]: !o })}>
                     <DateBadge date={it.date} />

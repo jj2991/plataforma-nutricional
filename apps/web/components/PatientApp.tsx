@@ -14,10 +14,9 @@ import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
 import { BRAND } from "@/lib/brand";
 import { sendPdf } from "@/lib/share-pdf";
-import { Settings } from "lucide-react";
-import { ThemePicker } from "./ThemePicker";
-import { Eye } from "lucide-react";
-import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Phone, Ruler, Send, UserRound } from "lucide-react";
+import { useThemePref } from "@/lib/theme";
+import { Eye, Moon, Sun } from "lucide-react";
+import { AtSign, BookOpenText, CalendarCheck, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, Download, House, Mail, MapPin, MessageCircle, Ruler, Send, UserRound } from "lucide-react";
 
 type Tab = "inicio" | "dieta" | "avaliacoes" | "nutri";
 const TABS: { key: Tab; label: string; Icon: typeof House }[] = [
@@ -55,36 +54,40 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
   /** Refeição ou avaliação que deve abrir ao trocar de aba (clique no resumo do Início). */
   const [focus, setFocus] = useState<string | null>(null);
   useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
-  const [config, setConfig] = useState(false);
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
-  const go = (x: Tab, f: string | null = null) => { setConfig(false); setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
+  const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900/[0.92] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white backdrop-blur-2xl backdrop-saturate-150">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
         <div className="flex items-center gap-2">
-        <button type="button" className={`grid size-8 place-items-center rounded-full text-white/90 transition active:scale-90 ${config ? "bg-white/25" : "bg-white/10"}`} onClick={() => { setConfig(!config); window.scrollTo({ top: 0 }); }} aria-label="Configurações" title="Configurações" data-testid="app-config"><Settings size={16} aria-hidden /></button>
+        <ThemeToggle />
         {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
         </div>
       </header>
       <div className="p-4 pb-28">
-        {config ? (
-          <div className="space-y-4" data-testid="config-paciente">
-            <h2 className="text-base font-semibold">Configurações</h2>
-            <ThemePicker />
-            <button type="button" className="btn w-full justify-center" onClick={() => setConfig(false)}>Voltar</button>
-          </div>
-        ) : <>
         {tab === "inicio" && <Inicio t={t} go={go} />}
         {tab === "dieta" && <Dieta t={t} focus={focus} />}
         {tab === "avaliacoes" && <Avaliacoes t={t} focus={focus} />}
         {tab === "nutri" && <SeuNutri c={t.contact ?? null} />}
-        </>}
       </div>
       <nav className="glass bg-white/80 fixed bottom-3 left-1/2 z-30 flex w-[calc(100%-1.5rem)] max-w-[25rem] -translate-x-1/2 rounded-[26px] px-1 py-1.5">
-        {TABS.map(({ key, label, Icon }) => <button key={key} data-testid={`aba-${key}`} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === key && !config ? "text-brand-700" : "text-slate-500"}`} onClick={() => go(key)}><Icon aria-hidden size={22} strokeWidth={tab === key && !config ? 2.4 : 1.8} />{label}</button>)}
+        {TABS.map(({ key, label, Icon }) => <button key={key} data-testid={`aba-${key}`} className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold transition active:scale-95 ${tab === key ? "text-brand-700" : "text-slate-500"}`} onClick={() => go(key)}><Icon aria-hidden size={22} strokeWidth={tab === key ? 2.4 : 1.8} />{label}</button>)}
       </nav>
     </div>
+  );
+}
+
+/** Um toque alterna claro ⇄ escuro (pedido do Jorge, 16/12): no escuro mostra o sol (vai para o claro), no claro mostra a lua. */
+function ThemeToggle() {
+  const [pref, setPref] = useThemePref();
+  const [dark, setDark] = useState(true);
+  useEffect(() => { setDark(document.documentElement.classList.contains("tema-escuro")); }, [pref]);
+  const label = dark ? "Mudar para o modo claro" : "Mudar para o modo escuro";
+  return (
+    <button type="button" className="grid size-8 place-items-center rounded-full bg-white/10 text-white/90 transition active:scale-90" onClick={() => setPref(dark ? "claro" : "escuro")} aria-label={label} title={label} data-testid="app-tema" data-tema={dark ? "escuro" : "claro"}>
+      {dark ? <Sun size={17} aria-hidden /> : <Moon size={16} aria-hidden />}
+    </button>
   );
 }
 
@@ -364,7 +367,6 @@ function SeuNutri({ c }: { c: Contact | null }) {
       </section>
       <section className="card divide-y divide-navy-900/[0.06] p-0 text-sm">
         {wa && <Linha href={`https://wa.me/${wa}`} Icon={MessageCircle} label="WhatsApp" value={c.phone} testId="nutri-whats" />}
-        {c.phone && <Linha href={`tel:+${wa}`} Icon={Phone} label="Telefone" value={c.phone} />}
         {c.email && <Linha href={`mailto:${c.email}`} Icon={Mail} label="E-mail" value={c.email} />}
         {insta && <Linha href={`https://instagram.com/${insta}`} Icon={AtSign} label="Instagram" value={`@${insta}`} />}
         {(endereco || c.location) && <Linha href={endereco ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}` : undefined} Icon={MapPin} label={c.location ? `Atendimento · ${c.location}` : "Endereço"} value={endereco || c.location || ""} />}
@@ -372,7 +374,7 @@ function SeuNutri({ c }: { c: Contact | null }) {
     </div>
   );
 }
-function Linha({ href, Icon, label, value, testId }: { href?: string; Icon: typeof Phone; label: string; value: string; testId?: string }) {
+function Linha({ href, Icon, label, value, testId }: { href?: string; Icon: typeof Mail; label: string; value: string; testId?: string }) {
   const inner = <><span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600/10 text-brand-700"><Icon size={18} aria-hidden /></span><span className="min-w-0 flex-1"><span className="block text-[11px] text-slate-500">{label}</span><span className="block break-words font-medium">{value}</span></span>{href && <span className="text-slate-400">›</span>}</>;
   return href
     ? <a className="flex items-center gap-3 p-3 transition active:bg-navy-900/[0.03]" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" data-testid={testId}>{inner}</a>

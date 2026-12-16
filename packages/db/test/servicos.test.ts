@@ -77,11 +77,12 @@ describe("serviços com banco real", () => {
     const n = await nutritionist();
     const arroz = await taco(3);
     const A = await library.createTemplate(n, { name: "Almoço", category: "almoco" }, [{ foodId: arroz.id, quantity: 100, unit: "g" }]);
-    const p = await patientsSvc.createPatient(n, { fullName: "Joao Diario", birthDate: "1990-01-01", email: `j${Date.now()}@ex.com`, mobile: "11987654321", cpf: "15350946056", sex: "M" });
-    const inv = await patientsSvc.invitePatient(n, p.id);
-    const { redeemToken } = await import("../src/services/auth");
-    const uid = await redeemToken(inv.token, "senha-paciente-1");
-    const pa = (await actorFromUser(uid))!;
+    const email = `j${Date.now()}@ex.com`;
+    const p = await patientsSvc.createPatient(n, { fullName: "Joao Diario", birthDate: "1990-01-01", email, mobile: "11987654321", cpf: "15350946056", sex: "M" });
+    await patientsSvc.invitePatient(n, p.id);
+    // Login do paciente: e-mail do cadastro + CPF (desde 14/12)
+    const { login } = await import("../src/services/auth");
+    const pa = (await login(email, "153.509.460-56"))!.actor;
     const plan = await plans.createPlan(n, p.id, "P");
     let doc = plan.draft; const d = addDay(doc, "Dia"); doc = d.doc; const s = addSlot(doc, d.dayId, "almoco", "12:00"); doc = s.doc;
     doc = setMealFromTemplate(doc, d.dayId, s.slotId, "Almoço", A.currentVersion as never);

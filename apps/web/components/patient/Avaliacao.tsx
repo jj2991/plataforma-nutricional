@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ageOn, CIRCUMFERENCES, compositionSummary, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
+import { ageOn, armOf, classifyAssessment, compositionMethodLabel, CIRCUMFERENCES, compositionSummary, DEURENBERG, KYLE, ELDERLY_AGE, type ClassificationRow, JP7_REFERENCES, SKINFOLD_ORDER, SKINFOLD_PROTOCOLS, SKINFOLD_SITES, WELTMAN, findSkinfoldProtocol, isSkinfoldProtocol, fmt, bmiClass, type CompositionSummary, type JP7Result, type SkinfoldResult, type WeltmanResult } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
 import { Comparador } from "./Comparador";
 import { useConfirm } from "../ConfirmDialog";
@@ -10,18 +10,18 @@ import { api } from "@/lib/api-client";
 import { parseNum } from "@/lib/num";
 import type { PatientInfo } from "./PatientChart";
 
-interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult; weltman?: WeltmanResult } | null }
+interface Assessment { id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null; status: string; circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>; skinfolds: Record<string, number | null>; bioimpedance: { bodyFatPct?: number; device?: string; resistance?: number; reactance?: number } | null; result: { bmi?: number; jp7?: JP7Result; skinfold?: SkinfoldResult; weltman?: WeltmanResult; elderly?: { status: string; bodyFatPct?: number } } | null }
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.result?.weltman?.status === "completa" ? a.result.weltman.bodyFatPct : a.bioimpedance?.bodyFatPct ?? (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null);
+const fatOf = (a: Assessment) => (a.result?.skinfold?.status === "completa" ? a.result.skinfold.bodyFatPct : a.result?.jp7?.status === "completa" ? a.result.jp7.bodyFatPct : a.result?.weltman?.status === "completa" ? a.result.weltman.bodyFatPct : a.result?.elderly?.status === "completa" ? a.result.elderly.bodyFatPct ?? null : a.bioimpedance?.bodyFatPct ?? (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null);
 const n = (s: string) => parseNum(s);
-const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m === "bioimpedancia" ? "Bioimpedância" : findSkinfoldProtocol(m ?? "")?.label ?? m ?? "sem composição");
+const methodName = (m: string | null) => (m ? compositionMethodLabel(m) : "sem composição");
 
 export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: string }) {
   const [list, setList] = useState<Assessment[] | null>(null);
   const [adding, setAddingRaw] = useState(!!newOn);
   const [editing, setEditing] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
-  const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightM: "", method: "JP3", bfPct: "", device: "" });
+  const [f, setF] = useState<Record<string, string>>({ date: newOn ?? hojeSP(), weightKg: "", heightM: "", method: "JP3", bfPct: "", device: "", bioR: "", bioXc: "" });
   const [circ, setCirc] = useState<Record<string, { right?: string; left?: string; value?: string }>>({});
   const [skin, setSkin] = useState<Record<string, string>>({});
   const [last, setLast] = useState<Assessment | null>(null);
@@ -39,7 +39,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   };
   function startEdit(a: Assessment) {
     setAddingRaw(false); setEditing(a.id);
-    setF({ date: a.date, weightKg: toIn(a.weightKg), heightM: a.heightCm ? maskHeight(String(Math.round(a.heightCm))) : "", method: a.method ?? "", bfPct: toIn(a.bioimpedance?.bodyFatPct), device: a.bioimpedance?.device ?? "" });
+    setF({ date: a.date, weightKg: toIn(a.weightKg), heightM: a.heightCm ? maskHeight(String(Math.round(a.heightCm))) : "", method: a.method ?? "", bfPct: toIn(a.bioimpedance?.bodyFatPct), device: a.bioimpedance?.device ?? "", bioR: toIn(a.bioimpedance?.resistance), bioXc: toIn(a.bioimpedance?.reactance) });
     setCirc(Object.fromEntries(Object.entries(a.circumferences).map(([k, v]) => [k, { right: toIn(v.right), left: toIn(v.left), value: toIn(v.value) }])));
     setSkin(Object.fromEntries(Object.entries(a.skinfolds).filter(([, v]) => v != null).map(([k, v]) => [k, toIn(v)])));
   }
@@ -49,8 +49,9 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   const heightCm = n(f.heightM) ? n(f.heightM)! * 100 : null;
   const skinNums = useMemo(() => Object.fromEntries(SKINFOLD_ORDER.map((k) => [k, n(skin[k] ?? "")])), [skin]);
   // Resultado ao vivo enquanto digita
-  const live = useMemo(() => compositionSummary({ sex: patient.sex, ageYears: patient.age, weightKg: n(f.weightKg), heightCm, method: f.method, skinfolds: skinNums, abdomenCm: n(circ.abdomen?.value ?? ""), bioFatPct: n(f.bfPct) }),
-    [patient.sex, patient.age, f.weightKg, heightCm, f.method, skinNums, circ.abdomen?.value, f.bfPct]);
+  const live = useMemo(() => compositionSummary({ sex: patient.sex, ageYears: patient.age, weightKg: n(f.weightKg), heightCm, method: f.method, skinfolds: skinNums, abdomenCm: n(circ.abdomen?.value ?? ""), bioFatPct: n(f.bfPct), bioR: n(f.bioR), bioXc: n(f.bioXc) }),
+    [patient.sex, patient.age, f.weightKg, heightCm, f.method, skinNums, circ.abdomen?.value, f.bfPct, f.bioR, f.bioXc]);
+  const circNums = useMemo(() => Object.fromEntries(Object.entries(circ).map(([k, v]) => [k, { right: n(v.right ?? ""), left: n(v.left ?? ""), value: n(v.value ?? "") }])), [circ]);
 
   async function save() {
     const circumferences: Assessment["circumferences"] = {};
@@ -59,7 +60,8 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
     for (const k of SKINFOLD_ORDER) if (n(skin[k] ?? "") !== null) skinfolds[k] = n(skin[k] ?? "");
     const r = await api<Assessment>(`/patients/${patient.id}/assessments`, { body: {
       editId: editing ?? undefined, date: f.date, weightKg: n(f.weightKg), heightCm, method: f.method || null, circumferences,
-      skinfolds, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device } : null,
+      skinfolds, bioimpedance: f.method === "bioimpedancia" ? { bodyFatPct: n(f.bfPct) ?? undefined, device: f.device }
+        : f.method === "KYLE_BIA" ? { resistance: n(f.bioR) ?? undefined, reactance: n(f.bioXc) ?? undefined, device: f.device } : null,
     } });
     setLast(r); setAddingRaw(false); setEditing(null); setSkin({}); setCirc({}); setF((x) => ({ ...x, weightKg: "", bfPct: "" })); load();
   }
@@ -107,6 +109,11 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
             <select id="av-m" className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
               <optgroup label="Dobras cutâneas">{SKINFOLD_PROTOCOLS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
               <optgroup label="Circunferências"><option value="WELTMAN">{WELTMAN.label}</option></optgroup>
+              <optgroup label="Idosos (60 anos ou mais)">
+                <option value="DEURENBERG">{DEURENBERG.label}</option>
+                <option value="KYLE_BIA">{KYLE.label}</option>
+                <option value="DURNIN4">4 dobras: Durnin & Womersley (até 72 anos)</option>
+              </optgroup>
               <option value="bioimpedancia">Bioimpedância</option><option value="">Não avaliada</option>
             </select></div>
           <div>
@@ -122,10 +129,23 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
             {protocol && patient.sex && <p className="mt-1 text-[11px] text-slate-500">{protocol.equation[patient.sex]} · {protocol.population}.{protocol.directPct ? "" : ` Conversão ${JP7_REFERENCES.siri.equation}.`}</p>}
           </div>
           {f.method === "WELTMAN" && patient.sex && <p className="text-xs text-slate-600">Weltman usa a circunferência do <b>abdômen</b>, o peso{patient.sex === "F" ? " e a altura" : ""}: {WELTMAN.equation[patient.sex]}. {WELTMAN.population}.</p>}
+          {patient.age != null && patient.age >= ELDERLY_AGE && !["DEURENBERG", "KYLE_BIA", "DURNIN4"].includes(f.method) && <p className="text-xs text-slate-500" data-testid="dica-idoso">Paciente com {patient.age} anos: para idosos há fórmulas próprias no grupo “Idosos” acima.</p>}
+          {f.method === "DEURENBERG" && <p className="text-xs text-slate-600">{DEURENBERG.equation}. Usa peso, altura, idade e sexo (sem dobras). {DEURENBERG.population}.</p>}
+          {f.method === "KYLE_BIA" && (
+            <div className="space-y-1">
+              <div className="grid grid-cols-3 gap-2">
+                <div><label className="label" htmlFor="bia-r">Resistência R (Ω)</label><input id="bia-r" className="input" inputMode="decimal" value={f.bioR} onChange={(e) => setF({ ...f, bioR: e.target.value })} /></div>
+                <div><label className="label" htmlFor="bia-xc">Reactância Xc (Ω)</label><input id="bia-xc" className="input" inputMode="decimal" value={f.bioXc} onChange={(e) => setF({ ...f, bioXc: e.target.value })} /></div>
+                <div><label className="label" htmlFor="bia-dev">Aparelho</label><input id="bia-dev" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div>
+              </div>
+              <p className="text-xs text-slate-600">{KYLE.equation}. {KYLE.population}. Use R e Xc a 50 kHz do aparelho.</p>
+            </div>
+          )}
           {f.method === "bioimpedancia" && (
             <div className="grid grid-cols-2 gap-2"><div><label className="label" htmlFor="bia">% gordura (aparelho)</label><input id="bia" className="input" inputMode="decimal" value={f.bfPct} onChange={(e) => setF({ ...f, bfPct: e.target.value })} /></div><div><label className="label" htmlFor="biad">Aparelho/protocolo</label><input id="biad" className="input" value={f.device} onChange={(e) => setF({ ...f, device: e.target.value })} /></div></div>
           )}
           <ResultGrid s={live} />
+          <Classificacao rows={classifyOf({ sex: patient.sex, age: patient.age, bmi: live.bmi, fatPct: live.fatPct, heightCm, circ: circNums, skin: skinNums })} />
         </section>
         <div className="flex gap-2"><button className="btn-primary" onClick={save}>{editing ? "Salvar alterações" : "Salvar avaliação"}</button>{editing && <button className="btn" onClick={() => { setEditing(null); setSkin({}); setCirc({}); setF((x) => ({ ...x, date: hojeSP(), weightKg: "", bfPct: "" })); }}>Cancelar</button>}</div>
       </div>
@@ -149,6 +169,7 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
             body: editing === a.id ? form : <div className="space-y-3">
               <AssessmentView a={{ status: a.status, method: methodName(a.method), weightKg: a.weightKg, bmi: a.result?.bmi ?? null, fatPct: fa, leanKg: lean, waistCm: a.circumferences.waist?.value ?? null, delta: prev ? { weightKg: d(a.weightKg, prev.weightKg), fatPct: d(fa, fp), leanKg: d(lean, leanP), waistCm: d(a.circumferences.waist?.value, prev.circumferences.waist?.value) } : null }} />
               <ResultGrid s={summaryOf(a, patient)} />
+              <Classificacao rows={(() => { const sm = summaryOf(a, patient); return classifyOf({ sex: patient.sex, age: patient.birthDate ? ageOn(patient.birthDate, new Date(a.date + "T12:00")) : null, bmi: sm.bmi, fatPct: sm.fatPct, heightCm: a.heightCm, circ: a.circumferences, skin: a.skinfolds }); })()} />
               <ResultBox a={a} />
             </div>,
             actions: editing === a.id ? undefined : <><button className="btn" onClick={() => startEdit(a)}><Pencil size={14} /> Editar</button><button className="btn-danger" onClick={() => confirm({ title: "Apagar esta avaliação?", danger: true, confirmLabel: "Apagar", message: `A avaliação de ${new Date(a.date + "T12:00").toLocaleDateString("pt-BR")} sai da linha do tempo, dos gráficos e da consulta desse dia. Fica guardada no histórico de alterações.`, onConfirm: async () => { await api(`/clinical/avaliacao/${a.id}`, { method: "DELETE" }); await load(); } })}><Trash2 size={14} /> Apagar</button></>,
@@ -177,7 +198,37 @@ function ResultGrid({ s }: { s: CompositionSummary }) {
     </div>
   );
 }
-const summaryOf = (a: Assessment, p: PatientInfo) => compositionSummary({ sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null });
+type Circ = Record<string, { right?: number | null; left?: number | null; value?: number | null } | undefined>;
+function classifyOf(x: { sex: PatientInfo["sex"]; age: number | null; bmi: number | null; fatPct: number | null; heightCm: number | null; circ: Circ; skin: Record<string, number | null | undefined> }): ClassificationRow[] {
+  return classifyAssessment({
+    sex: x.sex, ageYears: x.age, bmi: x.bmi, fatPct: x.fatPct, heightCm: x.heightCm,
+    waistCm: x.circ.waist?.value ?? null, hipCm: x.circ.hip?.value ?? null, calfCm: armOf(x.circ, "calf"),
+    armCm: armOf(x.circ), tricepsMm: x.skin.triceps ?? null, thighCm: armOf(x.circ, "thigh_medial"), thighMm: x.skin.thigh ?? null, calfMm: x.skin.calf ?? null,
+  });
+}
+const TONE: Record<ClassificationRow["tone"], string> = { adequado: "text-brand-700", atencao: "text-amber-600", risco: "text-red-600", info: "text-slate-500" };
+/** Recomendação (faixa de referência) e situação de cada resultado. Só o nutricionista vê (não vai para o app nem para o PDF). */
+function Classificacao({ rows }: { rows: ClassificationRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="overflow-x-auto rounded-2xl bg-white/50 p-3" data-testid="classificacao">
+      <div className="mb-1 flex items-baseline justify-between gap-2"><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Recomendação e situação</span><span className="text-[10px] text-slate-400">só você vê</span></div>
+      <table className="num w-full min-w-[520px] text-sm">
+        <thead><tr className="text-left text-[11px] text-slate-500"><th className="py-1 font-semibold">Resultado</th><th className="px-2 text-right font-semibold">Valor</th><th className="px-2 font-semibold">Recomendação</th><th className="font-semibold">Situação</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.key} className="border-t border-navy-900/[0.06] align-top" data-testid={`class-${r.key}`} title={`Referência: ${r.source}`}>
+            <td className="py-1.5 pr-2">{r.label}</td>
+            <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold">{r.value === null ? "—" : `${fmt(r.value, r.dec)}${r.unit ? ` ${r.unit}` : ""}`}</td>
+            <td className="px-2 py-1.5 text-slate-600">{r.reference}</td>
+            <td className={`py-1.5 font-semibold ${TONE[r.tone]}`}>{r.situation}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <p className="mt-1 text-[10px] text-slate-400">Referências: IMC OMS (1998) e Lipschitz (1994) para idosos; % de gordura Lohman (1992); cintura OMS (1998); RCQ OMS (2008); áreas do braço Frisancho (1981), AMB corrigida por Heymsfield (1982); panturrilha OMS (1995); massa muscular Lee (2000) e Janssen (2004). Passe o mouse na linha para ver a fonte.</p>
+    </div>
+  );
+}
+const summaryOf = (a: Assessment, p: PatientInfo) => compositionSummary({ sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null, weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: a.skinfolds, abdomenCm: a.circumferences.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null, bioR: a.bioimpedance?.resistance ?? null, bioXc: a.bioimpedance?.reactance ?? null });
 /** Altura em metros com a vírgula automática: 175 → 1,75 */
 function maskHeight(s: string): string { const d = s.replace(/\D/g, "").slice(0, 3); return d.length <= 1 ? d : `${d[0]},${d.slice(1)}`; }
 

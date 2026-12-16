@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { clonePlan, computeDay, emptyPlan, checkSlot, type PlanDocument, type Totals, type TargetInput } from "@porcao/core";
 import { db } from "../client";
 import { dietPlans, planVersions, targets, dayTemplates, patients } from "../schema";
-import { assertPatientAccess, audit, Conflict, Invalid, NotFound, requireNutritionist, type Actor } from "./context";
+import { assertPatientAccess, audit, Conflict, Invalid, markConsultationDone, NotFound, requireNutritionist, type Actor } from "./context";
 import { latestRestrictions } from "./patients";
 import { professionalDataOf } from "./settings";
 
@@ -119,7 +119,7 @@ export async function publish(actor: Actor, planId: string, opts: { idempotencyK
   const target = plan.targetId ? await db.query.targets.findFirst({ where: eq(targets.id, plan.targetId) }) : null;
   const latestT = await db.query.targets.findFirst({ where: and(eq(targets.patientId, plan.patientId), isNull(targets.deletedAt)), orderBy: desc(targets.createdAt) });
   const validFrom = opts.validFrom ?? new Date().toISOString().slice(0, 10);
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const last = await tx.query.planVersions.findFirst({ where: eq(planVersions.planId, planId), orderBy: desc(planVersions.versionNumber) });
     try {
       const [v] = await tx.insert(planVersions).values({
@@ -139,6 +139,9 @@ export async function publish(actor: Actor, planId: string, opts: { idempotencyK
       throw e;
     }
   });
+  // Plano salvo no dia de uma consulta marcada = consulta realizada (pedido do Jorge, 16/12)
+  if (!res.duplicate) await markConsultationDone(plan.patientId, validFrom);
+  return res;
 }
 
 /** Versão vigente numa data: a publicada mais recente com validFrom <= data. */

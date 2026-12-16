@@ -54,6 +54,8 @@ export async function schedule(actor: Actor, a: AppointmentInput, ignoreId?: str
     modality: allDay ? "presencial" : a.modality ?? "presencial", notes: a.notes?.trim() || null,
     videoRoom: !allDay && a.modality === "online" ? crypto.randomUUID() : null,
     ...(a.status ? { status: a.status } : {}),
+    // Previsão de retorno nova já nasce como "Paciente avisado" (pedido do Jorge, 16/12)
+    ...(kind === "previsao" && !ignoreId && (!a.status || a.status === "agendada") ? { status: "confirmada" as const } : {}),
   };
   let row;
   if (ignoreId) {

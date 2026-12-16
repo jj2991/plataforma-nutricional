@@ -3,7 +3,7 @@
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
 import { auth, clinic, consultationsSvc, settingsSvc, diary, photosSvc, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
-import { calculateEnergy, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
+import { AVERAGE_ID, calculateEnergy, calculateEnergyAverage, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
   actor: Actor | null;
@@ -56,6 +56,8 @@ export const ROUTES: Record<string, Handler> = {
   "POST /patients/:id/invite": async ({ actor, params }) => patientsSvc.invitePatient(actor, params.id),
   "GET /patients/:id/app-access": async ({ actor, params }) => patientsSvc.getAppAccess(actor, params.id),
   "PUT /patients/:id/app-access": async ({ actor, params, body }) => patientsSvc.setAppAccess(actor, params.id, body ?? {}),
+  "PUT /patients/:id/app-credentials": async ({ actor, params, body }) => patientsSvc.setAppCredentials(actor, params.id, body ?? {}),
+  "POST /patients/:id/app-password": async ({ actor, params }) => patientsSvc.revealAppPassword(actor, params.id),
   "POST /patients/:id/reveal-cpf": async ({ actor, params }) => ({ cpf: await patientsSvc.revealCpf(actor, params.id) }),
   "GET /patients/:id/anamnesis": async ({ actor, params }) => patientsSvc.anamnesisHistory(actor, params.id),
   "POST /patients/:id/anamnesis": async ({ actor, params, body }) => patientsSvc.saveAnamnesis(actor, params.id, body.data, body.changeNote, body.date || undefined, body.editId || undefined),
@@ -66,14 +68,18 @@ export const ROUTES: Record<string, Handler> = {
   "POST /patients/:id/photos": async ({ actor, params, body }) => patientsSvc.addPhoto(actor, params.id, body),
   "GET /patients/:id/target": async ({ actor, params }) => patientsSvc.latestTarget(actor, params.id),
   "POST /patients/:id/target": async ({ actor, params, body }) => {
+    const opts = {
+      activityLevel: body.activityLevel || undefined,
+      activityFactor: body.activityFactor ? Number(body.activityFactor) : undefined,
+      injuryFactor: body.injuryFactor ? Number(body.injuryFactor) : undefined,
+      activities: body.activities ?? [],
+      adjustmentKcal: Number(body.adjustmentKcal ?? 0),
+      pregnancy: body.pregnancy?.trimester ? { trimester: Number(body.pregnancy.trimester) as 1 | 2 | 3, reference: body.pregnancy.reference === "fao_2004" ? "fao_2004" as const : "iom_2005" as const } : null,
+    };
     const energy = body.method === "formula"
-      ? calculateEnergy(body.formulaId, body.params, {
-          activityLevel: body.activityLevel || undefined,
-          activityFactor: body.activityFactor ? Number(body.activityFactor) : undefined,
-          injuryFactor: body.injuryFactor ? Number(body.injuryFactor) : undefined,
-          activities: body.activities ?? [],
-          adjustmentKcal: Number(body.adjustmentKcal ?? 0),
-        })
+      ? body.formulaId === AVERAGE_ID
+        ? (({ skipped: _s, ...e }) => e)(calculateEnergyAverage(Array.isArray(body.formulaIds) ? body.formulaIds : [], body.params, opts))
+        : calculateEnergy(body.formulaId, body.params, opts)
       : manualEnergy(Number(body.energyKcal), body.manual ?? null);
     return patientsSvc.saveTarget(actor, params.id, energy, { ...body.input, energyKcal: energy.targetKcal }, body.date || undefined, body.editId || undefined);
   },

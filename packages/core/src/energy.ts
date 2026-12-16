@@ -195,8 +195,9 @@ export const FORMULAS: FormulaDef[] = [
       : 447.593 + 9.247 * p.weightKg + 3.098 * p.heightCm - 4.33 * p.ageYears,
   },
   {
-    id: "cunningham_1980", version: 1, name: "Cunningham (1980)", kind: "TMB", hidden: true,
-    source: "Cunningham JJ. Am J Clin Nutr. 1980;33(11):2372-4.", population: "Adultos; usada em atletas por depender da massa livre de gordura",
+    // Voltou para a lista a pedido do Jorge (16/12)
+    id: "cunningham_1980", version: 1, name: "Cunningham (1980)", kind: "TMB",
+    source: "Cunningham JJ. A reanalysis of the factors influencing basal metabolic rate in normal adults. Am J Clin Nutr. 1980;33(11):2372-4.", population: "Adultos; muito usada em atletas por depender da massa livre de gordura (MLG)",
     params: ["fatFreeMassKg"], units: "massa livre de gordura kg → kcal/dia",
     compute: (p) => 500 + 22 * (p.fatFreeMassKg ?? NaN),
   },
@@ -224,6 +225,24 @@ export interface EnergyCalculation {
   warnings?: string[];
   /** Cálculo manual: valor direto, regra de bolso (kcal/kg) ou gramas por quilo de cada macro */
   manual?: ManualEnergy | null;
+  /** Gestante: adicional energético do trimestre (já somado ao GET) */
+  pregnancy?: (Pregnancy & { kcal: number }) | null;
+  /** formulaId "media": resultado de cada fórmula comparada (TMB/GET já com atividade, injúria e gestação) */
+  average?: { formulaId: string; name: string; bmrKcal: number | null; teeKcal: number }[] | null;
+}
+
+// ───── Gestante (pedido do Jorge, 16/12) ─────
+export type PregnancyReference = "iom_2005" | "fao_2004";
+export interface Pregnancy { trimester: 1 | 2 | 3; reference: PregnancyReference }
+export const PREGNANCY_REFERENCES: { id: PregnancyReference; name: string; kcal: [number, number, number]; source: string }[] = [
+  { id: "iom_2005", name: "IOM (2005): +0 / +340 / +452 kcal", kcal: [0, 340, 452],
+    source: "Institute of Medicine. Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids. Washington (DC): National Academies Press; 2005. EER da gestante = EER da não gestante + adicional do trimestre." },
+  { id: "fao_2004", name: "FAO/OMS/UNU (2004): +85 / +285 / +475 kcal", kcal: [85, 285, 475],
+    source: "FAO/WHO/UNU. Human energy requirements. Report of a Joint FAO/WHO/UNU Expert Consultation. Rome; 2004 (FAO Food and Nutrition Technical Report Series 1)." },
+];
+export function pregnancyKcal(p: Pregnancy): number {
+  const ref = PREGNANCY_REFERENCES.find((r) => r.id === p.reference) ?? PREGNANCY_REFERENCES[0];
+  return ref.kcal[Math.min(3, Math.max(1, p.trimester)) - 1];
 }
 export type ManualEnergy =
   | { mode: "kcal" }
@@ -237,6 +256,8 @@ export interface EnergyOptions {
   injuryFactor?: number;
   activities?: ActivityEntry[];
   adjustmentKcal?: number;
+  /** Gestante: soma o adicional do trimestre ao GET (use o peso pré-gestacional) */
+  pregnancy?: Pregnancy | null;
 }
 
 /**
@@ -270,13 +291,44 @@ export function calculateEnergy(formulaId: string, params: EnergyParams, opts: E
     bmr = f.compute(params);
     tee = bmr * factor * injury + activitiesKcal;
   }
+  const preg = o.pregnancy && params.sex === "F" ? { ...o.pregnancy, kcal: pregnancyKcal(o.pregnancy) } : null;
+  if (preg) tee += preg.kcal;
   const adjustment = o.adjustmentKcal ?? 0;
   return {
     method: "formula", formulaId: f.id, formulaVersion: f.version, params, bmrKcal: bmr,
     activityLevel: level?.id ?? null, activityFactor: f.kind === "GET" ? null : factor,
     activities, activitiesKcal, injuryFactor: injury, teeKcal: tee, adjustmentKcal: adjustment,
-    targetKcal: tee + adjustment, warnings,
+    targetKcal: tee + adjustment, warnings, pregnancy: preg,
   };
+}
+
+/** Compara várias fórmulas com os mesmos dados e usa a média (pedido do Jorge, 16/12). Fórmulas sem dados suficientes ficam de fora. */
+export const AVERAGE_ID = "media";
+export function calculateEnergyAverage(formulaIds: string[], params: EnergyParams, opts: EnergyOptions): EnergyCalculation & { skipped: { formulaId: string; error: string }[] } {
+  const ok: EnergyCalculation[] = []; const skipped: { formulaId: string; error: string }[] = [];
+  for (const id of [...new Set(formulaIds)]) {
+    try { ok.push(calculateEnergy(id, params, { ...opts, adjustmentKcal: 0 })); } catch (e) { skipped.push({ formulaId: id, error: (e as Error).message }); }
+  }
+  if (!ok.length) throw new Error(skipped[0]?.error ?? "Escolha ao menos uma fórmula para a média");
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const bmrs = ok.map((x) => x.bmrKcal).filter((x): x is number => typeof x === "number");
+  const tee = mean(ok.map((x) => x.teeKcal ?? 0));
+  const adjustment = opts.adjustmentKcal ?? 0;
+  return {
+    method: "formula", formulaId: AVERAGE_ID, formulaVersion: 1, params, bmrKcal: bmrs.length ? mean(bmrs) : null,
+    activityLevel: ok[0].activityLevel ?? null, activityFactor: ok.find((x) => x.activityFactor != null)?.activityFactor ?? null,
+    activities: ok[0].activities, activitiesKcal: ok[0].activitiesKcal, injuryFactor: ok[0].injuryFactor, teeKcal: tee,
+    adjustmentKcal: adjustment, targetKcal: tee + adjustment, pregnancy: ok[0].pregnancy ?? null,
+    warnings: [...new Set(ok.flatMap((x) => (x.warnings ?? []).map((w) => `${findFormula(x.formulaId ?? "")?.name}: ${w}`)))],
+    average: ok.map((x) => ({ formulaId: x.formulaId!, name: findFormula(x.formulaId!)?.name ?? x.formulaId!, bmrKcal: x.bmrKcal ?? null, teeKcal: x.teeKcal ?? 0 })),
+    skipped,
+  };
+}
+/** Nome do cálculo para telas e resumo (fórmula, média de fórmulas ou manual). */
+export function energyFormulaLabel(e: Pick<EnergyCalculation, "method" | "formulaId" | "average" | "pregnancy" | "manual">): string {
+  if (e.method === "manual") return manualEnergyLabel(e);
+  const base = e.formulaId === AVERAGE_ID ? `Média de ${e.average?.length ?? 0} fórmulas (${(e.average ?? []).map((x) => x.name).join(", ")})` : findFormula(e.formulaId ?? "")?.name ?? e.formulaId ?? "";
+  return e.pregnancy ? `${base} · gestante ${e.pregnancy.trimester}º trimestre (+${Math.round(e.pregnancy.kcal)} kcal)` : base;
 }
 
 /** Faixas de PAL das equações EER 2023 para adultos. */

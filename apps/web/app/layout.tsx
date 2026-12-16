@@ -4,7 +4,9 @@ import { THEME_BOOT } from "@/lib/theme-boot";
 
 export const metadata: Metadata = {
   title: "Roni Cardoso",
-  description: "Plataforma de atendimento nutricional",
+  // Cartão do link no WhatsApp (pedido do Jorge, 16/12): "Nutri. Roni Cardoso App".
+  description: "Nutri. Roni Cardoso App",
+  openGraph: { title: "Nutri. Roni Cardoso App", description: "Nutri. Roni Cardoso App", siteName: "Nutri. Roni Cardoso App", type: "website", locale: "pt_BR", images: [{ url: "/app/icon-512.png", width: 512, height: 512, alt: "Nutri. Roni Cardoso" }] },
   applicationName: "Ntr. Roni Cardoso",
   // Salvo na tela de início: nome "Ntr. Roni Cardoso", ícone verde com o logo branco e tela cheia
   // (o conteúdo vai até o topo, atrás da barra de status, como em app nativo).

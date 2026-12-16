@@ -19,6 +19,7 @@ export function AnamneseView({ data }: { data: Anamnesis }) {
   const rows: [string, string][] = [
     ["Objetivo", data.objective],
     ["Exercício", data.exercise.filter((x) => x.modality).map((x) => `${x.modality}${x.frequencyPerWeek ? ` ${x.frequencyPerWeek}x/sem` : ""}${x.durationMin ? ` · ${x.durationMin} min` : ""}${x.notes ? ` (${x.notes})` : ""}`).join("; ")],
+    ["Exercício (anotações)", data.exerciseNotes ?? ""],
     ["Patologias", data.conditions],
     ["Medicamentos", data.medications],
     ["Intestino", [data.bowel.timesPerWeek != null ? `${data.bowel.timesPerWeek}x/semana` : "", data.bowel.notes].filter(Boolean).join(" · ")],
@@ -89,7 +90,7 @@ const joinNonEmpty = (xs: (string | null | undefined)[], sep = " · ") => xs.map
 export function AnamneseResumo({ data }: { data: Anamnesis }) {
   const rows: [string, string][] = [
     ["Objetivo", data.objective],
-    ["Treino", data.exercise.filter((x) => x.modality).map((x) => `${x.modality}${x.frequencyPerWeek ? ` ${x.frequencyPerWeek}x/sem` : ""}`).join(", ")],
+    ["Treino", data.exercise.filter((x) => x.modality).map((x) => `${x.modality}${x.frequencyPerWeek ? ` ${x.frequencyPerWeek}x/sem` : ""}`).join(", ") + (data.exerciseNotes ? `${data.exercise.some((x) => x.modality) ? " · " : ""}${data.exerciseNotes}` : "")],
     ["Saúde", joinNonEmpty([data.conditions, data.medications])],
     ["Suplementos", data.supplements],
     ["Restrições", joinNonEmpty([data.allergies.join(", "), data.intolerances.join(", ")], "; ")],

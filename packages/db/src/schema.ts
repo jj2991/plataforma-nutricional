@@ -107,6 +107,10 @@ export const patients = pgTable("patients", {
   /** { mode: "manual" | "dias" | "apos_previsao", days } — "dias": X dias a partir de appAccessFrom; "apos_previsao": X dias após a última previsão de retorno */
   appAccessRule: jsonb("app_access_rule").$type<{ mode: "manual" | "dias" | "apos_previsao"; days: number }>(),
   appAccessFrom: timestamp("app_access_from", { withTimezone: true }),
+  /** Login manual do app (pedido do Jorge, 16/12). Vazio = e-mail do cadastro. Guardado em minúsculas. */
+  appLogin: text("app_login"),
+  /** Senha manual do app, criptografada (AES-256-GCM, como o CPF) para o convite poder mostrá-la. Vazio = CPF do cadastro. */
+  appPasswordEnc: text("app_password_enc"),
   consentDataAt: timestamp("consent_data_at", { withTimezone: true }),
   consentPhotosAt: timestamp("consent_photos_at", { withTimezone: true }),
   createdAt: createdAt(),
@@ -177,7 +181,7 @@ export const assessments = pgTable("assessments", {
   circumferences: jsonb("circumferences").$type<Record<string, { right?: number | null; left?: number | null; value?: number | null; point?: string | null }>>().notNull().default({}),
   method: text("method"), // "JP7" | "bioimpedancia" | "manual"
   skinfolds: jsonb("skinfolds").$type<Record<string, number | null>>().notNull().default({}),
-  bioimpedance: jsonb("bioimpedance").$type<{ device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string } | null>(),
+  bioimpedance: jsonb("bioimpedance").$type<{ device?: string; bodyFatPct?: number; fatFreeMassKg?: number; waterPct?: number; notes?: string; resistance?: number; reactance?: number } | null>(),
   result: jsonb("result").$type<Record<string, unknown> | null>(),
   status: text("status", { enum: ["parcial", "completa"] }).notNull(),
   sharedWithPatient: boolean("shared_with_patient").notNull().default(false),

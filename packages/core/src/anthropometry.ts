@@ -352,6 +352,8 @@ export interface CompositionSummary {
 export function compositionSummary(input: {
   sex: Sex | null; ageYears: number | null; weightKg?: number | null; heightCm?: number | null; method?: string | null;
   skinfolds?: SkinfoldValues; abdomenCm?: number | null; bioFatPct?: number | null;
+  /** Resistência e reactância (ohms, 50 kHz) para a equação de Kyle (bioimpedância em idosos) */
+  bioR?: number | null; bioXc?: number | null;
   /** % de gordura já calculado em outro sistema (ex.: importado do Dietbox), usado quando a fórmula não pode rodar */
   knownFatPct?: number | null;
 }): CompositionSummary {
@@ -373,6 +375,14 @@ export function compositionSummary(input: {
     const r = weltman({ sex, abdomenCm: input.abdomenCm, weightKg: w, heightCm: h });
     methodLabel = WELTMAN.label;
     if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
+  } else if (m === "DEURENBERG") {
+    methodLabel = DEURENBERG.label;
+    const r = deurenberg({ sex, ageYears: age, bmi: b });
+    if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
+  } else if (m === "KYLE_BIA") {
+    methodLabel = KYLE.label;
+    const r = kyleBia({ sex, weightKg: w, heightCm: h, resistance: input.bioR, reactance: input.bioXc });
+    if (r.status === "completa") fatPct = r.bodyFatPct; else missing = r.missing;
   } else if (m === "bioimpedancia") {
     methodLabel = "Bioimpedância";
     if (typeof input.bioFatPct === "number") fatPct = input.bioFatPct; else missing = ["% de gordura do aparelho"];
@@ -385,4 +395,138 @@ export function compositionSummary(input: {
     fatPct, leanPct: fatPct !== null ? 100 - fatPct : null, fatKg, leanKg: fatKg !== null && w ? w - fatKg : null,
     skinfoldSumMm: sum.count ? sum.sumMm : null, skinfoldCount: sum.count, methodLabel, missing,
   };
+}
+
+
+// ───── Fórmulas para idosos (pedido do Jorge, 16/12) ─────
+/** Rótulo de qualquer método de composição (dobras, circunferência, idosos, bioimpedância). */
+export function compositionMethodLabel(m: string | null | undefined): string {
+  if (!m) return "Não avaliada";
+  if (m === "WELTMAN") return WELTMAN.label;
+  if (m === "DEURENBERG") return DEURENBERG.label;
+  if (m === "KYLE_BIA") return KYLE.label;
+  if (m === "bioimpedancia") return "Bioimpedância";
+  return findSkinfoldProtocol(m)?.label ?? m;
+}
+export const ELDERLY_AGE = 60;
+
+/** Deurenberg: % de gordura pelo IMC, idade e sexo. Validada de 7 a 83 anos, inclusive idosos. */
+export const DEURENBERG = {
+  label: "Deurenberg (IMC e idade, idosos)",
+  equation: "%G = 1,2·IMC + 0,23·idade − 10,8·sexo − 5,4 (sexo: homem = 1, mulher = 0)",
+  source: "Deurenberg P, Weststrate JA, Seidell JC. Body mass index as a measure of body fatness: age- and sex-specific prediction formulas. Br J Nutr. 1991;65(2):105-14.",
+  population: "1.229 pessoas de 7 a 83 anos (adultos e idosos)",
+} as const;
+export type SimpleFatResult = { status: "parcial"; missing: string[] } | { status: "completa"; bodyFatPct: number; fatFreeMassKg?: number };
+export function deurenberg(i: { sex: Sex | null; ageYears: number | null; bmi: number | null }): SimpleFatResult {
+  const missing = [!i.sex && "sexo no cadastro", i.ageYears == null && "data de nascimento no cadastro", !i.bmi && "peso e altura"].filter(Boolean) as string[];
+  if (missing.length) return { status: "parcial", missing };
+  return { status: "completa", bodyFatPct: 1.2 * i.bmi! + 0.23 * i.ageYears! - 10.8 * (i.sex === "M" ? 1 : 0) - 5.4 };
+}
+
+/** Kyle (equação de Genebra): massa livre de gordura por bioimpedância (R e Xc a 50 kHz). Validada de 22 a 94 anos. */
+export const KYLE = {
+  label: "Bioimpedância: Kyle (R e Xc, idosos)",
+  equation: "MLG = −4,104 + 0,518·altura²/R + 0,231·peso + 0,130·Xc + 4,229·sexo (altura em cm; sexo: homem = 1)",
+  source: "Kyle UG, Genton L, Karsegard L, Slosman DO, Pichard C. Single prediction equation for bioelectrical impedance analysis in adults aged 20–94 years. Nutrition. 2001;17(3):248-53.",
+  population: "Adultos de 22 a 94 anos (343 pessoas saudáveis, validada com DEXA)",
+} as const;
+export function kyleBia(i: { sex: Sex | null; weightKg: number | null; heightCm: number | null; resistance?: number | null; reactance?: number | null }): SimpleFatResult {
+  const missing = [!i.sex && "sexo no cadastro", !i.weightKg && "peso", !i.heightCm && "altura", !(i.resistance && i.resistance > 0) && "resistência (R)", !(i.reactance && i.reactance > 0) && "reactância (Xc)"].filter(Boolean) as string[];
+  if (missing.length) return { status: "parcial", missing };
+  const ffm = -4.104 + (0.518 * i.heightCm! ** 2) / i.resistance! + 0.231 * i.weightKg! + 0.13 * i.reactance! + 4.229 * (i.sex === "M" ? 1 : 0);
+  return { status: "completa", bodyFatPct: ((i.weightKg! - ffm) / i.weightKg!) * 100, fatFreeMassKg: ffm };
+}
+
+/**
+ * Lee: massa muscular esquelética por circunferências corrigidas pelas dobras (braço, coxa média, panturrilha).
+ * MME = altura·(0,00744·CBc² + 0,00088·CCc² + 0,00441·CPc²) + 2,4·sexo − 0,048·idade + 7,8 (altura em m, sexo: homem = 1; ajuste étnico não aplicado).
+ */
+export const LEE_SOURCE = "Lee RC, Wang Z, Heo M, Ross R, Janssen I, Heymsfield SB. Total-body skeletal muscle mass: development and cross-validation of anthropometric prediction models. Am J Clin Nutr. 2000;72(3):796-803.";
+export function leeMuscleMass(i: { sex: Sex | null; ageYears: number | null; heightCm: number | null; armCm?: number | null; tricepsMm?: number | null; thighCm?: number | null; thighMm?: number | null; calfCm?: number | null; calfMm?: number | null }): number | null {
+  if (!i.sex || i.ageYears == null || !i.heightCm || !i.armCm || !i.tricepsMm || !i.thighCm || !i.thighMm || !i.calfCm || !i.calfMm) return null;
+  const c = (g: number, mm: number) => g - Math.PI * (mm / 10);
+  const arm = c(i.armCm, i.tricepsMm), thigh = c(i.thighCm, i.thighMm), calf = c(i.calfCm, i.calfMm);
+  return (i.heightCm / 100) * (0.00744 * arm ** 2 + 0.00088 * thigh ** 2 + 0.00441 * calf ** 2) + 2.4 * (i.sex === "M" ? 1 : 0) - 0.048 * i.ageYears + 7.8;
+}
+
+// ───── Braço: área muscular e área de gordura ─────
+/**
+ * CMB = CB − π·DCT; AMB = (CB − π·DCT)² / 4π (Frisancho, 1981); AMB corrigida (Heymsfield, 1982): −10 cm² homens, −6,5 cm² mulheres.
+ * AGB = área total do braço (CB²/4π) − AMB. CB em cm, dobra tricipital (DCT) em mm.
+ */
+export function armAreas(armCm: number | null | undefined, tricepsMm: number | null | undefined, sex: Sex | null): { cmb: number; amb: number; ambCorrected: number | null; agb: number } | null {
+  if (!armCm || !tricepsMm || armCm <= 0 || tricepsMm <= 0) return null;
+  const t = tricepsMm / 10;
+  const cmb = armCm - Math.PI * t;
+  const amb = cmb ** 2 / (4 * Math.PI);
+  const total = armCm ** 2 / (4 * Math.PI);
+  return { cmb, amb, ambCorrected: sex ? amb - (sex === "M" ? 10 : 6.5) : null, agb: total - amb };
+}
+/** Braço usado nas contas: braço relaxado direito (ou esquerdo, se só ele foi medido). */
+export const armOf = (c: Record<string, { right?: number | null; left?: number | null; value?: number | null } | undefined> | null | undefined, k = "arm_relaxed") =>
+  c?.[k]?.right ?? c?.[k]?.left ?? c?.[k]?.value ?? null;
+
+// ───── Classificação dos resultados (só o nutricionista vê) ─────
+export type Situation = "adequado" | "atencao" | "risco" | "info";
+export interface ClassificationRow { key: string; label: string; value: number | null; unit: string; dec: number; reference: string; situation: string; tone: Situation; source: string }
+
+/**
+ * "Recomendação" (faixa de referência) e "Situação" de cada resultado da avaliação, por tabelas de referência:
+ * IMC — OMS (1998) para adultos e Lipschitz (1994) para idosos; % de gordura — Lohman (1992);
+ * cintura — OMS (1998); RCQ — OMS (2008); panturrilha em idosos — OMS (1995).
+ */
+export function classifyAssessment(i: {
+  sex: Sex | null; ageYears: number | null; bmi: number | null; fatPct: number | null;
+  waistCm?: number | null; hipCm?: number | null; calfCm?: number | null;
+  armCm?: number | null; tricepsMm?: number | null; heightCm?: number | null; thighCm?: number | null; thighMm?: number | null; calfMm?: number | null;
+}): ClassificationRow[] {
+  const rows: ClassificationRow[] = [];
+  const old = i.ageYears != null && i.ageYears >= ELDERLY_AGE;
+  const sx = i.sex;
+  if (i.bmi) {
+    const b = i.bmi;
+    if (old) rows.push({ key: "imc", label: "IMC (idoso)", value: b, unit: "kg/m²", dec: 1, reference: "22 a 27 kg/m²",
+      situation: b < 22 ? "Baixo peso" : b <= 27 ? "Eutrofia" : "Sobrepeso", tone: b < 22 || b > 27 ? "atencao" : "adequado", source: "Lipschitz DA. Prim Care. 1994;21(1):55-67." });
+    else rows.push({ key: "imc", label: "IMC", value: b, unit: "kg/m²", dec: 1, reference: "18,5 a 24,9 kg/m²",
+      situation: bmiClass(b), tone: b < 18.5 ? "atencao" : b < 25 ? "adequado" : b < 30 ? "atencao" : "risco", source: "OMS. Obesity: preventing and managing the global epidemic. 1998." });
+  }
+  if (i.fatPct != null && sx) {
+    const f = i.fatPct;
+    const [lo, avg, hi] = sx === "M" ? [5, 15, 25] : [8, 23, 32];
+    const [ab, ac] = sx === "M" ? ["6 a 14%", "16 a 24%"] : ["9 a 22%", "24 a 31%"];
+    const sit = f <= lo ? "Risco de doenças associadas à desnutrição" : Math.round(f) < avg ? "Abaixo da média" : Math.round(f) === avg ? "Média" : f < hi ? "Acima da média" : "Risco de doenças associadas à obesidade";
+    rows.push({ key: "pmg", label: "% de gordura", value: f, unit: "%", dec: 1, reference: `Média ${avg}% (abaixo da média ${ab}; acima ${ac})`,
+      situation: sit, tone: f <= lo || f >= hi ? "risco" : Math.round(f) > avg ? "atencao" : "adequado", source: "Lohman TG. Advances in body composition assessment. Human Kinetics; 1992." });
+  }
+  if (i.waistCm && sx) {
+    const w = i.waistCm; const [a, b] = sx === "M" ? [94, 102] : [80, 88];
+    rows.push({ key: "cintura", label: "Circunferência da cintura", value: w, unit: "cm", dec: 1, reference: `abaixo de ${a} cm`,
+      situation: w < a ? "Sem risco aumentado" : w < b ? "Risco aumentado" : "Risco muito aumentado", tone: w < a ? "adequado" : w < b ? "atencao" : "risco", source: "OMS. Obesity: preventing and managing the global epidemic. 1998." });
+  }
+  const rcq = waistHipRatio(i.waistCm, i.hipCm);
+  if (rcq && sx) {
+    const cut = sx === "M" ? 0.9 : 0.85;
+    rows.push({ key: "rcq", label: "Razão cintura/quadril", value: rcq, unit: "", dec: 2, reference: `abaixo de ${String(cut).replace(".", ",")}`,
+      situation: rcq < cut ? "Sem risco aumentado" : "Risco cardiometabólico aumentado", tone: rcq < cut ? "adequado" : "risco", source: "OMS. Waist circumference and waist-hip ratio: report of a WHO expert consultation. 2008." });
+  }
+  const arm = armAreas(i.armCm, i.tricepsMm, sx);
+  if (arm) {
+    rows.push({ key: "amb", label: arm.ambCorrected != null ? "Área muscular do braço (corrigida)" : "Área muscular do braço", value: arm.ambCorrected ?? arm.amb, unit: "cm²", dec: 1, reference: "percentil 15 a 85 (Frisancho, por idade)", situation: "Comparar com a tabela de percentis", tone: "info", source: "Frisancho AR. Am J Clin Nutr. 1981;34(11):2540-5. Correção: Heymsfield SB et al. Am J Clin Nutr. 1982;36(4):680-90." });
+    rows.push({ key: "agb", label: "Área de gordura do braço", value: arm.agb, unit: "cm²", dec: 1, reference: "percentil 15 a 85 (Frisancho, por idade)", situation: "Comparar com a tabela de percentis", tone: "info", source: "Frisancho AR. Am J Clin Nutr. 1981;34(11):2540-5." });
+  }
+  if (old && i.calfCm) {
+    rows.push({ key: "panturrilha", label: "Panturrilha (idoso)", value: i.calfCm, unit: "cm", dec: 1, reference: "31 cm ou mais",
+      situation: i.calfCm >= 31 ? "Adequada" : "Indica perda de massa muscular", tone: i.calfCm >= 31 ? "adequado" : "risco", source: "OMS. Physical status: the use and interpretation of anthropometry. 1995." });
+  }
+  const mme = leeMuscleMass({ sex: sx, ageYears: i.ageYears, heightCm: i.heightCm ?? null, armCm: i.armCm, tricepsMm: i.tricepsMm, thighCm: i.thighCm, thighMm: i.thighMm, calfCm: i.calfCm, calfMm: i.calfMm });
+  if (mme && i.heightCm) {
+    const idx = mme / (i.heightCm / 100) ** 2;
+    // Janssen 2004: índice de músculo esquelético (kg/m²); risco alto ≤ 8,50 (H) / 5,75 (M), moderado ≤ 10,75 / 6,75
+    const [high, mod] = sx === "M" ? [8.5, 10.75] : [5.75, 6.75];
+    const br = (x: number) => x.toFixed(2).replace(".", ",");
+    rows.push({ key: "mme", label: "Massa muscular esquelética (Lee)", value: mme, unit: "kg", dec: 1, reference: `índice acima de ${br(mod)} kg/m² (atual: ${br(idx)})`,
+      situation: idx <= high ? "Sarcopenia: risco alto" : idx <= mod ? "Sarcopenia: risco moderado" : "Adequada", tone: idx <= high ? "risco" : idx <= mod ? "atencao" : "adequado", source: `${LEE_SOURCE} Pontos de corte: Janssen I et al. Am J Epidemiol. 2004;159(4):413-21.` });
+  }
+  return rows;
 }

@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Copy, MessageCircle, Pencil } from "lucide-react";
+import { Copy, KeyRound, MessageCircle, Pencil } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import type { PatientInfo } from "./PatientChart";
 import { waPhone } from "./Comparador";
 
 type Mode = "manual" | "dias" | "apos_previsao";
-interface AccessState { enabled: boolean; rule: { mode: Mode; days: number }; from: string | null; expiresAt: string | null; forecastDate: string | null; active: boolean; login?: { email: string | null; missing: string[] } }
+interface AccessState { enabled: boolean; rule: { mode: Mode; days: number }; from: string | null; expiresAt: string | null; forecastDate: string | null; active: boolean; login?: { email: string | null; manualLogin?: boolean; manualPassword?: boolean; missing: string[] } }
 const br = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00` : iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export function Acesso({ patient, role }: { patient: PatientInfo; role: string }) {
@@ -52,7 +52,7 @@ function AppAccess({ patient }: { patient: PatientInfo }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">Acesso ao aplicativo</h3>
-          {s?.login && !s.login.missing.length && <p className="text-slate-600" data-testid="acesso-login">Login: <b>{s.login.email}</b> · Senha: <b>CPF do cadastro</b> (só os números)</p>}
+          {s?.login && !s.login.missing.length && <p className="text-slate-600" data-testid="acesso-login">Login: <b>{s.login.email}</b> · Senha: <b>{s.login.manualPassword ? "definida por você" : "CPF do cadastro"}</b>{s.login.manualPassword ? "" : " (só os números)"}</p>}
         </div>
         {s && (
           <button role="switch" aria-checked={s.active} data-testid="acesso-switch"
@@ -89,9 +89,43 @@ function AppAccess({ patient }: { patient: PatientInfo }) {
         <p className="mt-2 text-xs text-slate-500">A cada nova consulta (consulta marcada como realizada, ou avaliação, anamnese, gasto energético ou resumo lançados com data de hoje), o acesso é reativado e a contagem recomeça com esta mesma regra.</p>
         {dirty && <button className="btn-primary mt-2" data-testid="acesso-salvar-regra" onClick={() => save({ rule: { mode, days: Number(days) || 0 } }, "Regra salva.")}>Salvar regra</button>}
       </div>
+      {s?.login && <Credenciais patient={patient} s={s} onSaved={(x, ok) => { apply(x); setErr(""); setMsg(ok); }} onError={(e) => { setMsg(""); setErr(e); }} />}
       {s?.login && !s.login.missing.length && <Convite patient={patient} email={s.login.email!} onError={setErr} onMsg={setMsg} />}
       {msg && <p className="text-brand-700">{msg}</p>}
       {err && <p className="text-red-700">{err}</p>}
+    </div>
+  );
+}
+
+/** Login e senha definidos à mão pelo nutricionista (pedido do Jorge, 16/12). Em branco = padrão (e-mail e CPF). */
+function Credenciais({ patient, s, onSaved, onError }: { patient: PatientInfo; s: AccessState; onSaved: (x: AccessState, ok: string) => void; onError: (e: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [login, setLogin] = useState(""); const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    setLogin(s.login?.manualLogin ? s.login.email ?? "" : "");
+    setPassword(s.login?.manualPassword ? (await api<{ password: string | null }>(`/patients/${patient.id}/app-password`, { method: "POST" })).password ?? "" : "");
+    setOpen(true);
+  }
+  async function save() {
+    setBusy(true);
+    try { onSaved(await api<AccessState>(`/patients/${patient.id}/app-credentials`, { method: "PUT", body: { login, password } }), "Login e senha salvos."); setOpen(false); }
+    catch (e) { onError(e instanceof ApiError ? e.message : "Não foi possível salvar."); }
+    finally { setBusy(false); }
+  }
+  if (!open) return <button type="button" className="btn" onClick={start} data-testid="credenciais-editar"><KeyRound size={16} /> Mudar login e senha</button>;
+  return (
+    <div className="space-y-2 rounded-2xl bg-white/50 p-3" data-testid="credenciais">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Login e senha do aplicativo</div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div><label className="label" htmlFor="cred-login">Login</label><input id="cred-login" className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={patient.email ?? "ex.: joao.silva"} value={login} onChange={(e) => setLogin(e.target.value.replace(/\s/g, "").toLowerCase())} /></div>
+        <div><label className="label" htmlFor="cred-senha">Senha</label><input id="cred-senha" className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="CPF do cadastro" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+      </div>
+      <p className="text-xs text-slate-500">Deixe em branco para usar o padrão: login = e-mail do cadastro, senha = CPF (só os números).</p>
+      <div className="flex gap-2">
+        <button type="button" className="btn-primary" disabled={busy} onClick={save} data-testid="credenciais-salvar">Salvar login e senha</button>
+        <button type="button" className="btn" onClick={() => setOpen(false)}>Cancelar</button>
+      </div>
     </div>
   );
 }
@@ -100,10 +134,13 @@ function AppAccess({ patient }: { patient: PatientInfo }) {
 function Convite({ patient, email, onError, onMsg }: { patient: PatientInfo; email: string; onError: (s: string) => void; onMsg: (s: string) => void }) {
   const [busy, setBusy] = useState(false);
   async function link() {
-    const r = await api<{ path: string }>(`/patients/${patient.id}/invite`, { method: "POST" });
-    return `${location.origin}${r.path}`;
+    const r = await api<{ path: string; email: string | null; password: string | null }>(`/patients/${patient.id}/invite`, { method: "POST" });
+    return { url: `${location.origin}${r.path}`, login: r.email ?? email, password: r.password };
   }
-  const texto = (url: string) => `Olá, ${patient.fullName.split(" ")[0]}! Seu acesso ao aplicativo do seu acompanhamento nutricional está liberado.\n\nAcesse: ${url}\nLogin: ${email}\nSenha: seu CPF (só os números)\n\nNo celular, abra o link e use "Adicionar à tela de início" para ter o app sempre à mão.`;
+  // Texto do convite (pedido do Jorge, 16/12). O link fica sozinho no fim: o WhatsApp mostra o cartão
+  // "Nutri. Roni Cardoso App" e o paciente toca nele para abrir o app.
+  const texto = (x: { url: string; login: string; password: string | null }) =>
+    `Olá, ${patient.fullName.split(" ")[0]}! Seja ${patient.sex === "F" ? "bem-vinda" : "bem-vindo"} ao time! 💪🏻🔥\n\nLogin: ${x.login}\nSenha: ${x.password ?? "seu CPF (só os números)"}\n\n${x.url}`;
   async function run(kind: "copy" | "whats") {
     onError(""); onMsg(""); setBusy(true);
     // A janela do WhatsApp abre já no clique (o navegador bloqueia pop-up aberto depois de esperar a rede).

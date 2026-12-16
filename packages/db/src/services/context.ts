@@ -1,4 +1,4 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { db, type DB } from "../client";
 import { appointments, auditLog, patients, users } from "../schema";
 
@@ -112,10 +112,26 @@ export async function appAccessState(p: typeof patients.$inferSelect, d: DB = db
  * desativação marcada por último. Só para consultas de hoje em diante (lançar dado antigo não reativa).
  */
 export async function renewAppAccess(patientId: string, date?: string | Date) {
+  // Resumo novo no dia de uma consulta marcada = consulta realizada (pedido do Jorge, 16/12)
+  if (date) await markConsultationDone(patientId, date);
   if (date) {
     const ymd = typeof date === "string" ? date.slice(0, 10) : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     if (ymd < today) return;
   }
   await db.update(patients).set({ appAccessEnabled: true, appAccessFrom: new Date() }).where(eq(patients.id, patientId));
+}
+
+/**
+ * Marca como "realizada" a consulta do paciente agendada para esse dia (não cancelada), quando nasce um
+ * registro novo do Resumo nessa data: anamnese, avaliação, gasto energético, plano ou texto do dia.
+ */
+export async function markConsultationDone(patientId: string, date: string | Date) {
+  const ymd = typeof date === "string" ? date.slice(0, 10) : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return;
+  const from = new Date(`${ymd}T00:00:00-03:00`), to = new Date(from.getTime() + 864e5);
+  await db.update(appointments).set({ status: "realizada" }).where(and(
+    eq(appointments.patientId, patientId), inArray(appointments.kind, ["consulta", "retorno"]),
+    inArray(appointments.status, ["agendada", "confirmada"]), gte(appointments.startsAt, from), lt(appointments.startsAt, to),
+  ));
 }

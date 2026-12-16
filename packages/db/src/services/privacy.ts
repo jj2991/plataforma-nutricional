@@ -18,7 +18,7 @@ export async function exportPatient(actor: Actor, patientId: string) {
     db.select().from(diaryEntries).where(eq(diaryEntries.patientId, patientId)),
     db.select().from(messages).where(eq(messages.patientId, patientId)),
   ]);
-  const { cpfEncrypted, cpfHash, ...rest } = p;
+  const { cpfEncrypted, cpfHash, appPasswordEnc, ...rest } = p;
   return { exportedAt: new Date().toISOString(), patient: { ...rest, cpf: cpfEncrypted ? decrypt(cpfEncrypted) : null }, anamneses: an, assessments: as, records: rc, targets: tg, planVersions: pv, diary: di, messages: ms };
 }
 
@@ -26,7 +26,7 @@ export async function exportPatient(actor: Actor, patientId: string) {
 export async function anonymize(actor: Actor, patientId: string) {
   requireNutritionist(actor);
   await assertPatientAccess(actor, patientId, { clinical: true });
-  await db.update(patients).set({ fullName: "Paciente anonimizado", email: `anon-${patientId}@invalid`, mobile: "00000000000", cpfEncrypted: encrypt("00000000000"), cpfHash: `anon-${patientId}`, archived: true, userId: null }).where(eq(patients.id, patientId));
+  await db.update(patients).set({ fullName: "Paciente anonimizado", email: `anon-${patientId}@invalid`, mobile: "00000000000", cpfEncrypted: encrypt("00000000000"), cpfHash: `anon-${patientId}`, appLogin: null, appPasswordEnc: null, archived: true, userId: null }).where(eq(patients.id, patientId));
   await audit(actor, "anonymize", "patient", patientId, patientId);
 }
 export { auditLog };

@@ -27,6 +27,8 @@ export function shortMethod(label: string) {
     return `${who} ${m[1]} dobras`;
   }
   if (/^weltman/i.test(label)) return "Weltman";
+  if (/^deurenberg/i.test(label)) return "Deurenberg";
+  if (/kyle/i.test(label)) return "Kyle (BIA)";
   if (label === "sem composição") return "—";
   return label;
 }
@@ -78,6 +80,7 @@ export async function renderAssessmentComparisonPdf(v: { patientName: string; c:
       doc.font(FONT.B).fontSize(7.5).fillColor(COLOR.greenDark).text(g.title.toUpperCase(), M + 8, y + 9, { width: inner - 16, characterSpacing: 0.4, lineBreak: false });
       y += groupH;
       g.rows.forEach((r, k) => {
+        if (r.gapBefore) y += rowH; // linha em branco (RCQ, AMB e AGB abaixo da soma de dobras)
         ensure(rowH);
         if (k % 2 === 0) doc.rect(M, y, inner, rowH).fill(COLOR.zebra);
         if (withDelta) doc.rect(deltaX(), y, colW, rowH).fill(k % 2 === 0 ? "#eaf3eb" : "#f3f8f3");

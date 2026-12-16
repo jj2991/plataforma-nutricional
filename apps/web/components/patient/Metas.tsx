@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ACTIVITY_LEVELS, FORMULAS, INJURY_FACTORS, MACRO_KEYS, MACRO_MODE_LABEL, MACRO_MODES, NUTRIENTS, PHYSICAL_ACTIVITIES, calculateEnergy, fmt, redistributeRemaining, resolveTargets, type ActivityEntry, type ActivityLevelId, type MacroKey, type MacroMode, type TargetInput, type EnergyCalculation, manualEnergyLabel, type ManualEnergy } from "@porcao/core";
 import { Pencil, Trash2 } from "lucide-react";
-import { findFormula, compositionSummary, ageOn } from "@porcao/core";
+import { findFormula, compositionSummary, ageOn, AVERAGE_ID, calculateEnergyAverage, energyFormulaLabel, PREGNANCY_REFERENCES, type PregnancyReference } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { numToInput, parseNum } from "@/lib/num";
 import { NumberInput } from "../NumberInput";
@@ -34,6 +34,10 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
   const [gkg, setGkg] = useState(m0?.mode === "g_kg" ? { p: numToInput(m0.proteinGPerKg), c: numToInput(m0.carbohydrateGPerKg), f: numToInput(m0.lipidsGPerKg) } : { p: "2", c: "4", f: "1" });
   const [kcal, setKcal] = useState(edit ? String(Math.round(edit.input.energyKcal)) : "2000");
   const [fid, setFid] = useState(e0?.formulaId ?? "harris_benedict_1919");
+  // Média de fórmulas: quais entram na comparação (padrão: as que usam sexo, idade, peso e altura)
+  const [avgIds, setAvgIds] = useState<string[]>(e0?.average?.map((x) => x.formulaId) ?? ["harris_benedict_1919", "mifflin_st_jeor", "henry_rees_1991", "schofield_1985"]);
+  // Gestante (só pacientes do sexo feminino)
+  const [preg, setPreg] = useState<{ on: boolean; trimester: 1 | 2 | 3; reference: PregnancyReference }>({ on: !!e0?.pregnancy, trimester: e0?.pregnancy?.trimester ?? 2, reference: e0?.pregnancy?.reference ?? "iom_2005" });
   const [adj, setAdj] = useState(e0?.adjustmentKcal ? numToInput(e0.adjustmentKcal) : "0"); const [ffm, setFfm] = useState(e0?.params?.fatFreeMassKg ? numToInput(e0.params.fatFreeMassKg) : "");
   const [weight, setWeight] = useState<{ kg: string; date: string | null; note: string }>(edit ? { kg: numToInput(edit.input.referenceWeightKg), date: edit.input.referenceWeightDate ?? null, note: edit.input.referenceWeightNote ?? "peso atual" } : { kg: "", date: null, note: "peso atual" });
   const [heightM, setHeightM] = useState("");
@@ -49,15 +53,25 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
     if (!edit) api(`/patients/${patient.id}/target`).then((t) => { if (t) { setSaved(t); setMacros(t.input.macros); setKcal(String(Math.round(t.input.energyKcal))); } });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isAvg = fid === AVERAGE_ID;
   const f = formulas.find((x) => x.id === fid);
+  const needsFfm = isAvg ? avgIds.some((id) => findFormula(id)?.params.includes("fatFreeMassKg")) : !!f?.params.includes("fatFreeMassKg");
   const wKg = parseNum(weight.kg) ?? 0;
   const params = { sex: patient.sex, ageYears: patient.age, weightKg: wKg, heightCm: height ?? NaN, fatFreeMassKg: parseNum(ffm) };
-  const energyOpts = { activityLevel: level, injuryFactor: useInjury ? Number(injury) : 1, activities: acts.map(({ key, ...a }) => a), adjustmentKcal: parseNum(adj) ?? 0 };
+  const energyOpts = { activityLevel: level, injuryFactor: useInjury ? Number(injury) : 1, activities: acts.map(({ key, ...a }) => a), adjustmentKcal: parseNum(adj) ?? 0,
+    pregnancy: patient.sex === "F" && preg.on ? { trimester: preg.trimester, reference: preg.reference } : null };
   const calc = useMemo(() => {
     if (method !== "formula") return null;
     if (!params.sex || params.ageYears == null) return { ok: false as const, error: "Complete o sexo e a data de nascimento no cadastro para usar as fórmulas." };
-    try { return { ok: true as const, r: calculateEnergy(fid, { ...params, sex: params.sex, ageYears: params.ageYears }, energyOpts) }; } catch (e) { return { ok: false as const, error: (e as Error).message }; }
-  }, [method, fid, JSON.stringify(params), JSON.stringify(energyOpts)]); // eslint-disable-line react-hooks/exhaustive-deps
+    const p = { ...params, sex: params.sex, ageYears: params.ageYears };
+    try { return { ok: true as const, r: isAvg ? calculateEnergyAverage(avgIds, p, energyOpts) : calculateEnergy(fid, p, energyOpts) }; } catch (e) { return { ok: false as const, error: (e as Error).message }; }
+  }, [method, fid, isAvg, avgIds.join(), JSON.stringify(params), JSON.stringify(energyOpts)]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Resultado de cada fórmula com os mesmos dados (tabela da média) */
+  const each = useMemo(() => {
+    if (method !== "formula" || !isAvg || !params.sex || params.ageYears == null) return [];
+    const p = { ...params, sex: params.sex, ageYears: params.ageYears };
+    return formulas.map((x) => { try { const r = calculateEnergy(x.id, p, { ...energyOpts, adjustmentKcal: 0 }); return { f: x, bmr: r.bmrKcal ?? null, tee: r.teeKcal ?? null, error: "" }; } catch (e) { return { f: x, bmr: null, tee: null, error: (e as Error).message }; } });
+  }, [method, isAvg, JSON.stringify(params), JSON.stringify(energyOpts)]); // eslint-disable-line react-hooks/exhaustive-deps
   const g = { p: parseNum(gkg.p) ?? 0, c: parseNum(gkg.c) ?? 0, f: parseNum(gkg.f) ?? 0 };
   const manual: ManualEnergy = manualMode === "regra_bolso" ? { mode: "regra_bolso", kcalPerKg: parseNum(kpk) ?? 0, weightKg: wKg }
     : manualMode === "g_kg" ? { mode: "g_kg", proteinGPerKg: g.p, carbohydrateGPerKg: g.c, lipidsGPerKg: g.f, weightKg: wKg } : { mode: "kcal" };
@@ -75,7 +89,7 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
     try {
       const body = method === "manual"
         ? { method, energyKcal: energy, manual, input }
-        : { method, formulaId: fid, ...energyOpts, params, input };
+        : { method, formulaId: fid, formulaIds: isAvg ? avgIds : undefined, ...energyOpts, params, input };
       const t = await api(`/patients/${patient.id}/target`, { body: { ...body, date, editId: edit?.id } });
       setSaved(t); setKcal(String(Math.round(t.input.energyKcal))); setMethod("manual" === t.energy.method ? "manual" : "formula");
       onSaved(`Salvo: meta de ${fmt(t.input.energyKcal)} kcal`);
@@ -121,8 +135,19 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
         ) : (
           <div className="space-y-3">
             <div><label className="label" htmlFor="mt-f">Protocolo</label>
-              <select id="mt-f" className="input" value={fid} onChange={(e) => setFid(e.target.value)} aria-label="Fórmula">{formulas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+              <select id="mt-f" className="input" value={fid} onChange={(e) => setFid(e.target.value)} aria-label="Fórmula">{formulas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value={AVERAGE_ID}>Comparar fórmulas e usar a média</option></select></div>
             {f && <p className="text-[11px] text-slate-500">{f.source} · Público: {f.population} · {f.units}</p>}
+            {isAvg && <p className="text-[11px] text-slate-500">Marque ao lado, no Resultado, as fórmulas que entram na média. Todas usam o mesmo nível de atividade, injúria, atividades físicas{patient.sex === "F" ? " e gestação" : ""}; o ajuste é aplicado depois da média.</p>}
+            {patient.sex === "F" && (
+              <div className="rounded-xl bg-white/50 p-2" data-testid="gestante">
+                <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={preg.on} onChange={(e) => setPreg({ ...preg, on: e.target.checked })} data-testid="gestante-check" /> Gestante</label>
+                {preg.on && <div className="mt-2 grid gap-2 sm:grid-cols-[130px_1fr]">
+                  <div><label className="label" htmlFor="mt-tri">Trimestre</label><select id="mt-tri" className="input" value={preg.trimester} onChange={(e) => setPreg({ ...preg, trimester: Number(e.target.value) as 1 | 2 | 3 })}><option value={1}>1º trimestre</option><option value={2}>2º trimestre</option><option value={3}>3º trimestre</option></select></div>
+                  <div><label className="label" htmlFor="mt-pref">Adicional da gestação</label><select id="mt-pref" className="input" value={preg.reference} onChange={(e) => setPreg({ ...preg, reference: e.target.value as PregnancyReference })}>{PREGNANCY_REFERENCES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+                  <p className="text-[11px] text-slate-500 sm:col-span-2">Use o <b>peso pré-gestacional</b> no campo de peso. O adicional do trimestre é somado ao GET. {PREGNANCY_REFERENCES.find((r) => r.id === preg.reference)?.source}</p>
+                </div>}
+              </div>
+            )}
             <fieldset>
               <legend className="label">Nível de atividade</legend>
               <div className="space-y-1">
@@ -158,7 +183,7 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
                 {useInjury && <select className="input mt-1" aria-label="Fator de injúria" value={injury} onChange={(e) => setInjury(e.target.value)}>{INJURY_FACTORS.filter((x) => x.factor > 1).map((x) => <option key={x.id} value={x.factor}>{x.label} ({fmt(x.factor, 1)})</option>)}</select>}
               </div>
               <div><label className="label" htmlFor="mt-adj">Ajuste (kcal)</label><input id="mt-adj" className="input" placeholder="ex.: -300" value={adj} onChange={(e) => setAdj(e.target.value)} /></div>
-              {f?.params.includes("fatFreeMassKg") && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} />
+              {needsFfm && <div><label className="label" htmlFor="mt-ffm">Massa livre de gordura (kg)</label><input id="mt-ffm" className="input" inputMode="decimal" value={ffm} onChange={(e) => setFfm(e.target.value)} />
                 <button type="button" className="btn-ghost mt-1 px-2 py-1 text-xs" disabled={!lastLean} data-testid="importar-mlg" onClick={() => lastLean && setFfm(numToInput(Math.round(lastLean.kg * 10) / 10))}
                   title={lastLean ? `Massa magra da avaliação de ${new Date(lastLean.date + "T12:00").toLocaleDateString("pt-BR")}` : "Nenhuma avaliação física com composição corporal"}>
                   {lastLean ? "Importar da última avaliação" : "Sem avaliação com massa magra"}</button>
@@ -188,10 +213,31 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
                   <div title="Gasto energético total"><div className="text-[11px] font-semibold text-slate-500">GET</div><div className="num whitespace-nowrap text-xl font-bold" data-testid="get">{fmt(calc.r.teeKcal)} kcal</div><div className="text-[10px] text-slate-400">gasto energético total</div></div>
                   <div><div className="text-[11px] font-semibold text-slate-500">Meta</div><div className="num whitespace-nowrap text-xl font-bold text-brand-700">{fmt(calc.r.targetKcal)} kcal</div><div className="text-[10px] text-slate-400">GET + ajuste</div></div>
                   {!!calc.r.activitiesKcal && <div className="col-span-3 text-xs text-slate-500">Inclui {fmt(calc.r.activitiesKcal)} kcal/dia de atividades físicas.</div>}
+                  {calc.r.pregnancy && <div className="col-span-3 text-xs text-slate-500" data-testid="adicional-gestante">Inclui +{fmt(calc.r.pregnancy.kcal)} kcal/dia da gestação ({calc.r.pregnancy.trimester}º trimestre).</div>}
                   {calc.r.warnings?.map((w) => <div key={w} className="col-span-3 text-xs text-warn">{w}</div>)}
                 </div>
               ) : <p className="text-sm text-warn">{calc?.error}</p>}
             </div>
+            {isAvg && (
+              <div className="rounded-2xl bg-white/60 p-3" data-testid="comparar-formulas">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Comparar fórmulas</div>
+                <table className="num w-full text-sm">
+                  <thead><tr className="text-[11px] text-slate-500"><th className="py-1 text-left font-semibold">Fórmula</th><th className="px-2 text-right font-semibold">TMB</th><th className="text-right font-semibold">GET</th></tr></thead>
+                  <tbody>{each.map(({ f: x, bmr, tee, error }) => {
+                    const on = avgIds.includes(x.id);
+                    return (
+                      <tr key={x.id} className={`border-t border-navy-900/[0.06] ${error ? "text-slate-400" : ""}`} title={error || undefined}>
+                        <td className="py-1"><label className="flex items-center gap-2"><input type="checkbox" checked={on && !error} disabled={!!error} onChange={(e) => setAvgIds(e.target.checked ? [...avgIds, x.id] : avgIds.filter((y) => y !== x.id))} aria-label={`Incluir ${x.name} na média`} />{x.name}</label></td>
+                        <td className="px-2 text-right">{bmr == null ? "—" : fmt(bmr)}</td>
+                        <td className="text-right">{tee == null ? (error ? "faltam dados" : "—") : fmt(tee)}</td>
+                      </tr>
+                    );
+                  })}</tbody>
+                  {calc?.ok && <tfoot><tr className="border-t-2 border-navy-900/10 font-bold"><td className="py-1">Média ({calc.r.average?.length ?? 0})</td><td className="px-2 text-right">{calc.r.bmrKcal == null ? "—" : fmt(calc.r.bmrKcal)}</td><td className="text-right text-brand-700" data-testid="media-get">{fmt(calc.r.teeKcal)}</td></tr></tfoot>}
+                </table>
+                <p className="mt-1 text-[11px] text-slate-500">Valores em kcal/dia. Fórmulas sem os dados necessários (ex.: massa livre de gordura) ficam de fora até você preencher.</p>
+              </div>
+            )}
         </>}
         {method === "manual" && <>
         <h3 className="pt-1 text-sm font-semibold" data-testid="macros">Macronutrientes</h3>
@@ -252,8 +298,8 @@ export function Metas({ patient, newOn }: { patient: PatientInfo; newOn?: string
           const e = t.energy;
           return {
             key: t.id, date: t.createdAt, title: `Meta: ${fmt(e.targetKcal)} kcal`,
-            chips: <><span className="chip">{e.method === "manual" ? manualEnergyLabel(e).split(" (")[0].toLowerCase() : findFormula(e.formulaId ?? "")?.name ?? e.formulaId}</span>{Object.values(r.macros).map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label} {fmt(m.gPerKg, 1)} g/kg</span>)}</>,
-            body: editing === t.id ? <MetaForm key={t.id} patient={patient} date={dayOf(t.createdAt)} edit={t} onCancel={() => setEditing(null)} onSaved={(m) => { setMsg(m); setEditing(null); load(); }} /> : <TargetView t={{ method: e.method, formula: e.method === "manual" ? manualEnergyLabel(e) : e.formulaId ? findFormula(e.formulaId)?.name ?? e.formulaId : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
+            chips: <><span className="chip">{e.method === "manual" ? manualEnergyLabel(e).split(" (")[0].toLowerCase() : e.formulaId === AVERAGE_ID ? `média de ${e.average?.length ?? 0} fórmulas` : findFormula(e.formulaId ?? "")?.name ?? e.formulaId}{e.pregnancy && <span className="chip ml-1">gestante {e.pregnancy.trimester}º tri.</span>}</span>{Object.values(r.macros).map((m) => <span key={m.key} className="chip">{NUTRIENTS[m.key].label} {fmt(m.gPerKg, 1)} g/kg</span>)}</>,
+            body: editing === t.id ? <MetaForm key={t.id} patient={patient} date={dayOf(t.createdAt)} edit={t} onCancel={() => setEditing(null)} onSaved={(m) => { setMsg(m); setEditing(null); load(); }} /> : <TargetView t={{ method: e.method, formula: e.method === "manual" || e.formulaId ? energyFormulaLabel(e) : null, bmrKcal: e.bmrKcal ?? null, teeKcal: e.teeKcal ?? null, activityFactor: e.activityFactor ?? null, adjustmentKcal: e.adjustmentKcal ?? null, targetKcal: e.targetKcal, macros: Object.values(r.macros).map((m) => ({ key: m.key, gPerDay: m.gPerDay, gPerKg: m.gPerKg })) }} />,
             actions: editing === t.id ? undefined : <><button className="btn" onClick={() => { setAddingRaw(false); setEditing(t.id); }}><Pencil size={14} /> Editar</button><button className="btn-danger" onClick={() => confirm({ title: "Apagar esta meta?", danger: true, confirmLabel: "Apagar", message: `A meta de ${new Date(t.createdAt).toLocaleDateString("pt-BR")} sai da linha do tempo e da consulta desse dia. Dietas já publicadas não mudam.`, onConfirm: async () => { await api(`/clinical/meta/${t.id}`, { method: "DELETE" }); setMsg(""); await load(); } })}><Trash2 size={14} /> Apagar</button></>,
           };
         }) ?? null}

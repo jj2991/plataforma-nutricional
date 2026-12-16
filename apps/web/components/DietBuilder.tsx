@@ -435,13 +435,13 @@ export function DietBuilder(p: Props) {
             <MacroDonut totals={totals} size={190} stroke={26} />
             <div><Legend /><div className="mt-2"><MacroRows totals={totals} weightKg={weightKg} targets={p.targets} /></div></div>
           </div>
+          <div className="rounded-2xl bg-white/60 p-4" data-testid="graficos-distribuicao">
+            <h3 className="mb-2 text-sm font-bold">Distribuição energética das refeições</h3>
+            <MealBarChart day={day} simulate={simulate} />
+          </div>
           <div className="rounded-2xl bg-white/60 p-4" data-testid="graficos-por-refeicao">
             <h3 className="mb-2 text-sm font-bold">Por refeição</h3>
             <PerMealBars slots={slots} simulate={simulate} totals={totals} columns />
-          </div>
-          <div className="rounded-2xl bg-white/60 p-4">
-            <h3 className="mb-2 text-sm font-bold">Distribuição energética das refeições</h3>
-            <MealBarChart day={day} simulate={simulate} />
           </div>
           <div>
             <h3 className="mb-2 text-sm font-bold">Todos os nutrientes do dia</h3>

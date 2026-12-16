@@ -2,27 +2,29 @@
  * Comparação de avaliações físicas: as mesmas linhas da "Evolução geral", usadas na tela
  * (comparador e evolução) e no PDF. Valores ausentes viram null e nunca quebram a conta.
  */
-import { ageOn, CIRCUMFERENCES, compositionSummary, findSkinfoldProtocol, SKINFOLD_ORDER, SKINFOLD_SITES, WELTMAN, type CompositionSummary } from "@porcao/core";
+import { ageOn, armAreas, armOf, CIRCUMFERENCES, compositionMethodLabel, compositionSummary, SKINFOLD_ORDER, SKINFOLD_SITES, waistHipRatio, type CompositionSummary } from "@porcao/core";
 
 export interface AssessmentLike {
   id: string; date: string; weightKg: number | null; heightCm: number | null; method: string | null;
   circumferences: Record<string, { right?: number | null; left?: number | null; value?: number | null } | undefined> | null;
   skinfolds: Record<string, number | null | undefined> | null;
-  bioimpedance: { bodyFatPct?: number } | null;
+  bioimpedance: { bodyFatPct?: number; resistance?: number; reactance?: number } | null;
   result: unknown;
 }
 export interface PatientLike { sex: "M" | "F" | null; birthDate: string | null }
 
-export const methodName = (m: string | null) => (m === "WELTMAN" ? WELTMAN.label : m === "bioimpedancia" ? "Bioimpedância" : m ? findSkinfoldProtocol(m)?.label ?? m : "sem composição");
+export const methodName = (m: string | null) => (m ? compositionMethodLabel(m) : "sem composição");
 
 const importedFat = (a: AssessmentLike) => (a.result as { imported?: { bodyFatPct?: number } } | null)?.imported?.bodyFatPct ?? null;
 export const summaryOf = (a: AssessmentLike, p: PatientLike): CompositionSummary => compositionSummary({
   sex: p.sex, ageYears: p.birthDate ? ageOn(p.birthDate, new Date(a.date + "T12:00")) : null, knownFatPct: importedFat(a),
   weightKg: a.weightKg, heightCm: a.heightCm, method: a.method, skinfolds: (a.skinfolds ?? {}) as Record<string, number | null>,
   abdomenCm: a.circumferences?.abdomen?.value ?? null, bioFatPct: a.bioimpedance?.bodyFatPct ?? null,
+  bioR: a.bioimpedance?.resistance ?? null, bioXc: a.bioimpedance?.reactance ?? null,
 });
 
-export interface CompareRow { key: string; label: string; unit: string; dec: number; values: (number | null)[]; delta: number | null; good: boolean | null }
+export interface CompareRow { key: string; label: string; unit: string; dec: number; values: (number | null)[]; delta: number | null; good: boolean | null;
+  /** linha em branco antes (PDF e tela): RCQ, AMB e AGB ficam separados da soma de dobras */ gapBefore?: boolean }
 export interface CompareGroup { title: string; rows: CompareRow[] }
 export interface Comparison {
   dates: string[]; methods: string[]; methodChanged: boolean[];
@@ -31,7 +33,7 @@ export interface Comparison {
   points: { date: string; weightKg: number | null; fatPct: number | null; leanPct: number | null; leanKg: number | null; fatKg: number | null; bmi: number | null; skinSum: number | null; waistCm: number | null; abdomenCm: number | null }[];
 }
 
-type Def = { key: string; label: string; unit: string; dec: number; get: (a: AssessmentLike, s: CompositionSummary) => number | null | undefined; downGood?: boolean };
+type Def = { key: string; label: string; unit: string; dec: number; get: (a: AssessmentLike, s: CompositionSummary) => number | null | undefined; downGood?: boolean; gapBefore?: boolean };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comparison {
@@ -50,6 +52,10 @@ export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comp
       { key: "mg", label: "Massa gorda", unit: "kg", dec: 1, get: (_a, s) => s.fatKg, downGood: true },
       { key: "mm", label: "Massa magra", unit: "kg", dec: 1, get: (_a, s) => s.leanKg, downGood: false },
       { key: "soma", label: "Soma de dobras", unit: "mm", dec: 1, get: (_a, s) => s.skinfoldSumMm, downGood: true },
+      // Pedido do Jorge (16/12): uma linha abaixo da soma de dobras
+      { key: "rcq", label: "Razão cintura/quadril", unit: "", dec: 2, get: (a) => waistHipRatio(a.circumferences?.waist?.value, a.circumferences?.hip?.value), downGood: true, gapBefore: true },
+      { key: "amb", label: "Área muscular do braço", unit: "cm²", dec: 1, get: (a) => { const r = armAreas(armOf(a.circumferences), a.skinfolds?.triceps, p.sex); return r ? r.ambCorrected ?? r.amb : null; }, downGood: false },
+      { key: "agb", label: "Área de gordura do braço", unit: "cm²", dec: 1, get: (a) => armAreas(armOf(a.circumferences), a.skinfolds?.triceps, p.sex)?.agb, downGood: true },
     ]],
     ["Circunferências (cm)", circ],
     ["Dobras cutâneas (mm)", SKINFOLD_ORDER.map((k) => ({ key: `d-${k}`, label: SKINFOLD_SITES[k], unit: "mm", dec: 1, get: (a: AssessmentLike) => a.skinfolds?.[k], downGood: true }))],
@@ -62,8 +68,10 @@ export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comp
       // Diferença entre as duas últimas avaliações que têm a medida
       const delta = known.length > 1 ? known[known.length - 1] - known[known.length - 2] : null;
       const good = delta === null || Math.abs(delta) < 1e-9 || d.downGood === undefined ? null : (delta < 0) === d.downGood;
-      return { key: d.key, label: d.label, unit: d.unit, dec: d.dec, values, delta, good };
-    }).filter((r) => r.values.some((v) => v !== null)),
+      return { key: d.key, label: d.label, unit: d.unit, dec: d.dec, values, delta, good, gapBefore: d.gapBefore };
+    }).filter((r) => r.values.some((v) => v !== null))
+      // a linha em branco fica antes da primeira das três que aparecer
+      .map((r, i, all) => (all.findIndex((x) => x.key === "rcq" || x.key === "amb" || x.key === "agb") === i && i > 0 ? { ...r, gapBefore: true } : { ...r, gapBefore: undefined })),
   })).filter((g) => g.rows.length);
   return {
     dates: sorted.map((a) => a.date),
