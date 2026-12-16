@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Check, Download, Share, SquarePlus, X } from "lucide-react";
 import { useInstallApp } from "@/lib/install-app";
 import { api } from "@/lib/api-client";
 import { BRAND } from "@/lib/brand";
@@ -45,6 +45,33 @@ export default function Entrar() {
         )}
         {install.hint && <p className="whitespace-pre-line rounded-xl bg-white/10 px-3 py-2 text-center text-xs text-white/80" data-testid="baixar-app-dica">{install.hint}</p>}
       </form>
+      {install.iosGuide && <IosInstallGuide onClose={install.closeIosGuide} />}
     </main>
+  );
+}
+
+/** iPhone: passo a passo para salvar o app na Tela de Início (a Apple não permite instalar com um clique). */
+function IosInstallGuide({ onClose }: { onClose: () => void }) {
+  const step = (n: number, Icon: typeof Share, text: React.ReactNode) => (
+    <li className="flex items-center gap-3 rounded-2xl bg-white/10 p-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold">{n}</span>
+      <span className="flex-1 text-[15px] leading-snug">{text}</span>
+      <Icon size={24} className="shrink-0 text-white/90" aria-hidden />
+    </li>
+  );
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center" role="dialog" aria-modal="true" aria-label="Salvar o app no iPhone" onClick={onClose} data-testid="guia-ios">
+      <div className="w-full max-w-sm space-y-3 rounded-[28px] border border-white/15 bg-navy-900 p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Salvar o app no iPhone</h2><button type="button" className="grid size-8 place-items-center rounded-full bg-white/10" onClick={onClose} aria-label="Fechar"><X size={16} aria-hidden /></button></div>
+        <p className="text-sm text-white/70">No iPhone a Apple não deixa instalar com um toque só. São 3 toques no Safari:</p>
+        <ol className="space-y-2">
+          {step(1, Share, <>Toque em <b>Compartilhar</b> (o quadrado com a seta). Se não aparecer, toque antes em <b>⋯</b>.</>)}
+          {step(2, SquarePlus, <>Toque em <b>Adicionar à Tela de Início</b> (role a lista, se precisar).</>)}
+          {step(3, Check, <>Toque em <b>Adicionar</b>, no canto de cima.</>)}
+        </ol>
+        <p className="text-xs text-white/60">Pronto: o ícone verde aparece na tela do celular e abre o app direto, sem barra do navegador. Se abriu este link pelo WhatsApp, abra primeiro no Safari.</p>
+        <button type="button" className="btn-primary w-full py-3" onClick={onClose}>Entendi</button>
+      </div>
+    </div>
   );
 }

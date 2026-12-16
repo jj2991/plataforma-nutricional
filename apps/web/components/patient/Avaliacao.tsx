@@ -27,8 +27,8 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   const [last, setLast] = useState<Assessment | null>(null);
   const load = () => api<Assessment[]>(`/patients/${patient.id}/assessments`).then((l) => {
     setList(l); if (!l.length) setAddingRaw(true);
-    // Altura copiada da última avaliação (e o protocolo também, para manter a comparação)
-    const prev = [...l].reverse().find((a) => a.heightCm);
+    // Altura copiada da PRIMEIRA avaliação com altura (Jorge, 16/12); o protocolo vem da última, para manter a comparação
+    const prev = [...l].sort((a, b) => a.date.localeCompare(b.date)).find((a) => a.heightCm);
     setF((x) => ({ ...x, heightM: x.heightM || (prev?.heightCm ? maskHeight(String(Math.round(prev.heightCm))) : ""), method: l.at(-1)?.method && x.method === "JP3" ? l.at(-1)!.method! : x.method }));
   });
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps

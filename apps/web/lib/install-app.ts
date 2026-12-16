@@ -24,12 +24,13 @@ export function isIos() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-export const IOS_HINT = "No iPhone: toque em Compartilhar (o quadrado com a seta, na barra do Safari) e depois em “Adicionar à Tela de Início”.";
+
 export const OTHER_HINT = "Abra o menu do navegador (⋮) e toque em “Instalar app” ou “Adicionar à tela inicial”.";
 
 export function useInstallApp() {
   const [installed, setInstalled] = useState(false);
   const [hint, setHint] = useState("");
+  const [iosGuide, setIosGuide] = useState(false);
   useEffect(() => {
     setInstalled(isStandalone());
     const done = () => { setInstalled(true); setHint(""); };
@@ -44,7 +45,9 @@ export function useInstallApp() {
       if (r?.outcome === "accepted") setInstalled(true);
       return;
     }
-    setHint(isIos() ? IOS_HINT : OTHER_HINT);
+    // iPhone: a Apple não deixa instalar por código; abre o passo a passo (3 toques) em vez de só um texto.
+    if (isIos()) { setIosGuide(true); return; }
+    setHint(OTHER_HINT);
   }
-  return { installed, hint, run };
+  return { installed, hint, run, iosGuide, closeIosGuide: () => setIosGuide(false) };
 }

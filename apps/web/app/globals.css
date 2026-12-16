@@ -95,6 +95,8 @@ select.input { @apply appearance-none bg-[length:12px] bg-[right_0.8rem_center] 
  * Fora das camadas do Tailwind de propósito: estas regras vencem as classes utilitárias.
  */
 html.tema-escuro { color-scheme: dark; background-color: #0b0c18; }
+/* App do paciente: fundo do html azul-marinho, para a barra de status do iPhone não ficar cinza/embaçada */
+html.app-paciente, html.tema-escuro.app-paciente { background-color: #1B1C38; }
 html.tema-escuro body {
   color: #e8eaf4; background-color: #0b0c18;
   background-image:

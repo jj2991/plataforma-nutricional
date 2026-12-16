@@ -5,7 +5,7 @@
  * avaliação), Dieta (refeições fechadas que abrem ao clicar, salvar e enviar PDF), Avaliações (todas, por
  * data, PDF de cada uma e comparador) e Seu nutri (Dados profissionais, sem o CPF).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { itemText, fmt, referenceOption, slotHeading, sortSlots, type DayPlan, type MealSlot, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { ComparisonView } from "./patient/ComparisonView";
@@ -53,12 +53,16 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
   const [tab, setTab] = useState<Tab>("inicio");
   /** Refeição ou avaliação que deve abrir ao trocar de aba (clique no resumo do Início). */
   const [focus, setFocus] = useState<string | null>(null);
+  // iPhone (iOS 26): a barra de status pega a cor do que está fixo no topo e desfoca o conteúdo que passa por
+  // baixo dela. Fundo azul-marinho no html + faixa sólida fixa na área da barra = topo sem embaçado (Jorge, 16/12).
+  useEffect(() => { if (previewPatientId) return; document.documentElement.classList.add("app-paciente"); return () => document.documentElement.classList.remove("app-paciente"); }, [previewPatientId]);
   useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
   if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
   const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
+      {!previewPatientId && <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-navy-900" data-testid="faixa-status" />}
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white">
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
         <div className="flex items-center gap-2">
         <ThemeToggle />
@@ -118,9 +122,17 @@ function ProximaRefeicao({ slots, next, go }: { slots: MealSlot[]; next: MealSlo
   const sl = slots[i] ?? next;
   const n = slots.length;
   const titulo = sl.id === next.id ? "Próxima refeição" : "Refeição";
+  // Arrastar para o lado troca de refeição (as setas continuam). Um arrasto não abre a dieta.
+  const touch = useRef<{ x: number; y: number; swiped: boolean } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, swiped: false }; };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s0 = touch.current; if (!s0 || n < 2) return;
+    const t = e.changedTouches[0]; const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { s0.swiped = true; setI(dx < 0 ? (i + 1) % n : (i - 1 + n) % n); }
+  };
   const arrow = "grid size-9 shrink-0 place-items-center rounded-full bg-white/15 text-white transition active:scale-90 disabled:opacity-30";
   return (
-    <section className="rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao">
+    <section className="touch-pan-y select-none rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="flex items-center gap-2">
         <button type="button" className={arrow} aria-label="Refeição anterior" data-testid="refeicao-anterior" disabled={n < 2} onClick={() => setI((i - 1 + n) % n)}><ChevronLeft size={20} aria-hidden /></button>
         <div className="min-w-0 flex-1 text-center">
@@ -129,7 +141,7 @@ function ProximaRefeicao({ slots, next, go }: { slots: MealSlot[]; next: MealSlo
         </div>
         <button type="button" className={arrow} aria-label="Próxima refeição" data-testid="refeicao-seguinte" disabled={n < 2} onClick={() => setI((i + 1) % n)}><ChevronRight size={20} aria-hidden /></button>
       </div>
-      <button type="button" onClick={() => go("dieta", sl.id)} className="mt-3 block w-full text-left transition active:scale-[0.99]">
+      <button type="button" onClick={() => { if (touch.current?.swiped) { touch.current = null; return; } go("dieta", sl.id); }} className="mt-3 block w-full text-left transition active:scale-[0.99]">
         <ul className="divide-y divide-white/15 rounded-2xl bg-white/10 px-3 text-sm">
           {referenceOption(sl)?.items.map((it) => { const x = itemText(it); return <li key={it.id} className="flex items-start justify-between gap-3 py-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0 text-right">{x.quantity}</b>}</li>; })}
         </ul>
