@@ -109,8 +109,8 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="card space-y-3 p-4" data-testid="metas">
         <h3 className="text-sm font-semibold">Gasto energético</h3>
-        <div className="grid grid-cols-3 gap-2" data-testid="dados-base">
-          <div><label className="label" htmlFor="mt-date">Data</label><input id="mt-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="dados-base">
+          <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor="mt-date">Data</label><input id="mt-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div><label className="label" htmlFor="mt-w">Peso atual (kg)</label><input id="mt-w" className="input" inputMode="decimal" value={weight.kg} onChange={(e) => setWeight({ ...weight, kg: e.target.value, date: null })} /></div>
           <div><label className="label" htmlFor="mt-h">Altura (m)</label><input id="mt-h" className="input" inputMode="numeric" placeholder="1,75" value={heightM} onChange={(e) => setHeightM(maskHeight(e.target.value))} /></div>
         </div>
@@ -209,9 +209,9 @@ function MetaForm({ patient, date: initialDate, onSaved, edit, onCancel }: { pat
               
               {calc?.ok ? (
                 <div className="grid grid-cols-3 gap-2">
-                  <div title="Taxa metabólica basal"><div className="text-[11px] font-semibold text-slate-500">TMB</div><div className="num whitespace-nowrap text-xl font-bold">{calc.r.bmrKcal === null ? "—" : `${fmt(calc.r.bmrKcal)} kcal`}</div><div className="text-[10px] text-slate-400">taxa metabólica basal</div></div>
-                  <div title="Gasto energético total"><div className="text-[11px] font-semibold text-slate-500">GET</div><div className="num whitespace-nowrap text-xl font-bold" data-testid="get">{fmt(calc.r.teeKcal)} kcal</div><div className="text-[10px] text-slate-400">gasto energético total</div></div>
-                  <div><div className="text-[11px] font-semibold text-slate-500">Meta</div><div className="num whitespace-nowrap text-xl font-bold text-brand-700">{fmt(calc.r.targetKcal)} kcal</div><div className="text-[10px] text-slate-400">GET + ajuste</div></div>
+                  <div title="Taxa metabólica basal"><div className="text-[11px] font-semibold text-slate-500">TMB</div><div className="num whitespace-nowrap text-base font-bold sm:text-xl">{calc.r.bmrKcal === null ? "—" : <>{fmt(calc.r.bmrKcal)}<span className="text-xs font-semibold"> kcal</span></>}</div><div className="text-[10px] text-slate-400">taxa metabólica basal</div></div>
+                  <div title="Gasto energético total"><div className="text-[11px] font-semibold text-slate-500">GET</div><div className="num whitespace-nowrap text-base font-bold sm:text-xl" data-testid="get">{fmt(calc.r.teeKcal)}<span className="text-xs font-semibold"> kcal</span></div><div className="text-[10px] text-slate-400">gasto energético total</div></div>
+                  <div><div className="text-[11px] font-semibold text-slate-500">Meta</div><div className="num whitespace-nowrap text-base font-bold sm:text-xl text-brand-700">{fmt(calc.r.targetKcal)}<span className="text-xs font-semibold"> kcal</span></div><div className="text-[10px] text-slate-400">GET + ajuste</div></div>
                   {!!calc.r.activitiesKcal && <div className="col-span-3 text-xs text-slate-500">Inclui {fmt(calc.r.activitiesKcal)} kcal/dia de atividades físicas.</div>}
                   {calc.r.pregnancy && <div className="col-span-3 text-xs text-slate-500" data-testid="adicional-gestante">Inclui +{fmt(calc.r.pregnancy.kcal)} kcal/dia da gestação ({calc.r.pregnancy.trimester}º trimestre).</div>}
                   {calc.r.warnings?.map((w) => <div key={w} className="col-span-3 text-xs text-warn">{w}</div>)}

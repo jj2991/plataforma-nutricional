@@ -83,8 +83,8 @@ export function Avaliacao({ patient, newOn }: { patient: PatientInfo; newOn?: st
   const form = (
       <div className="space-y-3" data-testid="avaliacao-form">
         <section className="card space-y-3 p-4">
-          <div className="grid grid-cols-3 gap-2">
-            <div><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor="av-date">Data</label><input id="av-date" type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
             <div><label className="label" htmlFor="av-w">Peso (kg)</label><input id="av-w" className="input" inputMode="decimal" placeholder="78,5" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value.replace(".", ",") })} /></div>
             <div><label className="label" htmlFor="av-h">Altura (m)</label><input id="av-h" className="input" inputMode="numeric" placeholder="1,75" value={f.heightM} onChange={(e) => setF({ ...f, heightM: maskHeight(e.target.value) })} /></div>
           </div>
