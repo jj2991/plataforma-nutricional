@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string, pw: string) {
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Paciente").fill(email);
   await page.getByLabel("Senha").fill(pw);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
@@ -54,8 +54,8 @@ test("receita com rendimento vira item de refeição", async ({ page }) => {
   const af = page.getByTestId("adicionar-alimento");
   await af.getByLabel("Lista de alimentos").fill(n);
   await af.getByRole("option", { name: new RegExp(`^${n}`) }).click();
-  await af.getByLabel("Detalhes do alimento").selectOption({ label: "porção (75 g)" });
-  await af.getByLabel("Quantidade").fill("1");
+  await af.getByLabel("Quantidade do alimento").selectOption({ label: "porção (75 g)" });
+  await af.getByLabel("Quantidade", { exact: true }).fill("1");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(form.getByTestId("total-refeicao")).toContainText("172 kcal");
 });

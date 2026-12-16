@@ -63,7 +63,7 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
     <div>
       {!previewPatientId && <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-navy-900" data-testid="faixa-status" />}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white">
-        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/60">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
+        <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/80">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
         <div className="flex items-center gap-2">
         <ThemeToggle />
         {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
@@ -123,25 +123,45 @@ function ProximaRefeicao({ slots, next, go }: { slots: MealSlot[]; next: MealSlo
   const n = slots.length;
   const titulo = sl.id === next.id ? "Próxima refeição" : "Refeição";
   // Arrastar para o lado troca de refeição (as setas continuam). Um arrasto não abre a dieta.
-  const touch = useRef<{ x: number; y: number; swiped: boolean } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, swiped: false }; };
+  // O conteúdo acompanha o dedo e desliza para fora/para dentro ao trocar (Jorge, 16/12).
+  const touch = useRef<{ x: number; y: number; swiped: boolean; horiz: boolean | null } | null>(null);
+  const box = useRef<HTMLElement>(null);
+  const [dx, setDx] = useState(0); const [animate, setAnimate] = useState(false);
+  const slide = (dir: 1 | -1) => {
+    // dir 1 = próxima (sai pela esquerda), -1 = anterior (sai pela direita)
+    const w = box.current?.offsetWidth ?? 320;
+    setAnimate(true); setDx(-dir * w);
+    setTimeout(() => {
+      setAnimate(false); setI((x) => (x + dir + n) % n); setDx(dir * w);
+      requestAnimationFrame(() => requestAnimationFrame(() => { setAnimate(true); setDx(0); }));
+    }, 180);
+  };
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, swiped: false, horiz: null }; setAnimate(false); };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s0 = touch.current; if (!s0 || n < 2) return;
+    const t = e.touches[0]; const mx = t.clientX - s0.x, my = t.clientY - s0.y;
+    if (s0.horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) s0.horiz = Math.abs(mx) > Math.abs(my);
+    if (s0.horiz) setDx(mx);
+  };
   const onTouchEnd = (e: React.TouchEvent) => {
     const s0 = touch.current; if (!s0 || n < 2) return;
-    const t = e.changedTouches[0]; const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { s0.swiped = true; setI(dx < 0 ? (i + 1) % n : (i - 1 + n) % n); }
+    const t = e.changedTouches[0]; const mx = t.clientX - s0.x, my = t.clientY - s0.y;
+    if (s0.horiz && Math.abs(mx) > 45 && Math.abs(mx) > Math.abs(my) * 1.3) { s0.swiped = true; slide(mx < 0 ? 1 : -1); }
+    else { setAnimate(true); setDx(0); }
   };
+  const moving = { transform: `translateX(${dx}px)`, opacity: Math.max(0.25, 1 - Math.abs(dx) / 500), transition: animate ? "transform 180ms ease-out, opacity 180ms ease-out" : "none" };
   const arrow = "grid size-9 shrink-0 place-items-center rounded-full bg-white/15 text-white transition active:scale-90 disabled:opacity-30";
   return (
-    <section className="touch-pan-y select-none rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <section className="touch-pan-y select-none overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao" ref={box} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setAnimate(true); setDx(0); }}>
       <div className="flex items-center gap-2">
-        <button type="button" className={arrow} aria-label="Refeição anterior" data-testid="refeicao-anterior" disabled={n < 2} onClick={() => setI((i - 1 + n) % n)}><ChevronLeft size={20} aria-hidden /></button>
-        <div className="min-w-0 flex-1 text-center">
+        <button type="button" className={arrow} aria-label="Refeição anterior" data-testid="refeicao-anterior" disabled={n < 2} onClick={() => slide(-1)}><ChevronLeft size={20} aria-hidden /></button>
+        <div className="min-w-0 flex-1 text-center" style={moving}>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75" data-testid="refeicao-titulo">{titulo}{sl.time ? ` · ${sl.time}` : ""}</div>
           <div className="truncate text-xl font-bold" data-testid="refeicao-nome">{sl.label}</div>
         </div>
-        <button type="button" className={arrow} aria-label="Próxima refeição" data-testid="refeicao-seguinte" disabled={n < 2} onClick={() => setI((i + 1) % n)}><ChevronRight size={20} aria-hidden /></button>
+        <button type="button" className={arrow} aria-label="Próxima refeição" data-testid="refeicao-seguinte" disabled={n < 2} onClick={() => slide(1)}><ChevronRight size={20} aria-hidden /></button>
       </div>
-      <button type="button" onClick={() => { if (touch.current?.swiped) { touch.current = null; return; } go("dieta", sl.id); }} className="mt-3 block w-full text-left transition active:scale-[0.99]">
+      <button type="button" onClick={() => { if (touch.current?.swiped) { touch.current = null; return; } go("dieta", sl.id); }} style={moving} className="mt-3 block w-full text-left active:scale-[0.99]">
         <ul className="divide-y divide-white/15 rounded-2xl bg-white/10 px-3 text-sm">
           {referenceOption(sl)?.items.map((it) => { const x = itemText(it); return <li key={it.id} className="flex items-start justify-between gap-3 py-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0 text-right">{x.quantity}</b>}</li>; })}
         </ul>

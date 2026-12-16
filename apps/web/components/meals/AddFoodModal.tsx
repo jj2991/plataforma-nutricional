@@ -65,8 +65,8 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
     setFood(s); setErr(""); setRows([]);
     // Na troca, a descrição escrita pelo nutricionista fica; a automática acompanha o alimento novo.
     if (!(swapping && touched)) setTouched(false);
-    if (f.sourceCode === "ROTULO" && f.measures[0]) { setUnitKey(`m:${f.measures[0].label}`); setQty(1); }
-    else { setUnitKey("g"); if (!(swapping && (unitKey === "g" || unitKey === "ml") && qty)) setQty(100); }
+    // Alimento criado pelo nutricionista também começa em Gramas (Jorge, 16/12)
+    { setUnitKey("g"); if (!(swapping && (unitKey === "g" || unitKey === "ml") && qty)) setQty(100); }
   }
 
   async function save(keepOpen: boolean) {
@@ -144,7 +144,7 @@ export function AddFoodModal({ initial, onSave, onClose, level = 1 }: { initial?
             {initial && <button type="button" className="btn shrink-0" onClick={() => { setSwapping(true); setFood(null); setQ(""); setErr(""); }}><Replace size={14} /> Trocar alimento</button>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><label className="label" htmlFor="af-medida">Detalhes do alimento</label>
+            <div><label className="label" htmlFor="af-medida">Quantidade do alimento</label>
               <select id="af-medida" className="input" value={unitKey} onChange={(e) => setUnitKey(e.target.value)}>
                 <option value="g">Gramas</option>
                 {food.gramsPerMl ? <option value="ml">Mililitro</option> : null}

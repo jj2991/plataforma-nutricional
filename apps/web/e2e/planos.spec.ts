@@ -11,7 +11,7 @@ const cpf = (seed: string) => {
 async function entrar(page: Page) {
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
@@ -126,7 +126,9 @@ test("montar dieta: cardápios no topo, biblioteca no editar, gráfico e distrib
   // Biblioteca dentro de Adicionar refeição: carrega uma refeição salva (cardápio é dia inteiro; aqui usamos a receita/ refeição)
   await page.getByTestId("adicionar-refeicao").click();
   const pop = page.getByTestId("refeicao-plano");
-  await expect(pop.getByLabel("Buscar na biblioteca")).toBeVisible(); // aberta por padrão numa refeição nova
+  await expect(pop.getByLabel("Buscar na biblioteca")).toHaveCount(0); // começa fechada (Jorge, 16/12)
+  await pop.getByRole("button", { name: "Minha biblioteca" }).click();
+  await expect(pop.getByLabel("Buscar na biblioteca")).toBeVisible();
   await expect(pop.getByRole("tab", { name: "Refeições" })).toBeVisible();
   await expect(pop.getByRole("tab", { name: "Receitas" })).toBeVisible();
   await pop.getByRole("button", { name: "Cancelar" }).click();
@@ -174,7 +176,7 @@ test("montar dieta (14/12): adicionar no topo, Por refeição nos gráficos, kca
   const kcal = af.locator('[data-macro="Kcal"]');
   await expect(kcal).toContainText(/\d/);
   const antes = await kcal.innerText();
-  await af.getByLabel("Quantidade").fill("200");
+  await af.getByLabel("Quantidade", { exact: true }).fill("200");
   await expect(kcal).not.toHaveText(antes);
   await expect(af.locator("#af-medida option[value=g]")).toHaveText("Gramas");
   await expect(af.getByLabel("Descrição para o paciente")).toHaveValue(/200 gramas/);

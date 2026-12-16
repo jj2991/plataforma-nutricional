@@ -18,7 +18,7 @@ function gerarCpf(seed: string) {
 }
 async function login(page: Page) {
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));

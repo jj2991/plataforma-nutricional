@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 test("configuração da agenda: horário, dias e cores", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));

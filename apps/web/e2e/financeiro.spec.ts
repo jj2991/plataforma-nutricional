@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("financeiro por ano e mês, exportação e dados profissionais", async ({ page }) => {
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));

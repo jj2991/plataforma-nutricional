@@ -20,7 +20,8 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
 }) {
   const [d, setD] = useState(initial);
   const lastTime = useRef(initial.time);
-  const [loading, setLoading] = useState(!editing && !initial.items.length);
+  // "Minha biblioteca" começa fechada (Jorge, 16/12): abre no botão
+  const [loading, setLoading] = useState(false);
   const [libTab, setLibTab] = useState<"refeicoes" | "receitas">("refeicoes");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<MealCategory | "">("");

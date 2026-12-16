@@ -53,3 +53,16 @@ describe("pedido do Jorge (16/12)", () => {
     expect(sem.skipped).toHaveLength(1);
   });
 });
+
+import { matchesQuery } from "../src";
+describe("busca de refeições (16/12)", () => {
+  it("acha por qualquer palavra e número inteiro, em qualquer ordem", () => {
+    const n = "0 - carbo 050,50kcal / prot 30gr.";
+    expect(matchesQuery(n, "prot 30")).toBe(true);
+    expect(matchesQuery(n, "30 carbo 50")).toBe(true);
+    expect(matchesQuery("0 - carbo 150,150kcal / prot 30gr.", "carbo 50 prot 30")).toBe(false);
+    expect(matchesQuery("01 - pão 1 / ovo 1 / clara 2", "ovo clara")).toBe(true);
+    expect(matchesQuery("Suplementação_performance_crea+beta", "performance beta")).toBe(true);
+    expect(matchesQuery("Mandioca cozida", "aipim")).toBe(true);
+  });
+});

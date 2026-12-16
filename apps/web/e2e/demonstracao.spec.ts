@@ -51,7 +51,7 @@ function gerarCpf(seed: string) {
 
 async function login(page: Page, email: string, password: string) {
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Paciente").fill(email);
   await page.getByLabel("Senha").fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
@@ -67,8 +67,8 @@ async function addFood(scope: ReturnType<Page["locator"]>, query: string, exactN
   const af = scope.page().getByTestId("adicionar-alimento");
   await af.getByLabel("Lista de alimentos").fill(query);
   await af.getByRole("option", { name: new RegExp(`^${exactName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
-  if (unitOption) await af.getByLabel("Detalhes do alimento").selectOption({ label: unitOption });
-  await af.getByLabel("Quantidade").fill(qty);
+  if (unitOption) await af.getByLabel("Quantidade do alimento").selectOption({ label: unitOption });
+  await af.getByLabel("Quantidade", { exact: true }).fill(qty);
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(af).toHaveCount(0);
   await expect(scope.getByTestId("item-row").filter({ hasText: exactName.split(",")[0] }).first()).toBeVisible();
@@ -77,7 +77,7 @@ async function addFood(scope: ReturnType<Page["locator"]>, query: string, exactN
 async function editQty(scope: ReturnType<Page["locator"]>, foodName: string, qty: string) {
   await scope.getByRole("button", { name: `Editar ${foodName}` }).click();
   const af = scope.page().getByTestId("adicionar-alimento");
-  await af.getByLabel("Quantidade").fill(qty);
+  await af.getByLabel("Quantidade", { exact: true }).fill(qty);
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(af).toHaveCount(0);
 }
@@ -210,7 +210,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await lf.getByLabel(/^Contém alérgicos/).fill("leite, soja");
     await lf.getByRole("button", { name: "Salvar alimento" }).click();
     await expect(lf).toHaveCount(0);
-    await af.getByLabel("Quantidade").fill("1");
+    await af.getByLabel("Quantidade", { exact: true }).fill("1");
     await af.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(form.getByTestId("item-row").filter({ hasText: "Whey Demo" })).toBeVisible();
     await addFood(form, "banana prata", "Banana, prata, crua", "100");

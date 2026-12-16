@@ -11,7 +11,7 @@ const cpf = (seed: string) => {
 async function entrar(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
@@ -21,7 +21,7 @@ async function addFood(scope: ReturnType<Page["locator"]>, query: string, exactN
   const af = scope.page().getByTestId("adicionar-alimento");
   await af.getByLabel("Lista de alimentos").fill(query);
   await af.getByRole("option", { name: new RegExp(`^${exactName}`) }).first().click();
-  await af.getByLabel("Quantidade").fill(qty);
+  await af.getByLabel("Quantidade", { exact: true }).fill(qty);
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(af).toHaveCount(0);
 }
@@ -126,7 +126,7 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   await pop.getByTestId("item-row").filter({ hasText: "Aveia" }).getByText(/Aveia/).first().click();
   const af = page.getByTestId("adicionar-alimento");
   await expect(af.getByRole("heading", { name: "Editar alimento" })).toBeVisible();
-  await af.getByLabel("Quantidade").fill("40");
+  await af.getByLabel("Quantidade", { exact: true }).fill("40");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(pop.getByTestId("item-row").filter({ hasText: "Aveia" })).toContainText("40,0 g");
   // Trocar alimento: mantém a quantidade e a posição
@@ -135,7 +135,7 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   await expect(af.getByTestId("trocando-alimento")).toBeVisible();
   await af.getByLabel("Lista de alimentos").fill("banana nanica");
   await af.getByRole("option", { name: /^Banana, nanica, crua/ }).first().click();
-  await expect(af.getByLabel("Quantidade")).toHaveValue("100");
+  await expect(af.getByLabel("Quantidade", { exact: true })).toHaveValue("100");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect.poll(nomes).toEqual(["Banana, nanica, crua", "Aveia, flocos, crua"]);
   await expect(pop.getByTestId("item-row").first()).toContainText("100,0 g");
@@ -151,6 +151,7 @@ test("refeição: arrastar, editar ao clicar, excluir; novo cardápio; Minha bib
   await cp.getByLabel("Nome do cardápio").fill(cardapio);
   await cp.getByRole("button", { name: "Adicionar refeição" }).click();
   const pm = page.getByTestId("refeicao-plano");
+  await pm.getByRole("button", { name: "Minha biblioteca" }).click(); // começa fechada (16/12)
   await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await pm.getByRole("textbox", { name: "Horário" }).fill("16:00");

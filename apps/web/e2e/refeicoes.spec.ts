@@ -12,7 +12,7 @@ const cpf = (seed: string) => {
 test("refeição com opções escritas vai para o plano e o paciente lê a descrição", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(NUTRI_USER);
+  await page.getByLabel("Paciente").fill(NUTRI_USER);
   await page.getByLabel("Senha").fill(NUTRI_PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
@@ -32,7 +32,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   const af = page.getByTestId("adicionar-alimento");
   await af.getByLabel("Lista de alimentos").fill("batata inglesa cozida");
   await af.getByRole("option", { name: /^Batata, inglesa, cozida/ }).first().click();
-  await af.getByLabel("Quantidade").fill("50");
+  await af.getByLabel("Quantidade", { exact: true }).fill("50");
   await expect(af.getByLabel("Descrição para o paciente")).toHaveValue("Batata inglesa cozida (50 gramas)");
   await af.getByLabel("Descrição para o paciente").fill(opcoes);
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
@@ -47,6 +47,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await page.goto(`/pacientes/${pac.id}/dieta/${plano.id}`);
   await page.getByTestId("adicionar-refeicao").click();
   const pm = page.getByTestId("refeicao-plano");
+  await pm.getByRole("button", { name: "Minha biblioteca" }).click(); // começa fechada (16/12)
   await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await expect(pm.getByTestId("item-row")).toContainText(opcoes);
@@ -62,7 +63,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   // 3. Editar a refeição do plano: muda a quantidade e a soma acompanha
   await slot.getByRole("button", { name: "Editar", exact: true }).click();
   await pm.getByRole("button", { name: "Editar Batata, inglesa, cozida" }).click();
-  await af.getByLabel("Quantidade").fill("100");
+  await af.getByLabel("Quantidade", { exact: true }).fill("100");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await pm.getByRole("button", { name: "Salvar alterações" }).click();
   await expect(page.locator('[data-testid="slot-total"][data-slot="Colação"]')).toContainText("52 kcal");

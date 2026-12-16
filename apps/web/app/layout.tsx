@@ -10,7 +10,9 @@ export const metadata: Metadata = {
   applicationName: "Ntr. Roni Cardoso",
   // Salvo na tela de início: nome "Ntr. Roni Cardoso", ícone verde com o logo branco e tela cheia
   // (o conteúdo vai até o topo, atrás da barra de status, como em app nativo).
-  appleWebApp: { capable: true, title: "Ntr. Roni Cardoso", statusBarStyle: "black-translucent" },
+  // 16/12: barra de status SÓLIDA ("black"). Com "black-translucent" o iOS 26 desenha o app por baixo do relógio
+  // e aplica o desfoque do sistema no topo (o "embaçado" que o Jorge viu). Sólida, nada passa por baixo dela.
+  appleWebApp: { capable: true, title: "Ntr. Roni Cardoso", statusBarStyle: "black" },
   icons: { apple: [{ url: "/app/apple-touch-icon.png", sizes: "180x180" }] },
   other: { "mobile-web-app-capable": "yes" },
 };

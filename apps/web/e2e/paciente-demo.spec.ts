@@ -11,7 +11,7 @@ async function abrir(item: import("@playwright/test").Locator) {
 
 async function login(page: Page, email: string, pw: string) {
   await page.goto("/entrar");
-  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Paciente").fill(email);
   await page.getByLabel("Senha").fill(pw);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/entrar"));
