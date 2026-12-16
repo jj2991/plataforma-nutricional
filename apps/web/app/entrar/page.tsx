@@ -16,6 +16,7 @@ export default function Entrar() {
     setBusy(true); setErr("");
     try {
       const r = await api("/auth/login", { body: { email, password } });
+      try { localStorage.removeItem("porcao:app-hoje"); } catch { /* ok */ } // dados do app de outro login neste aparelho
       window.location.href = r.actor.role === "patient" ? "/paciente" : "/";
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }

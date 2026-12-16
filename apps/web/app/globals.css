@@ -180,3 +180,13 @@ html.tema-escuro .btn-danger { background-color: rgba(248, 113, 113, 0.1); borde
 html.tema-escuro .btn-danger:hover { background-color: rgba(248, 113, 113, 0.18); }
 html.tema-escuro .bg-brand-50 { background-color: rgba(70, 157, 83, 0.13); }
 html.tema-escuro { --color-ptn: #9aa6ff; }
+
+/*
+ * App do paciente: fluidez no celular (Jorge, 16/12). O desfoque (backdrop-filter) em cada cartão e botão
+ * pesa na rolagem do iPhone; o fundo atrás deles é um degradê suave, então o visual quase não muda.
+ * Fica só no menu de baixo, que é um elemento só.
+ */
+html.app-paciente body { background-attachment: scroll; }
+html.app-paciente .card, html.app-paciente .btn, html.app-paciente .chip { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.app-paciente:not(.tema-escuro) .card { background-color: rgba(255, 255, 255, 0.82); }
+html.tema-escuro.app-paciente .card { background-color: rgba(255, 255, 255, 0.06); }

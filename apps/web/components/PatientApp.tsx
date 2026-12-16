@@ -43,6 +43,7 @@ function nextSlot(slots: MealSlot[], now = new Date().toTimeString().slice(0, 5)
   const timed = slots.filter((s) => s.time);
   return timed.find((s) => s.time >= now) ?? timed[0] ?? slots[0];
 }
+const APP_CACHE = "porcao:app-hoje";
 const firstName = (n: string) => n.split(" ")[0];
 const fileSlug = (n: string) => firstName(n).normalize("NFD").replace(/[^\w]/g, "").toLowerCase();
 
@@ -56,8 +57,18 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
   // iPhone (iOS 26): a barra de status pega a cor do que está fixo no topo e desfoca o conteúdo que passa por
   // baixo dela. Fundo azul-marinho no html + faixa sólida fixa na área da barra = topo sem embaçado (Jorge, 16/12).
   useEffect(() => { if (previewPatientId) return; document.documentElement.classList.add("app-paciente"); return () => document.documentElement.classList.remove("app-paciente"); }, [previewPatientId]);
-  useEffect(() => { api<Today>(previewPatientId ? `/patients/${previewPatientId}/app-preview` : "/app/today").then(setT); }, [previewPatientId]);
-  if (!t) return <div className="p-6 text-sm text-slate-500">Carregando…</div>;
+  // Abre na hora com os dados da última visita (guardados neste aparelho) e atualiza em seguida (Jorge, 16/12: velocidade).
+  useEffect(() => {
+    if (previewPatientId) { api<Today>(`/patients/${previewPatientId}/app-preview`).then(setT); return; }
+    try { const c = localStorage.getItem(APP_CACHE); if (c) setT((x) => x ?? JSON.parse(c)); } catch { /* cache inválido: ignora */ }
+    api<Today>("/app/today").then((x) => { setT(x); try { localStorage.setItem(APP_CACHE, JSON.stringify(x)); } catch { /* sem espaço: segue sem cache */ } });
+  }, [previewPatientId]);
+  if (!t) return (
+    <div aria-busy="true" aria-label="Carregando">
+      <div className="h-[calc(env(safe-area-inset-top)+4.25rem)] bg-navy-900" />
+      <div className="space-y-4 p-4">{[7, 16, 12].map((h) => <div key={h} className="animate-pulse rounded-3xl bg-navy-900/[0.07]" style={{ height: `${h}rem` }} />)}</div>
+    </div>
+  );
   const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
@@ -66,7 +77,7 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/80">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>
         <div className="flex items-center gap-2">
         <ThemeToggle />
-        {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
+        {!previewPatientId && <button className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 transition active:scale-95" onClick={async () => { try { localStorage.removeItem(APP_CACHE); } catch { /* ok */ } await api("/auth/logout", { method: "POST" }); location.href = "/entrar"; }}>Sair</button>}
         </div>
       </header>
       <div className="p-4 pb-28">
@@ -123,45 +134,63 @@ function ProximaRefeicao({ slots, next, go }: { slots: MealSlot[]; next: MealSlo
   const n = slots.length;
   const titulo = sl.id === next.id ? "Próxima refeição" : "Refeição";
   // Arrastar para o lado troca de refeição (as setas continuam). Um arrasto não abre a dieta.
-  // O conteúdo acompanha o dedo e desliza para fora/para dentro ao trocar (Jorge, 16/12).
-  const touch = useRef<{ x: number; y: number; swiped: boolean; horiz: boolean | null } | null>(null);
+  // O conteúdo acompanha o dedo direto no DOM (sem re-renderizar a cada quadro) e troca com um
+  // deslize curto de 120 ms na GPU (Jorge, 16/12: "mais rápida e mais fluida").
+  const touch = useRef<{ x: number; y: number; swiped: boolean; horiz: boolean | null; dx: number; t: number } | null>(null);
   const box = useRef<HTMLElement>(null);
-  const [dx, setDx] = useState(0); const [animate, setAnimate] = useState(false);
-  const slide = (dir: 1 | -1) => {
-    // dir 1 = próxima (sai pela esquerda), -1 = anterior (sai pela direita)
-    const w = box.current?.offsetWidth ?? 320;
-    setAnimate(true); setDx(-dir * w);
-    setTimeout(() => {
-      setAnimate(false); setI((x) => (x + dir + n) % n); setDx(dir * w);
-      requestAnimationFrame(() => requestAnimationFrame(() => { setAnimate(true); setDx(0); }));
-    }, 180);
+  const parts = useRef<(HTMLElement | null)[]>([]);
+  const raf = useRef(0);
+  const paint = (dx: number, ms = 0) => {
+    for (const el of parts.current) {
+      if (!el) continue;
+      el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1), opacity ${ms}ms linear` : "none";
+      el.style.transform = `translate3d(${dx}px,0,0)`;
+      el.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx) / 420));
+    }
   };
-  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, swiped: false, horiz: null }; setAnimate(false); };
+  const busy = useRef(false);
+  const slide = (dir: 1 | -1) => {
+    if (busy.current) return; busy.current = true;
+    // dir 1 = próxima (sai pela esquerda), -1 = anterior (sai pela direita)
+    const w = Math.min(box.current?.offsetWidth ?? 320, 360) * 0.6;
+    paint(-dir * w, 110);
+    setTimeout(() => {
+      setI((x) => (x + dir + n) % n);
+      paint(dir * w * 0.6);
+      requestAnimationFrame(() => requestAnimationFrame(() => { paint(0, 150); busy.current = false; }));
+    }, 110);
+  };
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY, swiped: false, horiz: null, dx: 0, t: e.timeStamp }; };
   const onTouchMove = (e: React.TouchEvent) => {
-    const s0 = touch.current; if (!s0 || n < 2) return;
+    const s0 = touch.current; if (!s0 || n < 2 || busy.current) return;
     const t = e.touches[0]; const mx = t.clientX - s0.x, my = t.clientY - s0.y;
-    if (s0.horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) s0.horiz = Math.abs(mx) > Math.abs(my);
-    if (s0.horiz) setDx(mx);
+    if (s0.horiz === null && (Math.abs(mx) > 6 || Math.abs(my) > 6)) s0.horiz = Math.abs(mx) > Math.abs(my);
+    if (!s0.horiz) return;
+    s0.dx = mx;
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => paint(mx));
   };
   const onTouchEnd = (e: React.TouchEvent) => {
     const s0 = touch.current; if (!s0 || n < 2) return;
+    cancelAnimationFrame(raf.current);
     const t = e.changedTouches[0]; const mx = t.clientX - s0.x, my = t.clientY - s0.y;
-    if (s0.horiz && Math.abs(mx) > 45 && Math.abs(mx) > Math.abs(my) * 1.3) { s0.swiped = true; slide(mx < 0 ? 1 : -1); }
-    else { setAnimate(true); setDx(0); }
+    // Arrasto longo OU um "peteleco" rápido trocam a refeição
+    const fast = Math.abs(mx) > 20 && Math.abs(mx) / Math.max(1, e.timeStamp - s0.t) > 0.35;
+    if (s0.horiz && (Math.abs(mx) > 40 || fast) && Math.abs(mx) > Math.abs(my)) { s0.swiped = true; slide(mx < 0 ? 1 : -1); }
+    else if (s0.horiz) paint(0, 140);
   };
-  const moving = { transform: `translateX(${dx}px)`, opacity: Math.max(0.25, 1 - Math.abs(dx) / 500), transition: animate ? "transform 180ms ease-out, opacity 180ms ease-out" : "none" };
   const arrow = "grid size-9 shrink-0 place-items-center rounded-full bg-white/15 text-white transition active:scale-90 disabled:opacity-30";
   return (
-    <section className="touch-pan-y select-none overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao" ref={box} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { setAnimate(true); setDx(0); }}>
+    <section className="touch-pan-y select-none overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 to-brand-800 p-4 text-white shadow-[0_12px_30px_-12px_rgba(52,119,63,0.7)] [&_b]:text-white" data-testid="proxima-refeicao" ref={box} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => paint(0, 140)}>
       <div className="flex items-center gap-2">
         <button type="button" className={arrow} aria-label="Refeição anterior" data-testid="refeicao-anterior" disabled={n < 2} onClick={() => slide(-1)}><ChevronLeft size={20} aria-hidden /></button>
-        <div className="min-w-0 flex-1 text-center" style={moving}>
+        <div className="min-w-0 flex-1 text-center will-change-transform" ref={(el) => { parts.current[0] = el; }}>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75" data-testid="refeicao-titulo">{titulo}{sl.time ? ` · ${sl.time}` : ""}</div>
           <div className="truncate text-xl font-bold" data-testid="refeicao-nome">{sl.label}</div>
         </div>
         <button type="button" className={arrow} aria-label="Próxima refeição" data-testid="refeicao-seguinte" disabled={n < 2} onClick={() => slide(1)}><ChevronRight size={20} aria-hidden /></button>
       </div>
-      <button type="button" onClick={() => { if (touch.current?.swiped) { touch.current = null; return; } go("dieta", sl.id); }} style={moving} className="mt-3 block w-full text-left active:scale-[0.99]">
+      <button type="button" onClick={() => { if (touch.current?.swiped) { touch.current = null; return; } go("dieta", sl.id); }} ref={(el) => { parts.current[1] = el; }} className="mt-3 block w-full text-left will-change-transform">
         <ul className="divide-y divide-white/15 rounded-2xl bg-white/10 px-3 text-sm">
           {referenceOption(sl)?.items.map((it) => { const x = itemText(it); return <li key={it.id} className="flex items-start justify-between gap-3 py-2"><span className="whitespace-pre-line">{x.text}</span>{x.quantity && <b className="num shrink-0 text-right">{x.quantity}</b>}</li>; })}
         </ul>
