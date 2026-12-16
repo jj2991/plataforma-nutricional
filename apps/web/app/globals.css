@@ -190,3 +190,6 @@ html.app-paciente body { background-attachment: scroll; }
 html.app-paciente .card, html.app-paciente .btn, html.app-paciente .chip { -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.app-paciente:not(.tema-escuro) .card { background-color: rgba(255, 255, 255, 0.82); }
 html.tema-escuro.app-paciente .card { background-color: rgba(255, 255, 255, 0.06); }
+
+/* Itens de grade não alargam a página no celular: texto longo com truncate/nowrap encolhe em vez de empurrar a tela. */
+@layer base { .grid > * { min-width: 0; } }

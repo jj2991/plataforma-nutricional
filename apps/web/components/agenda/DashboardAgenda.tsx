@@ -22,7 +22,7 @@ export function DashboardAgenda({ today, forecasts, canOpenPatient }: { today: R
   return (
     <>
       {draft && <AppointmentModal initial={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); router.refresh(); }} />}
-      <section className="card p-4" data-testid="agenda-hoje">
+      <section className="card min-w-0 p-4" data-testid="agenda-hoje">
         <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Próximos agendamentos</h2><Link className="btn-ghost" href="/agenda">Abrir agenda <ArrowRight size={14} /></Link></div>
         {today.length ? [...new Set(today.map((r) => dayKey(r.a.startsAt)))].map((k) => (
           <div key={k} className="mb-2 last:mb-0" data-testid="dia-agenda">
@@ -41,7 +41,7 @@ export function DashboardAgenda({ today, forecasts, canOpenPatient }: { today: R
           </div>
         )) : <p className="text-sm text-slate-500">Nada marcado para os próximos 14 dias.</p>}
       </section>
-      <section className="card p-4" data-testid="previsoes-semana">
+      <section className="card min-w-0 p-4" data-testid="previsoes-semana">
         <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${KIND.previsao.dot}`} />Previsões de retorno da semana</h2>
         <p className="mb-2 text-xs text-slate-500">Pacientes para avisar sobre o retorno. Clique para marcar como avisado ou mudar a data.</p>
         {forecasts.length ? forecasts.map((r) => {

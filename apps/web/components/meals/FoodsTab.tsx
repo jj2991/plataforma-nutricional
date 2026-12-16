@@ -47,8 +47,8 @@ function Tables() {
         <h2 className="mb-2 text-sm font-semibold">Tabelas que já vêm no aplicativo</h2>
         <table className="w-full text-sm"><tbody>{sources.map((s) => (
           <tr key={s.code} className="border-t border-navy-900/[0.06]" data-testid="fonte" data-code={s.code}>
-            <td className="py-1.5 pr-2 font-medium">{s.name}<div className="mt-0.5 text-[11px] font-normal text-slate-500 sm:hidden">{s.license}</div></td>
-            <td className="align-top py-1.5 sm:align-middle"><span className={`chip ${s.status.startsWith("dados reais") ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
+            <td className="py-1.5 pr-2 font-medium">{s.name}<div className="mt-0.5 text-[11px] font-normal text-slate-500 sm:hidden">{s.license}</div><span className={`chip mt-1 sm:hidden ${s.status.startsWith("dados reais") ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
+            <td className="hidden align-top py-1.5 sm:table-cell sm:align-middle"><span className={`chip ${s.status.startsWith("dados reais") ? "bg-green-50 text-ok" : "bg-amber-50 text-warn"}`}>{s.status}</span></td>
             <td className="num whitespace-nowrap pl-2 text-right align-top py-1.5 sm:align-middle">{s.importedCount} itens</td>
             <td className="hidden pl-3 text-xs text-slate-500 sm:table-cell">{s.license}</td>
           </tr>

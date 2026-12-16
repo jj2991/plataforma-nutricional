@@ -16,7 +16,7 @@ export default async function Painel() {
         <div className="flex gap-2"><Link className="btn" href="/agenda">Agenda</Link><Link className="btn-primary" href="/pacientes/novo">Novo paciente</Link></div>
       </div>
       <PatientSearch mode="recentes" />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
         <DashboardAgenda today={JSON.parse(JSON.stringify(d.today))} forecasts={JSON.parse(JSON.stringify(d.forecasts))} canOpenPatient={actor.role === "nutritionist"} />
       </div>
     </div>
