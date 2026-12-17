@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpen, CalendarDays, Ellipsis, LayoutGrid, LogOut, Salad, Settings, Users, Wallet, X } from "lucide-react";
+import { BookOpen, CalendarDays, Ellipsis, LayoutGrid, LogOut, Megaphone, Salad, Settings, Users, Wallet, X } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { BRAND } from "@/lib/brand";
 
-const ICONS = { "/": LayoutGrid, "/pacientes": Users, "/biblioteca": BookOpen, "/alimentos": Salad, "/agenda": CalendarDays, "/financeiro": Wallet, "/configuracoes": Settings } as const;
+const ICONS = { "/": LayoutGrid, "/pacientes": Users, "/biblioteca": BookOpen, "/alimentos": Salad, "/agenda": CalendarDays, "/financeiro": Wallet, "/recados": Megaphone, "/configuracoes": Settings } as const;
 export type NavItem = { href: keyof typeof ICONS; label: string; short: string };
 
 async function sair() { await api("/auth/logout", { method: "POST" }); window.location.href = "/entrar"; }

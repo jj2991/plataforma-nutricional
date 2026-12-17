@@ -62,13 +62,7 @@ export function NoticeConfig() {
 
   return (
     <section className="card space-y-4 p-4" data-testid="config-recado">
-      <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600/10 text-brand-700"><Megaphone size={18} /></span>
-        <div>
-          <h2 className="text-sm font-semibold">Recado do nutri</h2>
-          <p className="text-xs text-slate-500">Aparece num popup, uma única vez, quando o paciente abrir o app. Vale por {NOTICE_HOURS} horas: quem não abrir o app nesse prazo não vê.</p>
-        </div>
-      </div>
+      <p className="flex items-start gap-2 text-sm text-slate-600"><Megaphone size={17} className="mt-0.5 shrink-0 text-brand-700" />Aparece num popup, uma única vez, quando o paciente abrir o app. Vale por {NOTICE_HOURS} horas: quem não abrir o app nesse prazo não vê.</p>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_minmax(0,22rem)]">
         <div className="min-w-0 space-y-4">

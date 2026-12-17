@@ -8,12 +8,13 @@ const NAV: NavItem[] = [
   { href: "/agenda", label: "Agenda", short: "Agenda" },
   { href: "/alimentos", label: "Alimentos", short: "Alimentos" },
   { href: "/financeiro", label: "Financeiro", short: "Financeiro" },
+  { href: "/recados", label: "Recado do nutri", short: "Recado" },
   { href: "/configuracoes", label: "Configurações", short: "Ajustes" },
 ];
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireActor(["nutritionist", "secretary"]);
-  const nav = NAV.filter((n) => (n.href === "/financeiro" ? actor.canSeeFinance : true)).filter((n) => actor.role === "nutritionist" || !["/biblioteca"].includes(n.href));
+  const nav = NAV.filter((n) => (n.href === "/financeiro" ? actor.canSeeFinance : true)).filter((n) => actor.role === "nutritionist" || !["/biblioteca", "/recados"].includes(n.href));
   const ag = await settingsSvc.agendaSettings(actor);
   // Cores da agenda escolhidas em Configurações (valores já validados como #rrggbb).
   const agCss = `:root{--ag-consulta:${ag.colors.consulta};--ag-previsao:${ag.colors.previsao};--ag-livre:${ag.colors.livre}}`;

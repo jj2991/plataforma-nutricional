@@ -1,7 +1,6 @@
 import { requireActor } from "@/lib/server";
 import { foodsSvc, settingsSvc } from "@porcao/db/services";
 import { AgendaConfig } from "@/components/config/AgendaConfig";
-import { NoticeConfig } from "@/components/config/NoticeConfig";
 import { LocationsConfig } from "@/components/config/LocationsConfig";
 import { ProfessionalConfig } from "@/components/config/ProfessionalConfig";
 import { ThemePicker } from "@/components/ThemePicker";
@@ -29,7 +28,6 @@ export default async function Config() {
     <div className="mx-auto max-w-4xl space-y-4 p-4 lg:p-6">
       <h1 className="large-title">Configurações</h1>
       <ThemePicker />
-      <NoticeConfig />
       <ProfessionalConfig initial={professional} />
       <AgendaConfig initial={agenda} />
       <LocationsConfig />
