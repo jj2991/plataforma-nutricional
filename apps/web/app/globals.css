@@ -204,3 +204,6 @@ html.tema-escuro .recado-cartao { background-color: #252949; box-shadow: 0 0 0 1
 html.tema-escuro .recado-cartao [data-testid="recado-fechar"]:hover { background-color: rgba(255, 255, 255, 0.08); }
 html.tema-escuro .recado-selo { background-color: #252949; --tw-ring-color: rgba(255, 255, 255, 0.1); }
 @media (prefers-reduced-motion: reduce) { .recado-entra, .recado-fundo { animation: none; } }
+
+/* Aniversariantes do Painel: duas colunas lidas de cima para baixo */
+@media (min-width: 768px) { .aniv-lista { grid-template-rows: repeat(var(--aniv-linhas), auto); } }

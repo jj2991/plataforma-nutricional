@@ -10,12 +10,12 @@ export function Aniversariantes({ list, todayDay, month, canOpenPatient }: { lis
     <section className="card min-w-0 p-4" data-testid="aniversariantes">
       <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Cake size={16} className="text-brand-700" />Aniversariantes de {MESES[month - 1]}{list.length > 0 && <span className="chip">{list.length}</span>}</h2>
       {list.length ? (
-        <ul className="max-h-80 overflow-y-auto">
+        <ul className="aniv-lista grid max-h-96 grid-cols-1 gap-x-8 overflow-y-auto md:grid-flow-col md:grid-cols-2" style={{ "--aniv-linhas": Math.ceil(list.length / 2) } as React.CSSProperties}>
           {list.map((p) => {
             const hoje = p.day === todayDay, passou = p.day < todayDay;
             const tel = (p.mobile ?? "").replace(/\D/g, "");
             return (
-              <li key={p.id} className={`flex items-center justify-between gap-2 border-b border-navy-900/[0.06] py-1.5 text-sm last:border-0 ${passou ? "opacity-55" : ""}`}>
+              <li key={p.id} className={`flex items-center justify-between gap-2 border-b border-navy-900/[0.06] py-1.5 text-sm ${passou ? "opacity-55" : ""}`}>
                 <span className="flex min-w-0 items-center gap-2">
                   <b className={`num w-12 shrink-0 rounded-lg py-0.5 text-center text-xs ${hoje ? "bg-brand-600 text-white" : "bg-slate-100"}`}>{String(p.day).padStart(2, "0")}/{String(month).padStart(2, "0")}</b>
                   <span className="truncate">{p.fullName}</span>
