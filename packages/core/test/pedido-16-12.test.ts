@@ -66,3 +66,18 @@ describe("busca de refeições (16/12)", () => {
     expect(matchesQuery("Mandioca cozida", "aipim")).toBe(true);
   });
 });
+
+import { filterLibrary as _fl } from "../src/library";
+describe("busca de refeições pelo nome (Jorge, 17/12)", () => {
+  const mk = (name: string, food = "Pão francês") => ({ id: name, name, category: "lanche_tarde", tags: [], favorite: false, archived: false, groupName: null, currentVersion: { id: "v", templateId: name, versionNumber: 1, createdAt: "", items: [{ id: "i", quantity: 50, unit: "g", food: { foodId: "f", name: food, source: "TACO", basisGrams: 100, nutrients: {} } }] } }) as never;
+  const list = [mk("01 - carbo 2 / pão 1"), mk("09 - pão 1 / doce"), mk("02 - pão 2 / prot 120gr"), mk("Lanche ovo", "Pão de forma"), mk("12 - pão 2 doce")];
+  const names = (q: string) => _fl(list, { query: q }).map((t: { name: string }) => t.name);
+  it("busca só pelo nome e acha qualquer palavra", () => {
+    expect(names("doce")).toEqual(["09 - pão 1 / doce", "12 - pão 2 doce"]);
+    expect(names("pão")).not.toContain("Lanche ovo");
+  });
+  it("prioriza as palavras em sequência na ordem digitada", () => {
+    expect(names("pão 2").slice(0, 2)).toEqual(["02 - pão 2 / prot 120gr", "12 - pão 2 doce"]);
+    expect(names("pão 2")).toContain("01 - carbo 2 / pão 1");
+  });
+});

@@ -25,7 +25,7 @@ export function MealsTab() {
       {dialog}
       {editing && <LibraryMealModal initial={editing.draft} existingId={editing.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       <div className="flex flex-wrap items-center gap-2">
-        <input className="input max-w-xs" placeholder="Buscar por refeição ou alimento" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input max-w-xs" placeholder="Buscar pelo nome da refeição" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input w-auto" value={cat} onChange={(e) => setCat(e.target.value as MealCategory | "")} aria-label="Tipos de refeições"><option value="">Tipos de refeições</option>{Object.entries(MEAL_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={fav} onChange={(e) => setFav(e.target.checked)} /> Favoritas</label>
         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Arquivadas</label>

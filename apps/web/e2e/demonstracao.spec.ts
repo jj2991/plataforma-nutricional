@@ -235,7 +235,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
     await newTemplate(page, NOMES.lanche, "Lanche da tarde", [["iogurte natural", "Iogurte, natural", "170"], ["aveia flocos", "Aveia, flocos, crua", "30"]]);
     await newTemplate(page, NOMES.jantar, "Jantar", [["batata doce cozida", "Batata, doce, cozida", "150"], ["frango peito grelhado", "Frango, peito, sem pele, grelhado", "120"]]);
     await newTemplate(page, NOMES.jantarAlt, "Jantar", [["ovo cozido", "Ovo, de galinha, inteiro, cozido/10minutos", "100"], ["arroz cozido tipo 1", "Arroz, tipo 1, cozido", "100"]]);
-    await page.getByPlaceholder("Buscar por refeição ou alimento").fill(stamp);
+    await page.getByPlaceholder("Buscar pelo nome da refeição").fill(stamp);
     await shot(page, "03-biblioteca");
     log(`Biblioteca: café ${CAFE} kcal (whey por rótulo), almoço A ${ALMOCO_A.toFixed(1)} kcal, almoço B ${ALMOCO_B.toFixed(1)} kcal, lanche ${LANCHE.toFixed(1)}, jantar ${JANTAR.toFixed(1)}`);
   });
@@ -373,7 +373,7 @@ test("Demonstração da primeira entrega (seção 11)", async ({ page }) => {
   await test.step("10. Editar o almoço na biblioteca não altera a dieta publicada", async () => {
     const before = await (await page.request.get(`/api/v1/versions/${v1}`)).json();
     await page.goto("/alimentos?aba=refeicoes");
-    await page.getByPlaceholder("Buscar por refeição ou alimento").fill(stamp);
+    await page.getByPlaceholder("Buscar pelo nome da refeição").fill(stamp);
     await card(page, NOMES.B).getByRole("button", { name: "Editar" }).click();
     const f = page.getByTestId("refeicao-popup");
     await editQty(f, "Frango, peito, sem pele, grelhado", "250");

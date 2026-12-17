@@ -1,6 +1,6 @@
 /** Biblioteca de refeições: modelos, versões imutáveis, comparação de versões parecidas. */
 import { computeItems } from "./engine";
-import { normalize, matchesQuery, uid } from "./text";
+import { normalize, queryRank, uid } from "./text";
 import type { MealItem } from "./items";
 import type { MealCategory } from "./plan";
 import type { Totals } from "./nutrients";
@@ -34,19 +34,22 @@ export interface LibraryFilter {
   includeArchived?: boolean;
 }
 
-/** Busca por nome da refeição OU por alimento presente nela, sem acentos e com sinônimos. */
+/**
+ * Busca só pelo NOME da refeição (Jorge, 17/12), sem acentos e com sinônimos: todas as palavras precisam aparecer.
+ * Com busca, ordena pelas que têm as palavras em sequência na ordem digitada e mais cedo no nome.
+ */
 export function filterLibrary<T extends MealTemplateSummary>(list: T[], f: LibraryFilter): T[] {
-  return list.filter((t) => {
-    if (!f.includeArchived && t.archived) return false;
-    if (f.category && t.category !== f.category) return false;
-    if (f.favoritesOnly && !t.favorite) return false;
-    if (f.tags?.length && !f.tags.every((tag) => t.tags.map(normalize).includes(normalize(tag)))) return false;
-    if (f.query?.trim()) {
-      const hay = [t.name, t.groupName ?? "", t.tags.join(" "), ...t.currentVersion.items.map((i) => i.food.name)].join(" | ");
-      if (!matchesQuery(hay, f.query)) return false;
-    }
-    return true;
+  const ranked: { t: T; r: number; i: number }[] = [];
+  list.forEach((t, i) => {
+    if (!f.includeArchived && t.archived) return;
+    if (f.category && t.category !== f.category) return;
+    if (f.favoritesOnly && !t.favorite) return;
+    if (f.tags?.length && !f.tags.every((tag) => t.tags.map(normalize).includes(normalize(tag)))) return;
+    const r = f.query?.trim() ? queryRank(t.name, f.query) : 0;
+    if (r === null) return;
+    ranked.push({ t, r, i });
   });
+  return ranked.sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.t);
 }
 
 export function templateTotals(t: { currentVersion: { items: MealItem[] } }): Totals {
