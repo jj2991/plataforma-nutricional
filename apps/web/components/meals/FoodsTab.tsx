@@ -13,14 +13,14 @@ const TABLE_CODES = ["TACO", "IBGE", "TBCA"];
 const COLS = ["energy_kcal", "protein_g", "carbohydrate_g", "lipids_g", "dietary_fiber_g"] as const;
 const val = (f: FoodRow, k: NutrientKey, per100 = true) => { const x = f.nutrients[k]; if (x === null || x === undefined) return "—"; if (typeof x === "object") return "Tr"; return fmt(per100 ? (x * 100) / f.basisGrams : x, k === "energy_kcal" ? 0 : 1); };
 
-/** Alimentos › Alimentos: Tabelas incorporadas (TACO, IBGE, TBCA) e Meus alimentos (cadastro próprio). */
+/** Meus materiais › Alimentos: Meus alimentos (cadastro próprio, primeiro — Jorge, 17/12) e Tabelas incorporadas (TACO, IBGE). */
 export function FoodsTab() {
-  const [view, setView] = useState<"tabelas" | "meus">("tabelas");
+  const [view, setView] = useState<"tabelas" | "meus">("meus");
   return (
     <div className="space-y-3">
       <div className="segmented w-fit" role="tablist" aria-label="Grupos de alimentos">
-        <button role="tab" aria-selected={view === "tabelas"} className={view === "tabelas" ? "tab-active" : "tab"} onClick={() => setView("tabelas")}>Tabelas incorporadas</button>
         <button role="tab" aria-selected={view === "meus"} className={view === "meus" ? "tab-active" : "tab"} onClick={() => setView("meus")}>Meus alimentos</button>
+        <button role="tab" aria-selected={view === "tabelas"} className={view === "tabelas" ? "tab-active" : "tab"} onClick={() => setView("tabelas")}>Tabelas incorporadas</button>
       </div>
       {view === "tabelas" ? <Tables /> : <MyFoods />}
     </div>

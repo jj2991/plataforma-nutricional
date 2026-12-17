@@ -13,7 +13,7 @@ export function AlimentosTabs({ initial }: { initial: Aba }) {
   const go = (a: Aba) => { setAba(a); window.history.replaceState(null, "", `/alimentos?aba=${a}`); };
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 lg:p-6">
-      <h1 className="large-title">Alimentos</h1>
+      <h1 className="large-title">Meus materiais</h1>
       <div className="segmented" role="tablist">{ABAS.map(([k, l]) => <button key={k} role="tab" aria-selected={aba === k} className={aba === k ? "tab-active" : "tab"} onClick={() => go(k)}>{l}</button>)}</div>
       {aba === "cardapios" && <MenusTab />}
       {aba === "refeicoes" && <MealsTab />}

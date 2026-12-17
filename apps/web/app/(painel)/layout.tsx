@@ -6,7 +6,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Painel", short: "Início" },
   { href: "/pacientes", label: "Pacientes", short: "Pacientes" },
   { href: "/agenda", label: "Agenda", short: "Agenda" },
-  { href: "/alimentos", label: "Alimentos", short: "Alimentos" },
+  { href: "/alimentos", label: "Meus materiais", short: "Materiais" },
   { href: "/financeiro", label: "Financeiro", short: "Financeiro" },
   { href: "/recados", label: "Recado do nutri", short: "Recado" },
   { href: "/configuracoes", label: "Configurações", short: "Ajustes" },
