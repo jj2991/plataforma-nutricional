@@ -33,7 +33,7 @@ function Tables() {
   const [rows, setRows] = useState<FoodRow[]>([]);
   const [eq, setEq] = useState<{ base: FoodRow; rows: FoodRow[] } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { api<Source[]>("/foods/sources").then((s) => setSources(s.filter((x) => TABLE_CODES.includes(x.code)))); }, []);
+  useEffect(() => { api<Source[]>("/foods/sources").then((s) => setSources(s.filter((x) => TABLE_CODES.includes(x.code) && !/aguardando/i.test(x.status)))); }, []);
   useEffect(() => {
     const t = setTimeout(() => {
       if (q.length < 2 && !nut) return setRows([]);
