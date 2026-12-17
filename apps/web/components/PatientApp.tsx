@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { itemText, fmt, referenceOption, slotHeading, sortSlots, type DayPlan, type MealSlot, type PlanDocument, type Totals } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { ComparisonView } from "./patient/ComparisonView";
+import { NoticePopup, type Notice } from "./notice/NoticePopup";
 import { Comparador, waPhone } from "./patient/Comparador";
 import type { PatientInfo } from "./patient/PatientChart";
 import { compareAssessments, methodName, shortDate, summaryOf, type AssessmentLike, type PatientLike } from "@/lib/assessment-compare";
@@ -44,6 +45,7 @@ function nextSlot(slots: MealSlot[], now = new Date().toTimeString().slice(0, 5)
   return timed.find((s) => s.time >= now) ?? timed[0] ?? slots[0];
 }
 const APP_CACHE = "porcao:app-hoje";
+const loadNotices = () => api<Notice[]>("/app/notices");
 const firstName = (n: string) => n.split(" ")[0];
 const fileSlug = (n: string) => firstName(n).normalize("NFD").replace(/[^\w]/g, "").toLowerCase();
 
@@ -72,6 +74,7 @@ export function PatientApp({ previewPatientId }: { previewPatientId?: string } =
   const go = (x: Tab, f: string | null = null) => { setFocus(f); setTab(x); if (typeof window !== "undefined") window.scrollTo({ top: 0 }); };
   return (
     <div>
+      {!previewPatientId && <NoticePopup load={loadNotices} />}
       {!previewPatientId && <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-navy-900" data-testid="faixa-status" />}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] text-white">
         <div className="flex items-center gap-3"><img src={BRAND.logo.green} alt="Logo" className="h-8 w-auto" /><div><div className="text-[11px] font-medium uppercase tracking-wider text-white/80">{new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}</div><div className="text-[17px] font-semibold">Olá, {firstName(t.name)}</div></div></div>

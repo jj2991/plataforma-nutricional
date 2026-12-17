@@ -11,3 +11,4 @@ export * as privacy from "./privacy";
 export * as consultationsSvc from "./consultations";
 export * as photosSvc from "./photos";
 export * as settingsSvc from "./settings";
+export * as noticesSvc from "./notices";

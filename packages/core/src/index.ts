@@ -13,3 +13,4 @@ export * from "./patient";
 export * from "./restrictions";
 export * from "./shopping";
 export * from "./recipe";
+export * from "./notice";

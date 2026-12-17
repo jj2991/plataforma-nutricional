@@ -193,3 +193,13 @@ html.tema-escuro.app-paciente .card { background-color: rgba(255, 255, 255, 0.06
 
 /* Itens de grade não alargam a página no celular: texto longo com truncate/nowrap encolhe em vez de empurrar a tela. */
 @layer base { .grid > * { min-width: 0; } }
+
+/* Recado do nutri (popup do app): texto em um parágrafo, sem hifenização */
+.recado-texto { hyphens: none; -webkit-hyphens: none; text-wrap: pretty; overflow-wrap: break-word; word-break: normal; max-width: 19rem; }
+@keyframes recado-entra { from { opacity: 0; transform: translateY(18px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes recado-fundo { from { opacity: 0; } to { opacity: 1; } }
+.recado-entra { animation: recado-entra 380ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+.recado-fundo { animation: recado-fundo 220ms ease-out both; }
+html.tema-escuro .recado-cartao { background-color: #252949; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 60px -20px rgba(0, 0, 0, 0.7); }
+html.tema-escuro .recado-selo { background-color: #252949; --tw-ring-color: rgba(255, 255, 255, 0.1); }
+@media (prefers-reduced-motion: reduce) { .recado-entra, .recado-fundo { animation: none; } }

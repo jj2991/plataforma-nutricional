@@ -498,3 +498,31 @@ export const integrations = pgTable("integrations", {
   enabled: boolean("enabled").notNull().default(false),
   config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
 }, (t) => [primaryKey({ columns: [t.key, t.nutritionistId] })]);
+
+// ───────────── Recado do nutri (popup no app, 24 h) ─────────────
+/** Recado curto que aparece uma única vez, num popup, quando o paciente abre o app nas 24 h seguintes ao envio. */
+export const nutriNotices = pgTable("nutri_notices", {
+  id: id(),
+  nutritionistId: text("nutritionist_id").notNull().references(() => users.id),
+  text: text("text").notNull(),
+  /** true = vale para todos os pacientes (também os cadastrados depois do envio, dentro das 24 h) */
+  allPatients: boolean("all_patients").notNull().default(false),
+  /** quantos pacientes estavam no envio (para mostrar "visto por X de Y") */
+  recipientCount: integer("recipient_count").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  deletedAt: deletedAt(),
+}, (t) => [index("nutri_notices_nutri_idx").on(t.nutritionistId, t.expiresAt)]);
+
+/** Pacientes escolhidos (só quando o recado não é para todos). */
+export const nutriNoticeTargets = pgTable("nutri_notice_targets", {
+  noticeId: text("notice_id").notNull().references(() => nutriNotices.id, { onDelete: "cascade" }),
+  patientId: text("patient_id").notNull().references(() => patients.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.noticeId, t.patientId] }), index("nutri_notice_targets_patient_idx").on(t.patientId)]);
+
+/** Quem já viu o recado: depois de visto ele não aparece de novo. */
+export const nutriNoticeViews = pgTable("nutri_notice_views", {
+  noticeId: text("notice_id").notNull().references(() => nutriNotices.id, { onDelete: "cascade" }),
+  patientId: text("patient_id").notNull().references(() => patients.id, { onDelete: "cascade" }),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.noticeId, t.patientId] })]);

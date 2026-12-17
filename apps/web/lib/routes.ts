@@ -2,7 +2,7 @@
  * API JSON única usada pelo painel web e pelo app Expo do paciente.
  * Cada rota chama um serviço de @porcao/db/services, onde ficam as permissões.
  */
-import { auth, clinic, consultationsSvc, settingsSvc, diary, photosSvc, foodsSvc, library, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
+import { auth, clinic, consultationsSvc, settingsSvc, diary, photosSvc, foodsSvc, library, noticesSvc, patientsSvc, plans, privacy, storage, type Actor, Invalid } from "@porcao/db/services";
 import { AVERAGE_ID, calculateEnergy, calculateEnergyAverage, manualEnergy, FORMULAS, ACTIVITY_LEVELS, PHYSICAL_ACTIVITIES, INJURY_FACTORS, SKINFOLD_PROTOCOLS } from "@porcao/core";
 
 export interface Ctx {
@@ -35,6 +35,11 @@ export const ROUTES: Record<string, Handler> = {
   "GET /settings/professional": async ({ actor }) => settingsSvc.professionalData(actor),
   "PUT /settings/professional": async ({ actor, body }) => settingsSvc.saveProfessionalData(actor, body ?? {}),
 
+  // Recado do nutri (popup de 24 h no app)
+  "GET /notices": async ({ actor }) => noticesSvc.listNotices(actor),
+  "POST /notices": async ({ actor, body }) => noticesSvc.createNotice(actor, body ?? {}),
+  "DELETE /notices/:id": async ({ actor, params }) => { await noticesSvc.deleteNotice(actor, params.id); return { ok: true }; },
+  "GET /app/notices": async ({ actor }) => noticesSvc.takePendingNotices(actor),
   "GET /settings/locations": async ({ actor }) => settingsSvc.listLocations(actor),
   "POST /settings/locations": async ({ actor, body }) => settingsSvc.createLocation(actor, body?.name),
   "PUT /settings/locations/:id": async ({ actor, params, body }) => { await settingsSvc.renameLocation(actor, params.id, body?.name); return { ok: true }; },
