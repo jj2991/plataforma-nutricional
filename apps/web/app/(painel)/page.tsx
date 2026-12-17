@@ -2,6 +2,7 @@ import Link from "next/link";
 import { clinic } from "@porcao/db/services";
 import { requireActor } from "@/lib/server";
 import { PatientSearch } from "@/components/PatientSearch";
+import { Aniversariantes } from "@/components/Aniversariantes";
 import { DashboardAgenda } from "@/components/agenda/DashboardAgenda";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export default async function Painel() {
       <PatientSearch mode="recentes" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
         <DashboardAgenda today={JSON.parse(JSON.stringify(d.today))} forecasts={JSON.parse(JSON.stringify(d.forecasts))} canOpenPatient={actor.role === "nutritionist"} />
+        <Aniversariantes list={d.birthdays} todayDay={d.todayDay} month={d.month} canOpenPatient={actor.role === "nutritionist"} />
       </div>
     </div>
   );

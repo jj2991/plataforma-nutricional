@@ -284,7 +284,14 @@ export async function dashboard(actor: Actor) {
     .leftJoin(patients, eq(patients.id, appointments.patientId))
     .where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao"), ne(appointments.status, "realizada"), ne(appointments.status, "cancelada"), gte(appointments.startsAt, new Date(start.getTime() - 7 * 864e5)), lt(appointments.startsAt, new Date(start.getTime() + 8 * 864e5))))
     .orderBy(appointments.startsAt);
-  return { today, forecasts };
+  // Aniversariantes do mês (pedido do Jorge, 17/12), no fuso do consultório
+  const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const month = Number(ym.slice(5, 7));
+  const birthdays = (await db.select({ id: patients.id, fullName: patients.fullName, birthDate: patients.birthDate, mobile: patients.mobile }).from(patients)
+    .where(and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, false), isNull(patients.deletedAt), sql`extract(month from ${patients.birthDate}) = ${month}`)))
+    .map((p) => ({ ...p, day: Number(p.birthDate!.slice(8, 10)), turns: Number(ym.slice(0, 4)) - Number(p.birthDate!.slice(0, 4)) }))
+    .sort((a, b) => a.day - b.day || a.fullName.localeCompare(b.fullName, "pt-BR"));
+  return { today, forecasts, birthdays, todayDay: Number(ym.slice(8, 10)), month };
 }
 
 export async function auditTrail(actor: Actor, patientId: string) {
