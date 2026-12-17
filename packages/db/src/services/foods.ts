@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { expandQuery, FOOD_SOURCES, normalize, type FoodSnapshot, type NutrientKey, type NutrientProfile } from "@porcao/core";
+import { computeItems, expandQuery, FOOD_SOURCES, type MealItem, normalize, type FoodSnapshot, type NutrientKey, type NutrientProfile } from "@porcao/core";
 import { db } from "../client";
-import { foods, foodSources } from "../schema";
+import { dayTemplates, dietPlans, foods, foodSources, mealTemplates, mealTemplateVersions, patients, recipes } from "../schema";
 import { audit, Invalid, NotFound, requireStaff, type Actor } from "./context";
 
 export type FoodRow = typeof foods.$inferSelect;
@@ -131,10 +131,47 @@ async function ownFood(actor: Actor, id: string) {
   if (!f) throw new NotFound("Alimento não encontrado");
   return f;
 }
-/** Editar um alimento meu: nova revisão; dietas já montadas guardam cópia e não mudam. */
+/** Troca, dentro de qualquer JSON, a cópia (snapshot) dos alimentos pela versão atual. Devolve se mudou algo. */
+function swapSnapshots(node: unknown, fresh: Map<string, FoodSnapshot>): boolean {
+  let changed = false;
+  if (Array.isArray(node)) { for (const x of node) changed = swapSnapshots(x, fresh) || changed; return changed; }
+  if (!node || typeof node !== "object") return false;
+  const o = node as Record<string, unknown>;
+  const food = o.food as FoodSnapshot | undefined;
+  if (food && typeof food === "object" && typeof food.foodId === "string" && fresh.has(food.foodId)) {
+    const next = fresh.get(food.foodId)!;
+    if (JSON.stringify(food) !== JSON.stringify(next)) { o.food = { ...next }; changed = true; }
+  }
+  for (const [k, v] of Object.entries(o)) if (k !== "food" && v && typeof v === "object") changed = swapSnapshots(v, fresh) || changed;
+  return changed;
+}
+
+/**
+ * Meus alimentos: depois de editar, as refeições salvas, cardápios, receitas e dietas EM MONTAGEM
+ * passam a usar os valores novos (antes guardavam a cópia antiga e somavam errado).
+ * Versões já salvas/publicadas para o paciente não mudam: ao salvar a dieta de novo, entram os valores novos.
+ */
+export async function refreshOwnFoodSnapshots(nutritionistId: string, foodIds?: string[]) {
+  const rows = await db.select().from(foods).where(and(eq(foods.ownerId, nutritionistId), eq(foods.sourceCode, "ROTULO"), foodIds?.length ? inArray(foods.id, foodIds) : undefined));
+  if (!rows.length) return { plans: 0, templates: 0, menus: 0, recipes: 0 };
+  const fresh = new Map(rows.map((r) => [r.id, toSnapshot(r)]));
+  const out = { plans: 0, templates: 0, menus: 0, recipes: 0 };
+  const plans = await db.select({ id: dietPlans.id, draft: dietPlans.draft }).from(dietPlans).innerJoin(patients, eq(patients.id, dietPlans.patientId)).where(eq(patients.nutritionistId, nutritionistId));
+  for (const p of plans) if (swapSnapshots(p.draft, fresh)) { await db.update(dietPlans).set({ draft: p.draft }).where(eq(dietPlans.id, p.id)); out.plans++; }
+  const vers = await db.select({ id: mealTemplateVersions.id, items: mealTemplateVersions.items }).from(mealTemplateVersions).innerJoin(mealTemplates, eq(mealTemplates.id, mealTemplateVersions.templateId)).where(eq(mealTemplates.ownerId, nutritionistId));
+  for (const v of vers) if (swapSnapshots(v.items, fresh)) { await db.update(mealTemplateVersions).set({ items: v.items, totals: computeItems(v.items as MealItem[]) }).where(eq(mealTemplateVersions.id, v.id)); out.templates++; }
+  const menus = await db.select({ id: dayTemplates.id, document: dayTemplates.document }).from(dayTemplates).where(eq(dayTemplates.ownerId, nutritionistId));
+  for (const m of menus) if (swapSnapshots(m.document, fresh)) { await db.update(dayTemplates).set({ document: m.document }).where(eq(dayTemplates.id, m.id)); out.menus++; }
+  const recs = await db.select({ id: recipes.id, definition: recipes.definition }).from(recipes).where(eq(recipes.ownerId, nutritionistId));
+  for (const r of recs) if (swapSnapshots(r.definition, fresh)) { await db.update(recipes).set({ definition: r.definition }).where(eq(recipes.id, r.id)); out.recipes++; }
+  return out;
+}
+
+/** Editar um alimento meu: nova revisão; refeições, cardápios, receitas e dietas em montagem passam a usar os valores novos. */
 export async function updateLabelFood(actor: Actor, id: string, v: LabelInput) {
   const f = await ownFood(actor, id);
   const [row] = await db.update(foods).set({ ...labelValues(actor, v), revision: f.revision + 1, updatedAt: new Date() }).where(eq(foods.id, id)).returning();
+  await refreshOwnFoodSnapshots(actor.nutritionistId, [id]);
   await audit(actor, "update", "food", id, null, { revision: row.revision });
   return row;
 }
