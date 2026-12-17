@@ -1,5 +1,5 @@
 "use client";
-import { Archive, ArchiveRestore, CalendarClock, CalendarHeart, CalendarPlus, Pencil, Smartphone, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarClock, CalendarHeart, CalendarPlus, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { KIND, hm, statusLabel, ymd, type Appt } from "@/lib/agenda";
 import { AppointmentModal, draftFrom, newDraft, type Draft } from "../agenda/AppointmentModal";
@@ -71,7 +71,6 @@ export function PatientChart({ patient, role, initialTab, initialNewOn }: { pati
           <div className="flex flex-wrap gap-2">
             <a href={`/pacientes/${patient.id}/cadastro`} className="btn" data-testid="editar-cadastro"><Pencil size={16} /> Editar cadastro</a>
             <button className="btn" data-testid="agendar-paciente" onClick={() => schedule("consulta")}><CalendarPlus size={16} /> Agendar</button>
-            <a href={`/pacientes/${patient.id}/como-paciente`} className="btn-primary" data-testid="ver-como-paciente"><Smartphone size={16} /> Ver como paciente</a>
             <button className="btn" data-testid="arquivar-paciente" onClick={() => confirm(patient.archived ? {
               title: `Reativar ${first}?`, confirmLabel: "Reativar", message: "O paciente volta para a lista de ativos.",
               onConfirm: async () => { await api(`/patients/${patient.id}/archive`, { body: { archived: false } }); location.reload(); },
