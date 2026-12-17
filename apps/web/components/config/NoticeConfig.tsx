@@ -4,7 +4,7 @@
  * uma única vez, quando o paciente abrir o app nas próximas 24 h. Quem não abrir nesse prazo não vê.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Check, Megaphone, Search, Send, Users, X } from "lucide-react";
+import { Check, Megaphone, Search, Send, Trash2, Users, X } from "lucide-react";
 import { cleanNoticeText, NOTICE_HOURS, NOTICE_MAX_CHARS } from "@porcao/core";
 import { api } from "@/lib/api-client";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -43,6 +43,13 @@ export function NoticeConfig() {
   const toggle = (p: PatientRow) => setPicked((m) => { const n = new Map(m); if (n.has(p.id)) n.delete(p.id); else n.set(p.id, p.fullName); return n; });
   const visibleAllPicked = !!rows?.length && rows.every((r) => picked.has(r.id));
   const pickVisible = () => setPicked((m) => { const n = new Map(m); for (const r of rows ?? []) { if (visibleAllPicked) n.delete(r.id); else n.set(r.id, r.fullName); } return n; });
+  const active = (sent ?? []).filter((n) => n.active);
+  const ended = (sent ?? []).filter((n) => !n.active);
+  const apagar = (n: SentNotice) => confirm({
+    title: "Apagar este recado?", danger: true, confirmLabel: "Apagar",
+    message: n.active ? "Ele sai do ar na hora: quem ainda não viu não verá mais." : "Ele sai da lista de enviados.",
+    onConfirm: async () => { await api(`/notices/${n.id}`, { method: "DELETE" }); await loadSent(); },
+  });
   const destino = useMemo(() => all ? "todos os pacientes" : plural(picked.size, "paciente", "pacientes"), [all, picked.size]);
 
   function send() {
@@ -62,7 +69,15 @@ export function NoticeConfig() {
 
   return (
     <section className="card space-y-4 p-4" data-testid="config-recado">
-      <p className="flex items-start gap-2 text-sm text-slate-600"><Megaphone size={17} className="mt-0.5 shrink-0 text-brand-700" />Aparece num popup, uma única vez, quando o paciente abrir o app. Vale por {NOTICE_HOURS} horas: quem não abrir o app nesse prazo não vê.</p>
+      {/* Recado atual (no ar) */}
+      <div className="space-y-2" data-testid="recado-atual">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{active.length > 1 ? "Recados no ar agora" : "Recado no ar agora"}</h3>
+        {active.length
+          ? <ul className="space-y-2">{active.map((n) => <NoticeRow key={n.id} n={n} onDelete={() => apagar(n)} current />)}</ul>
+          : <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-500">{sent ? "Nenhum recado no ar." : "Carregando…"}</p>}
+      </div>
+
+      <p className="flex items-start gap-2 border-t border-navy-900/[0.06] pt-4 text-sm text-slate-600"><Megaphone size={17} className="mt-0.5 shrink-0 text-brand-700" />Aparece num popup, uma única vez, quando o paciente abrir o app. Vale por {NOTICE_HOURS} horas: quem não abrir o app nesse prazo não vê.</p>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_minmax(0,22rem)]">
         <div className="min-w-0 space-y-4">
@@ -146,33 +161,31 @@ export function NoticeConfig() {
         </div>
       </div>
 
-      {/* Enviados */}
-      {!!sent?.length && (
+      {/* Encerrados nos últimos 7 dias */}
+      {!!ended.length && (
         <div className="space-y-2 border-t border-navy-900/[0.06] pt-3" data-testid="recados-enviados">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Enviados (últimos 7 dias)</h3>
-          <ul className="space-y-2">
-            {sent.map((n) => (
-              <li key={n.id} className="rounded-2xl bg-slate-50 p-3 text-sm">
-                <p className="text-slate-800">{n.text}</p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                  <span>{when(n.createdAt)}</span>
-                  <span>{n.allPatients ? "Todos os pacientes" : n.names.length <= 3 ? n.names.join(", ") : `${n.names.slice(0, 3).join(", ")} e mais ${n.names.length - 3}`}</span>
-                  <span>Visto por {n.seen.toLocaleString("pt-BR")} de {n.recipientCount.toLocaleString("pt-BR")}</span>
-                  {n.active
-                    ? <span className="chip bg-green-50 text-ok">no ar até {when(n.expiresAt)}</span>
-                    : <span className="chip">encerrado</span>}
-                  {n.active && <button type="button" className="font-semibold text-red-600 hover:underline" onClick={() => confirm({
-                    title: "Tirar o recado do ar?", danger: true, confirmLabel: "Tirar do ar",
-                    message: "Quem ainda não viu não verá mais.",
-                    onConfirm: async () => { await api(`/notices/${n.id}`, { method: "DELETE" }); await loadSent(); },
-                  })}>Tirar do ar</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Encerrados (últimos 7 dias)</h3>
+          <ul className="space-y-2">{ended.map((n) => <NoticeRow key={n.id} n={n} onDelete={() => apagar(n)} />)}</ul>
         </div>
       )}
       {dialog}
     </section>
+  );
+}
+
+function NoticeRow({ n, onDelete, current }: { n: SentNotice; onDelete: () => void; current?: boolean }) {
+  return (
+    <li className={`flex items-start gap-3 rounded-2xl p-3 text-sm ${current ? "bg-brand-600/10" : "bg-slate-50"}`}>
+      <div className="min-w-0 flex-1">
+        <p className={current ? "font-medium text-slate-900" : "text-slate-800"}>{n.text}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <span>Enviado {when(n.createdAt)}</span>
+          <span>{n.allPatients ? "Todos os pacientes" : n.names.length <= 3 ? n.names.join(", ") : `${n.names.slice(0, 3).join(", ")} e mais ${n.names.length - 3}`}</span>
+          <span>Visto por {n.seen.toLocaleString("pt-BR")} de {n.recipientCount.toLocaleString("pt-BR")}</span>
+          {n.active ? <span className="chip bg-green-50 text-ok">no ar até {when(n.expiresAt)}</span> : <span className="chip">encerrado</span>}
+        </div>
+      </div>
+      <button type="button" className="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50" onClick={onDelete} aria-label={`Apagar recado: ${n.text.slice(0, 40)}`}><Trash2 size={14} /> Apagar</button>
+    </li>
   );
 }
