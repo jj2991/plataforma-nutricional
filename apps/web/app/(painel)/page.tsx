@@ -18,7 +18,7 @@ export default async function Painel() {
       </div>
       <PatientSearch mode="recentes" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
-        <DashboardAgenda today={JSON.parse(JSON.stringify(d.today))} forecasts={JSON.parse(JSON.stringify(d.forecasts))} canOpenPatient={actor.role === "nutritionist"} />
+        <DashboardAgenda today={JSON.parse(JSON.stringify(d.today))} week={d.week} forecasts={JSON.parse(JSON.stringify(d.forecasts))} canOpenPatient={actor.role === "nutritionist"} />
       </div>
       <Aniversariantes list={d.birthdays} todayDay={d.todayDay} month={d.month} canOpenPatient={actor.role === "nutritionist"} />
     </div>

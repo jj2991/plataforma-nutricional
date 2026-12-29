@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, CalendarHeart, PencilLine, Search, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api-client";
-import { KIND, STATUS_OPTIONS, addDays, type Kind, type Status } from "@/lib/agenda";
+import { KIND, STATUS_OPTIONS, addDays, searchByName, type Kind, type Status } from "@/lib/agenda";
 import { useConfirm } from "../ConfirmDialog";
 import { NumberInput } from "../NumberInput";
 
@@ -12,6 +12,8 @@ export interface Draft {
   date: string; time: string; durationMin: number; modality: string; status: Status; fromForecastId?: string | null;
 }
 type P = { id: string; fullName: string };
+/** Quantos nomes a lista mostra de uma vez (ela rola). */
+const MAX_LIST = 100;
 
 const TIPOS: { k: "consulta" | "previsao" | "livre"; icon: React.ReactNode; help: string }[] = [
   { k: "consulta", icon: <CalendarClock size={16} />, help: "Paciente com cadastro, com horário." },
@@ -28,7 +30,7 @@ export function AppointmentModal({ initial, fixedPatient, baseDate, onClose, onS
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
   useEffect(() => { if (!fixedPatient) api<P[]>("/patients").then(setPatients); }, [fixedPatient]);
-  const matches = useMemo(() => { const t = q.trim().toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, ""); return patients.filter((p) => p.fullName.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").includes(t)).slice(0, 8); }, [q, patients]);
+  const matches = useMemo(() => searchByName(patients, q), [q, patients]);
   const kind = d.kind === "retorno" ? "consulta" : d.kind === "bloqueio" ? "livre" : d.kind;
   const forecast = kind === "previsao";
   const base = baseDate ?? d.date;
@@ -66,12 +68,13 @@ export function AppointmentModal({ initial, fixedPatient, baseDate, onClose, onS
             <div className="flex items-center justify-between"><label className="label" htmlFor="ag-pac">Paciente</label>{d.patientId && !fixedPatient && <a className="btn-ghost -mt-1 mb-0.5" href={`/pacientes/${d.patientId}`}>Ver perfil</a>}</div>
             {fixedPatient ? <div className="input bg-slate-50">{fixedPatient.fullName}</div> : <>
               <div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input id="ag-pac" className="input pl-9" placeholder="Buscar paciente pelo nome" autoComplete="off" value={q}
+                <input id="ag-pac" className="input pl-9" placeholder="Buscar pelo nome ou qualquer sobrenome" autoComplete="off" value={q}
                   onFocus={() => setShowList(true)} onBlur={() => setTimeout(() => setShowList(false), 150)}
                   onChange={(e) => { setQ(e.target.value); setShowList(true); setD({ ...d, patientId: null }); }} /></div>
               {showList && matches.length > 0 && (
                 <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-lg" role="listbox">
-                  {matches.map((p) => <li key={p.id}><button type="button" role="option" aria-selected={d.patientId === p.id} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100" onMouseDown={(e) => e.preventDefault()} onClick={() => { setD({ ...d, patientId: p.id }); setQ(p.fullName); setShowList(false); }}>{p.fullName}</button></li>)}
+                  {matches.slice(0, MAX_LIST).map((p) => <li key={p.id}><button type="button" role="option" aria-selected={d.patientId === p.id} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100" onMouseDown={(e) => e.preventDefault()} onClick={() => { setD({ ...d, patientId: p.id }); setQ(p.fullName); setShowList(false); }}>{p.fullName}</button></li>)}
+                  {matches.length > MAX_LIST && <li className="px-3 py-2 text-[11px] text-slate-500">Mais {matches.length - MAX_LIST} pacientes. Digite outro nome ou sobrenome para filtrar.</li>}
                 </ul>
               )}
               {showList && q && matches.length === 0 && <p className="mt-1 text-[11px] text-slate-500">Nenhum paciente com esse nome. Para quem ainda não tem cadastro, use “Livre”.</p>}

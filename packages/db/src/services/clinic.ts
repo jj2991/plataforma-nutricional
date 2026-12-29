@@ -7,11 +7,11 @@ import { decrypt } from "./security";
 import { assertPatientAccess, audit, Conflict, Forbidden, Invalid, NotFound, renewAppAccess, requireNutritionist, requireStaff, type Actor } from "./context";
 
 // ───── Agenda ─────
-export async function listAppointments(actor: Actor, from: Date, to: Date) {
+export async function listAppointments(actor: Actor, from: Date, to?: Date) {
   requireStaff(actor);
   return db.select({ a: appointments, patientName: patients.fullName }).from(appointments)
     .leftJoin(patients, eq(patients.id, appointments.patientId))
-    .where(and(eq(appointments.nutritionistId, actor.nutritionistId), gte(appointments.startsAt, from), lt(appointments.startsAt, to)))
+    .where(and(eq(appointments.nutritionistId, actor.nutritionistId), gte(appointments.startsAt, from), to ? lt(appointments.startsAt, to) : undefined))
     .orderBy(appointments.startsAt);
 }
 
@@ -272,18 +272,28 @@ export async function listQuestionnaires(actor: Actor, patientId: string) {
 }
 
 // ───── Painel ─────
+const dayInSaoPaulo = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+const addDaysIso = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+/** Previsões de retorno ainda sem consulta marcada nos 7 dias a partir de `week` (AAAA-MM-DD, domingo). */
+export async function weekForecasts(actor: Actor, week: string) {
+  requireStaff(actor);
+  if (!ISO_DATE.test(week) || Number.isNaN(Date.parse(`${week}T12:00:00Z`))) throw new Invalid("Semana inválida");
+  return db.select({ a: appointments, patientName: patients.fullName, mobile: patients.mobile }).from(appointments)
+    .leftJoin(patients, eq(patients.id, appointments.patientId))
+    .where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao"), ne(appointments.status, "realizada"), ne(appointments.status, "cancelada"), gte(appointments.startsAt, new Date(`${week}T00:00:00-03:00`)), lt(appointments.startsAt, new Date(`${addDaysIso(week, 7)}T00:00:00-03:00`))))
+    .orderBy(appointments.startsAt);
+}
+
 export async function dashboard(actor: Actor) {
   requireStaff(actor);
   // "Hoje" no fuso do consultório (o servidor roda em UTC)
   const start = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())}T00:00:00-03:00`);
-  // Todas as marcações com horário (Consulta e Livre) de hoje até 14 dias à frente
-  const end = new Date(start.getTime() + 15 * 864e5);
-  const today = (await listAppointments(actor, start, end)).filter((r) => !r.a.allDay).slice(0, 40);
-  // Previsões de retorno da semana (de 7 dias atrás a 7 dias à frente) ainda sem consulta marcada
-  const forecasts = await db.select({ a: appointments, patientName: patients.fullName, mobile: patients.mobile }).from(appointments)
-    .leftJoin(patients, eq(patients.id, appointments.patientId))
-    .where(and(eq(appointments.nutritionistId, actor.nutritionistId), eq(appointments.kind, "previsao"), ne(appointments.status, "realizada"), ne(appointments.status, "cancelada"), gte(appointments.startsAt, new Date(start.getTime() - 7 * 864e5)), lt(appointments.startsAt, new Date(start.getTime() + 8 * 864e5))))
-    .orderBy(appointments.startsAt);
+  // Todas as marcações com horário (Consulta e Livre) de hoje em diante, sem limite (pedido do Jorge, 29/12)
+  const today = (await listAppointments(actor, start)).filter((r) => !r.a.allDay);
+  const todayKey = dayInSaoPaulo(new Date());
+  const week = addDaysIso(todayKey, -new Date(`${todayKey}T12:00:00Z`).getUTCDay()); // domingo, como na Agenda
+  const forecasts = await weekForecasts(actor, week);
   // Aniversariantes do mês (pedido do Jorge, 17/12), no fuso do consultório
   const ym = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
   const month = Number(ym.slice(5, 7));
@@ -291,7 +301,7 @@ export async function dashboard(actor: Actor) {
     .where(and(eq(patients.nutritionistId, actor.nutritionistId), eq(patients.archived, false), isNull(patients.deletedAt), sql`extract(month from ${patients.birthDate}) = ${month}`)))
     .map((p) => ({ ...p, day: Number(p.birthDate!.slice(8, 10)), turns: Number(ym.slice(0, 4)) - Number(p.birthDate!.slice(0, 4)) }))
     .sort((a, b) => a.day - b.day || a.fullName.localeCompare(b.fullName, "pt-BR"));
-  return { today, forecasts, birthdays, todayDay: Number(ym.slice(8, 10)), month };
+  return { today, week, forecasts, birthdays, todayDay: Number(ym.slice(8, 10)), month };
 }
 
 export async function auditTrail(actor: Actor, patientId: string) {

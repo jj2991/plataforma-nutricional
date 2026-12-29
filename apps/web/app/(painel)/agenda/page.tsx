@@ -50,6 +50,18 @@ export default function Agenda() {
   const title = view === "mes" ? ref.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
     : view === "dia" ? ref.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
     : `${allDays[0].toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} – ${allDays[6].toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`;
+  /** Primeiro horário livre (1 h) do dia dentro do atendimento, para sugerir ao clicar na coluna do dia. */
+  const freeTime = (d: Date) => {
+    const busy = byDay(d).filter((r) => !r.a.allDay && r.a.status !== "cancelada").map((r) => [new Date(r.a.startsAt).getTime(), new Date(r.a.endsAt).getTime()]);
+    for (let m = cfg.startHour * 60; m + 60 <= cfg.endHour * 60; m += 30) {
+      const s = new Date(d); s.setHours(0, m, 0, 0);
+      const t = s.getTime();
+      if (ymd(d) === today && t < Date.now()) continue;
+      if (busy.every(([a, b]) => t + 36e5 <= a || t >= b)) return `${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`;
+    }
+    return `${String(cfg.startHour).padStart(2, "0")}:00`;
+  };
+  const openDay = (d: Date) => setDraft(newDraft({ date: ymd(d), time: freeTime(d) }));
   const open = (r: Row) => setDraft(draftFrom(r));
 
   return (
@@ -100,7 +112,7 @@ export default function Agenda() {
             <div className="grid border-b border-navy-900/[0.08]" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` }}>
               <div />
               {days.map((d) => (
-                <div key={d.toISOString()} className={`border-l border-navy-900/[0.06] px-1 pb-1.5 pt-2 ${ymd(d) === today ? "bg-brand-50/60" : ""}`}>
+                <div key={d.toISOString()} className={`flex flex-col border-l border-navy-900/[0.06] px-1 pb-1.5 pt-2 ${ymd(d) === today ? "bg-brand-50/60" : ""}`}>
                   <button className={`group mb-1 flex w-full items-center justify-center gap-1 rounded-md py-0.5 text-xs font-semibold transition hover:bg-brand-500/10 ${ymd(d) === today ? "text-brand-700" : "text-slate-600"}`} title="Agendar neste dia" aria-label={`Agendar em ${d.toLocaleDateString("pt-BR")}`} onClick={() => setDraft(newDraft({ date: ymd(d) }))}>{d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "")}<Plus size={12} className="opacity-0 transition group-hover:opacity-100" /></button>
                   <div className="space-y-0.5" data-testid="previsoes-do-dia">
                     {byDay(d).filter((r) => r.a.allDay).map((r) => (
@@ -110,6 +122,8 @@ export default function Agenda() {
                       </button>
                     ))}
                   </div>
+                  {/* Espaço vazio abaixo das previsões também agenda no dia */}
+                  {compact && <button className="flex-1 rounded-md transition hover:bg-brand-500/10" tabIndex={-1} aria-hidden="true" onClick={() => openDay(d)} />}
                 </div>
               ))}
             </div>
@@ -141,10 +155,20 @@ export default function Agenda() {
                 </div>
               ))}
             </div>
+            {/* Só horários agendados: as horas vazias somem, então a coluna do dia continua aqui para agendar */}
+            {compact && (
+              <div className="grid" style={{ gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` }}>
+                <div />
+                {days.map((d) => (
+                  <button key={d.toISOString()} data-testid="agendar-no-dia" aria-label={`Novo agendamento em ${d.toLocaleDateString("pt-BR")}`} onClick={() => openDay(d)}
+                    className={`flex h-40 items-start justify-center gap-1 border-l border-navy-900/[0.06] pt-4 text-xs font-semibold text-slate-400 transition hover:bg-brand-500/10 hover:text-brand-700 ${ymd(d) === today ? "bg-brand-50/30" : ""}`}><Plus size={14} /> Agendar</button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
-      <p className="text-xs text-slate-500">Para agendar, clique na data ou num horário vazio: abre a janela com Consulta, Previsão de retorno e Livre. Clique num agendamento para editar, mudar a situação ou apagar. Lembretes por e-mail/WhatsApp e Google Agenda dependem de credenciais (Configurações › Integrações).</p>
+      <p className="text-xs text-slate-500">Para agendar, clique na data, na coluna do dia ou num horário vazio: abre a janela com Consulta, Previsão de retorno e Livre. Clique num agendamento para editar, mudar a situação ou apagar. Lembretes por e-mail/WhatsApp e Google Agenda dependem de credenciais (Configurações › Integrações).</p>
     </div>
   );
 }

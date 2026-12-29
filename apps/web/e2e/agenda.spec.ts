@@ -160,3 +160,72 @@ test("agenda: apenas horários agendados esconde só as horas vazias", async ({ 
     await page.evaluate(async (list) => { for (const id of list) await fetch(`/api/v1/appointments/${id}`, { method: "DELETE" }); }, ids);
   }
 });
+
+test("agenda: com apenas horários agendados, clicar na coluna do dia abre novo agendamento", async ({ page }) => {
+  await login(page);
+  const d = new Date(Date.now() + (6500 + Math.floor(Math.random() * 3000)) * 864e5); d.setDate(d.getDate() + ((3 - d.getDay() + 7) % 7));
+  const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  await page.evaluate(() => localStorage.setItem("agenda.apenasAgendados", "1"));
+  await page.goto(`/agenda?data=${iso}`);
+  const modal = page.getByTestId("agendamento");
+  // Semana vazia: não há horário na tela, mas a coluna continua clicável
+  await expect(page.getByTestId("agenda-vazia")).toBeVisible();
+  const coluna = page.getByRole("button", { name: `Novo agendamento em ${d.toLocaleDateString("pt-BR")}` });
+  await coluna.click();
+  await expect(modal.getByLabel("Data")).toHaveValue(iso);
+  await expect(modal.getByLabel("Horário")).toHaveValue("09:00");
+  await modal.getByRole("radio", { name: "Livre" }).click();
+  await modal.getByLabel("Texto").fill("Teste coluna");
+  await modal.getByRole("button", { name: "Agendar" }).click();
+  const bloco = page.locator('[data-testid="bloco-agenda"]', { hasText: "Teste coluna" });
+  await expect(bloco).toBeVisible();
+  // Já ocupado às 9h: sugere o próximo horário livre
+  await coluna.click();
+  await expect(modal.getByLabel("Horário")).toHaveValue("10:00");
+  await modal.getByRole("button", { name: "Cancelar" }).click();
+  await bloco.click();
+  await modal.getByRole("button", { name: "Remover" }).click();
+  await page.getByTestId("confirmar").getByRole("button", { name: "Remover" }).click();
+  await expect(bloco).toHaveCount(0);
+});
+
+test("novo agendamento: acha o paciente por qualquer sobrenome", async ({ page }) => {
+  // Lista fictícia: muitos com o mesmo sobrenome, para conferir que ninguém fica de fora
+  const nomes = [...Array.from({ length: 30 }, (_, i) => `Pessoa${pad(i)} Souza`), "Zilda Maria Araújo de Souza Peçanha"];
+  await page.route(/\/api\/v1\/patients$/, (r) => r.fulfill({ json: nomes.map((fullName, i) => ({ id: `p${i}`, fullName })) }));
+  await login(page);
+  await page.goto("/agenda");
+  await page.getByRole("button", { name: /^Agendar em / }).first().click();
+  const modal = page.getByTestId("agendamento");
+  const zilda = modal.getByRole("option", { name: /Zilda/ });
+  for (const busca of ["pecanha", "Araujo", "peçanha zilda", "zilda souza"]) {
+    await modal.getByLabel("Paciente").fill(busca);
+    await expect(modal.getByRole("option")).toHaveCount(1);
+    await expect(zilda).toBeVisible();
+  }
+  await modal.getByLabel("Paciente").fill("souza");
+  await expect(modal.getByRole("option")).toHaveCount(31);
+});
+
+test("painel inicial: previsões de retorno por semana, com anterior e próxima", async ({ page }) => {
+  await login(page);
+  const quarta = new Date(); quarta.setHours(12, 0, 0, 0); quarta.setDate(quarta.getDate() - quarta.getDay() + 3 + 7); // quarta da próxima semana
+  const pid = (await (await page.request.get("/api/v1/patients?q=Lucas")).json())[0].id;
+  const r = await page.request.post("/api/v1/appointments", { data: { kind: "previsao", patientId: pid, startsAt: quarta.toISOString() } });
+  expect(r.ok()).toBe(true);
+  const id = (await r.json()).id;
+  try {
+    await page.goto("/");
+    const quadro = page.getByTestId("previsoes-semana");
+    const item = quadro.getByRole("button", { name: /Lucas Martins/ });
+    await expect(quadro.getByTestId("semana-previsoes")).toContainText("Esta semana");
+    await expect(item).toHaveCount(0);
+    await quadro.getByRole("button", { name: "Próxima semana" }).click();
+    await expect(quadro.getByTestId("semana-previsoes")).toContainText("Próxima semana");
+    await expect(item).toBeVisible();
+    await quadro.getByRole("button", { name: "Semana anterior" }).click();
+    await quadro.getByRole("button", { name: "Semana anterior" }).click();
+    await expect(quadro.getByTestId("semana-previsoes")).toContainText("Semana passada");
+    await expect(item).toHaveCount(0);
+  } finally { await page.request.delete(`/api/v1/appointments/${id}`); }
+});

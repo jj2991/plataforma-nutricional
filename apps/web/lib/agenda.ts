@@ -30,4 +30,20 @@ export const titleOf = (r: Row) => (r.a.kind === "livre" || r.a.kind === "bloque
 /** AAAA-MM-DD no fuso local do navegador. */
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const hm = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+/**
+ * Busca de paciente por qualquer parte do nome: cada palavra digitada precisa ser o começo de algum nome ou
+ * sobrenome, em qualquer ordem e sem acento. Quem só tem o texto no meio de uma palavra vem depois.
+ */
+export function searchByName<T extends { fullName: string }>(list: T[], q: string): T[] {
+  const terms = plain(q).split(/\s+/).filter(Boolean);
+  if (!terms.length) return list;
+  const starts: T[] = [], inside: T[] = [];
+  for (const p of list) {
+    const name = plain(p.fullName), words = name.split(/[\s'-]+/);
+    if (terms.every((t) => words.some((w) => w.startsWith(t)))) starts.push(p);
+    else if (terms.every((t) => name.includes(t))) inside.push(p);
+  }
+  return [...starts, ...inside];
+}
 export const addDays = (date: string, n: number) => { const d = new Date(`${date}T12:00`); d.setDate(d.getDate() + n); return ymd(d); };

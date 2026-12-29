@@ -209,6 +209,7 @@ export const ROUTES: Record<string, Handler> = {
 
   // Agenda e consultório
   "GET /appointments": async ({ actor, query }) => clinic.listAppointments(actor, new Date(query.get("from") ?? today()), new Date(query.get("to") ?? new Date(Date.now() + 7 * 864e5).toISOString())),
+  "GET /appointments/forecasts": async ({ actor, query }) => clinic.weekForecasts(actor, query.get("week") ?? ""),
   "POST /appointments": async ({ actor, body }) => clinic.schedule(actor, { ...body, startsAt: new Date(body.startsAt) }),
   "PUT /appointments/:id": async ({ actor, params, body }) => clinic.schedule(actor, { ...body, startsAt: new Date(body.startsAt) }, params.id),
   "DELETE /appointments/:id": async ({ actor, params }) => clinic.deleteAppointment(actor, params.id),
