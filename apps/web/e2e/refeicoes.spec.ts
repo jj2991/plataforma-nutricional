@@ -38,6 +38,7 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(pop.getByTestId("item-row")).toContainText(opcoes);
   await expect(pop.getByTestId("total-refeicao")).toContainText("50,0 g");
+  await pop.getByLabel("Observação").fill("Observação da biblioteca");
   await pop.getByRole("button", { name: "Salvar refeição" }).click();
   await expect(page.locator(`[data-testid="meal-card"][data-name="${nome}"]`)).toBeVisible();
 
@@ -51,6 +52,16 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await pm.getByLabel("Buscar na biblioteca").fill(stamp);
   await pm.getByTestId("carregar-refeicao").getByRole("button", { name: new RegExp(nome) }).click();
   await expect(pm.getByTestId("item-row")).toContainText(opcoes);
+  // 30/12: a observação da refeição salva vem junto, mesmo se já havia outra escrita; "Somar" não repete
+  await expect(pm.getByLabel("Observação")).toHaveValue("Observação da biblioteca");
+  await pm.getByLabel("Observação").fill("Texto de outra refeição");
+  await pm.getByRole("button", { name: "Minha biblioteca" }).click();
+  await pm.getByLabel("Buscar na biblioteca").fill(stamp);
+  await pm.getByRole("button", { name: "Somar", exact: true }).click();
+  await expect(pm.getByLabel("Observação")).toHaveValue("Texto de outra refeição\nObservação da biblioteca");
+  await pm.getByRole("button", { name: "Carregar", exact: true }).click();
+  await expect(pm.getByLabel("Observação")).toHaveValue("Observação da biblioteca");
+  await expect(pm.getByTestId("item-row")).toHaveCount(1);
   await pm.getByRole("textbox", { name: "Horário" }).fill("10:00");
   await pm.getByLabel("Descrição", { exact: true }).fill("Colação");
   await pm.getByLabel("Observação").fill("Pode trocar entre as opções no dia a dia");
@@ -61,8 +72,10 @@ test("refeição com opções escritas vai para o plano e o paciente lê a descr
   await expect(page.locator('[data-testid="slot-total"][data-slot="Colação"]')).toContainText("26 kcal"); // TACO batata inglesa cozida 52 kcal/100 g
 
   // 3. Editar a refeição do plano: muda a quantidade e a soma acompanha
-  await slot.getByRole("button", { name: "Editar", exact: true }).click();
-  await pm.getByRole("button", { name: "Editar Batata, inglesa, cozida" }).click();
+  // 30/12: clicar no alimento abre a refeição já com a edição daquele alimento
+  await slot.getByTestId("plan-item").getByText(opcoes).click();
+  await expect(pm).toBeVisible();
+  await expect(af.getByLabel("Descrição para o paciente")).toHaveValue(opcoes);
   await af.getByLabel("Quantidade", { exact: true }).fill("100");
   await af.getByRole("button", { name: "Salvar", exact: true }).click();
   await pm.getByRole("button", { name: "Salvar alterações" }).click();

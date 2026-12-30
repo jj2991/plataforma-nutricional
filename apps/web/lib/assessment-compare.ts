@@ -33,13 +33,15 @@ export interface Comparison {
   points: { date: string; weightKg: number | null; fatPct: number | null; leanPct: number | null; leanKg: number | null; fatKg: number | null; bmi: number | null; skinSum: number | null; waistCm: number | null; abdomenCm: number | null }[];
 }
 
+const CIRC_GROUPS = ["tronco", "membros_sup", "membros_inf"] as const;
 type Def = { key: string; label: string; unit: string; dec: number; get: (a: AssessmentLike, s: CompositionSummary) => number | null | undefined; downGood?: boolean; gapBefore?: boolean };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 export function compareAssessments(list: AssessmentLike[], p: PatientLike): Comparison {
   const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
   const rows = sorted.map((a) => ({ a, s: summaryOf(a, p) }));
-  const circ: Def[] = Object.entries(CIRCUMFERENCES).flatMap(([k, c]) => c.sided
+  // Pedido do Jorge (30/12): tronco, membros superiores e membros inferiores, nessa ordem
+  const circ: Def[] = CIRC_GROUPS.flatMap((g) => Object.entries(CIRCUMFERENCES).filter(([, c]) => c.group === g)).flatMap(([k, c]) => c.sided
     ? [{ key: `c-${k}-d`, label: `${c.label} D`, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.right },
        { key: `c-${k}-e`, label: `${c.label} E`, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.left }]
     : [{ key: `c-${k}`, label: c.label, unit: "cm", dec: 1, get: (a: AssessmentLike) => a.circumferences?.[k]?.value, downGood: k === "waist" || k === "abdomen" || k === "hip" ? true : undefined }]);

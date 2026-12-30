@@ -14,9 +14,10 @@ export interface PlanMealDraft { time: string; category: MealCategory; label: st
 
 const newId = () => `it_${Math.random().toString(36).slice(2, 10)}`;
 
-export function PlanMealModal({ initial, editing, alt, templates, onClose, onSave, onTemplateSaved, level = 0 }: {
+export function PlanMealModal({ initial, editing, alt, templates, onClose, onSave, onTemplateSaved, level = 0, openItemId }: {
   initial: PlanMealDraft; editing?: boolean; alt?: boolean; templates: MealTemplateSummary[]; level?: number;
   onClose: () => void; onSave: (d: PlanMealDraft) => void; onTemplateSaved?: (t: MealTemplateSummary) => void;
+  /** alimento clicado no cardápio: abre a refeição já com a edição dele */ openItemId?: string;
 }) {
   const [d, setD] = useState(initial);
   const lastTime = useRef(initial.time);
@@ -35,16 +36,17 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
     if (loading && libTab === "receitas" && !recipes) api<{ id: string; name: string; favorite: boolean; definition: RecipeDef }[]>("/recipes").then(setRecipes).catch(() => setRecipes([]));
   }, [loading, libTab, recipes]);
 
-  /** Carregar = substitui os alimentos; Somar = acrescenta os alimentos da refeição aos que já estão aqui. */
+  /** Carregar = substitui os alimentos e a observação; Somar = acrescenta os dois ao que já está aqui (Jorge, 30/12). */
   function load(t: MealTemplateSummary, mode: "carregar" | "somar" = "carregar") {
     const v = t.currentVersion;
     const items = v.items.map((i) => ({ ...structuredClone(i), id: newId() }));
     if (mode === "somar" && d.items.length) {
-      setD({ ...d, items: [...d.items, ...items], origin: null });
+      const extra = t.notes?.trim() ?? "";
+      setD({ ...d, items: [...d.items, ...items], notes: !extra || d.notes.includes(extra) ? d.notes : [d.notes.trim(), extra].filter(Boolean).join("\n"), origin: null });
       setMsg(`Alimentos de “${t.name}” somados a esta refeição.`);
       return;
     }
-    setD({ ...d, name: t.name, category: (t.category as MealCategory) ?? d.category, label: d.label || MEAL_CATEGORIES[t.category as MealCategory] || d.label, notes: d.notes || t.notes || "",
+    setD({ ...d, name: t.name, category: (t.category as MealCategory) ?? d.category, label: d.label || MEAL_CATEGORIES[t.category as MealCategory] || d.label, notes: t.notes?.trim() ? t.notes : d.notes,
       items, origin: { templateId: t.id, versionId: v.id, versionNumber: v.versionNumber, templateName: t.name } });
     setLoading(false); setMsg(`“${t.name}” carregada. Edite à vontade: a refeição salva na biblioteca não muda.`);
   }
@@ -144,7 +146,7 @@ export function PlanMealModal({ initial, editing, alt, templates, onClose, onSav
           </select></div>
         <div><label className="label" htmlFor="pm-desc">Descrição</label><input id="pm-desc" className="input" value={d.label} onChange={(e) => setD({ ...d, label: e.target.value })} placeholder="Ex.: Colação" /></div>
       </div>
-      <div><span className="label">Alimentos selecionados</span><MealItemsTable level={level + 1} items={d.items} onChange={(items) => setD({ ...d, items })} /></div>
+      <div><span className="label">Alimentos selecionados</span><MealItemsTable level={level + 1} openItemId={openItemId} items={d.items} onChange={(items) => setD({ ...d, items })} /></div>
       <div><label className="label" htmlFor="pm-obs">Observação</label><textarea id="pm-obs" className="input" rows={2} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} placeholder="Ex.: Carne sem gordura; suco com a fruta nas quantidades descritas" /></div>
     </Sheet>
   );

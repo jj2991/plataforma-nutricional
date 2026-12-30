@@ -8,8 +8,8 @@ import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { computeItem, computeItems, describeQuantity, fmt, itemText, type MealItem } from "@porcao/core";
 import { AddFoodModal } from "./AddFoodModal";
 
-export function MealItemsTable({ items, onChange, level = 1 }: { items: MealItem[]; onChange: (items: MealItem[]) => void; level?: number }) {
-  const [edit, setEdit] = useState<MealItem | "novo" | null>(null);
+export function MealItemsTable({ items, onChange, level = 1, openItemId }: { items: MealItem[]; onChange: (items: MealItem[]) => void; level?: number; /** já abre a edição deste alimento */ openItemId?: string }) {
+  const [edit, setEdit] = useState<MealItem | "novo" | null>(() => items.find((i) => i.id === openItemId) ?? null);
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const tot = computeItems(items);
